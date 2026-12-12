@@ -27,7 +27,8 @@
 # 0.951.0 (2026-11-28) is a tracking move again: no new primitive needed, no source change.
 # 0.958.0 (2026-12-01) is a tracking move again: no new primitive needed, no source change; the
 # module-level slice var typed-declaration fix touches nothing here.
-AETHER_RELEASE := 0.958.0
+# 0.984.0 (2026-12-12) is a tracking move again: no new primitive needed.
+AETHER_RELEASE := 0.984.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.

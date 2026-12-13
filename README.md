@@ -21,7 +21,7 @@ unsupported boundary cases are not counted as passing parity. See
 
 ## Build and test
 
-Targets Aether **0.985.0** (0.935.0 is the floor); requires a C compiler and make. Tests require Python 3; differential
+Targets Aether **0.985.0**, which is also the floor (the current release; nothing older is supported); requires a C compiler and make. Tests require Python 3; differential
 tests and inventory generation also need Node.js and a RexxJS checkout.
 No npm install is required.
 

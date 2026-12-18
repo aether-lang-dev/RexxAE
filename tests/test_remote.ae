@@ -5,6 +5,7 @@ import std.spec
 import std.map
 import std.string
 import examples.remote.session
+import examples.remote.sheetbus
 import examples.remote.stock
 import examples.remote.wire
 
@@ -109,6 +110,16 @@ main() {
         spec.it("keeps a reply on one line and gives the text back") callback {
             spec.assert_str_eq(session.escape("a\\b\nc"), "a\\\\b\\nc", "escape")
             spec.assert_str_eq(wire.unescape(session.escape("a\\b\nc\rd\\n")), "a\\b\nc\rd\\n", "round trip")
+        }
+        spec.it("wraps a whole program for another app so none of it is read as the request") callback {
+            spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")
+            spec.assert_str_eq(sheetbus.program_request("SAY 'it''s'"), "RUN_PROGRAM('\"SAY ''it''''s''\"', 'json')", "quotes doubled")
+        }
+        spec.it("reads another app's result as the text a RESULT holds") callback {
+            spec.assert_str_eq(sheetbus.text_of("\"100\""), "100", "a string loses its quotes")
+            spec.assert_str_eq(sheetbus.text_of("100"), "100", "a number")
+            spec.assert_str_eq(sheetbus.text_of("null"), "", "null")
+            spec.assert_str_eq(sheetbus.text_of("{\"a\":1}"), "{\"a\":1}", "an object stays JSON")
         }
         spec.it("answers commands as a Rexx host does") callback {
             room = stock.new()

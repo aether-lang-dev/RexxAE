@@ -1,0 +1,61 @@
+// A request to a sae application's control bus (Spraedsheet's, say), sent
+// by running sae's `sae-bus`. That program finds the app's courier file,
+// seals the request with this launch's key and prints the opened answer,
+// so nothing here handles a key. The application runs the request on its
+// own embedded RexxJS.
+import std.json
+import std.list
+import std.os
+import std.string
+
+exports(ask, program_request, text_of)
+
+// Send `request` (one REXX expression) to the app named `app`.
+// Returns (rc, result, error): rc 0 and the result as JSON text; rc 1 and
+// the app's reason when it ran the request and it failed; rc 2 when there
+// was no answer (sae-bus missing, the app not running, its bus off).
+ask(bus: string, app: string, request: string) -> (int, string, string) {
+    argv = list.new()
+    list.add(argv, app)
+    list.add(argv, request)
+    out, status, err = os.run_capture(bus, argv, null)
+    list.free(argv)
+    if err != "" { return 2, "null", "cannot run ${bus}: ${err}" }
+    if status != 0 { return 2, "null", "no answer from ${app}: is it running with --control-bus?" }
+    answer, perr = json.parse(out)
+    if perr != "" || answer == null { return 2, "null", "sae-bus printed something that is not an answer" }
+    defer json.json_free(answer)
+    if json.json_get_bool(json.json_object_get_raw(answer, "success")) != 1 {
+        reason, _e = json.get_string(json.json_object_get_raw(answer, "error"))
+        return 1, "null", reason
+    }
+    result, eerr = json.encode(json.json_object_get_raw(answer, "result"))
+    if eerr != "" { return 2, "null", "the answer's result could not be read" }
+    return 0, result, ""
+}
+
+// The request that runs a whole program in the app: its RUN_PROGRAM, with
+// the source as a JSON string so that no line of it is read as part of the
+// request. The answer's result is {"said": {...}, "result": ...}.
+program_request(source: string) -> string {
+    value = json.str(source)
+    defer json.json_free(value)
+    encoded, _e = json.encode(value)
+    // Inside a single-quoted REXX string a quote is written twice.
+    return "RUN_PROGRAM('${string.replace_all(encoded, "'", "''")}', 'json')"
+}
+
+// A JSON result as the text a Rexx RESULT holds: a string without its
+// quotes, null as "", anything else as written.
+text_of(result: string) -> string {
+    value, err = json.parse(result)
+    if err != "" || value == null { return result }
+    defer json.json_free(value)
+    kind = json.json_type(value)
+    if kind == json.JSON_NULL { return "" }
+    if kind == json.JSON_STRING {
+        text, _e = json.get_string(value)
+        return text
+    }
+    return result
+}

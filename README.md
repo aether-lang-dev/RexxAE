@@ -84,6 +84,12 @@ through `ADDRESS STOCK` and two mounted functions, and their `SAY` output
 and exit code come back on the connection. `make remote-test` runs its specs
 and then both processes.
 
+The same example has `drive`, a controller that embeds RexxAE and whose
+scripts reach Spraedsheet in another process: `ADDRESS SPREADSHEET` sends one
+command to its RexxJS and brings back `RC` and `RESULT`, and `SHEET_RUN`
+sends a whole program (`make remote-sheet-test`, which needs sae and
+spraedsheet checkouts).
+
 ## TinyWeb calculator demo
 
 The optional [calculator demo](docs/calculator.md) adds a native Aether console,

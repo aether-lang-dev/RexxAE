@@ -72,6 +72,65 @@ Everything else a script can call is a RexxAE builtin. The engine library is
 built with no file, network or process access, so a script reaches the
 outside only through the two functions and the one environment above.
 
+## A controller that is itself a Rexx application: `drive` and Spraedsheet
+
+`send` only passes text along. [drive.ae](drive.ae) is a controller that
+embeds RexxAE: it runs Rexx itself, and that Rexx reaches a second
+application in another process. The second application here is
+[Spraedsheet](https://github.com/aether-lang-dev/spraedsheet), whose
+embedded interpreter is RexxJS, not RexxAE.
+
+```
+ process 1                              process 2
+ drive: RexxAE runs the script   --->   Spraedsheet: RexxJS runs each request
+   RC, RESULT, typed values      <---     cells, formulas, what a program said
+```
+
+The transport is sae's control bus, reached by running sae's `sae-bus`
+program for each request. `sae-bus` finds the key Spraedsheet wrote for this
+launch and seals the request, so `drive` handles no key. Spraedsheet must be
+started with `--control-bus`.
+
+```sh
+export SAE_BUS=../sae/target/sae-bus
+
+# One command there; RC and RESULT here.
+./build/remote/drive do "ADDRESS SPREADSHEET 'SETCELL(\"A1\", \"100\")'" do 'SAY RC RESULT'
+
+# A RexxAE script, run here, that sends commands and a whole program.
+./build/remote/drive run examples/remote/scripts/ledger.rexx
+
+# A whole RexxJS program from stdin, sent to Spraedsheet as it is.
+./build/remote/drive sheet - < examples/remote/scripts/fill.rexx
+```
+
+| In a script run by `drive` | What happens |
+|---|---|
+| `ADDRESS SPREADSHEET 'GETCELL("B3")'` | Spraedsheet runs that one REXX expression. `RC` 0 and `RESULT`; `RC` 1 and `ERRORTEXT` when Spraedsheet refuses it; `RC` 2 when there is no app to ask. The script carries on either way. |
+| `SHEET('GETCELL("B3")')` | The same request as a function. The answer keeps its type, so a number can go straight into an expression. A refusal is an error at that line. |
+| `SHEET_RUN(program)` | A whole program, as text or as an array of lines, run in Spraedsheet in one request. Returns `{said: [...], result: ...}`: its `SAY` lines and its `RESULT`. |
+
+`drive do`, `run` and `sheet` can be mixed in any order on one command
+line; the `do` and `run` steps share one RexxAE session, so a long-running
+controller alternates between single commands and whole scripts the same
+way.
+
+What the two interpreters share is what crosses: text in, and a JSON value
+out. The dialects differ, so a line is written for the interpreter that
+will run it. A double-quoted string with a backslash in it, for one, is
+plain text to RexxJS and refused by RexxAE. A request runs in Spraedsheet and sees
+Spraedsheet's names, not the controller's variables: put values into the
+request text.
+
+Spraedsheet treats one request as one step: a program that fails part way
+is taken back whole, and a request still running at 10 seconds is answered
+as failed.
+
+`make remote-sheet-test` starts Spraedsheet without a window and checks
+this conversation ([tools/test_remote_sheet.sh](../../tools/test_remote_sheet.sh)).
+It needs a built sae and a spraedsheet checkout beside this one, and exits
+3, not 0, when they are missing. It has been run on macOS only.
+
 ## The files
 
 | File | What it is |
@@ -81,7 +140,9 @@ outside only through the two functions and the one environment above.
 | [stock.ae](stock.ae) | The application's state and its three commands. Knows nothing of Rexx or sockets. |
 | [wire.ae](wire.ae) | Reading and writing lines and counted blocks, shared by both ends. |
 | [send.ae](send.ae) | Process 1: the controller. It does not link RexxAE. |
-| [scripts/](scripts/) | Two Rexx scripts to send. |
+| [drive.ae](drive.ae) | Process 1 as a Rexx application: runs RexxAE scripts that reach Spraedsheet. |
+| [sheetbus.ae](sheetbus.ae) | One request to a sae app's control bus, through `sae-bus`. |
+| [scripts/](scripts/) | Rexx scripts: `restock` and `pick` for the stock room; `ledger` (RexxAE) and `fill`, `quotes` (RexxJS) for Spraedsheet. |
 
 ## The wire
 

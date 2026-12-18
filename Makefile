@@ -249,10 +249,11 @@ calculator-integration:
 # The remote example: an Aether application embedding the compiled library,
 # and a controller in another process sending it Rexx over loopback TCP.
 # Not part of `make test`; run it with `make remote-test`, which starts both
-# processes (tools/test_remote.sh).
-.PHONY: remote remote-test
+# processes (tools/test_remote.sh). `drive` is a controller that embeds
+# RexxAE itself and reaches Spraedsheet's RexxJS (make remote-sheet-test).
+.PHONY: remote remote-test remote-sheet-test
 REMOTE_SRC := $(wildcard examples/remote/*.ae)
-remote: build/remote/stockroom build/remote/send build/remote/test_remote
+remote: build/remote/stockroom build/remote/send build/remote/drive build/remote/test_remote
 
 build/remote:
 	mkdir -p $@
@@ -263,12 +264,21 @@ build/remote/stockroom: examples/remote/stockroom.ae $(REMOTE_SRC) $(LIB) | buil
 build/remote/send: examples/remote/send.ae examples/remote/wire.ae | build/remote
 	$(AE) build $< -o $@
 
+build/remote/drive: examples/remote/drive.ae examples/remote/sheetbus.ae $(LIB) | build/remote
+	$(AE) build $< --lib $(abspath build) -o $@
+
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
 remote-test: remote
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/remote
+
+# The controller driving Spraedsheet over sae's control bus. Needs a built
+# sae and a spraedsheet checkout (SAE_DIR, SPRAEDSHEET_DIR; default beside
+# this one). Exits 3, not 0, when they are missing.
+remote-sheet-test: remote
+	sh tools/test_remote_sheet.sh build/remote
 
 build/test_require: examples/calculator/modules.ae
 

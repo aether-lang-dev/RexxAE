@@ -1,0 +1,107 @@
+// Process 1: a controller. It connects to the stock room and sends Rexx,
+// one connection for all its operations, so `do` lines share variables.
+//
+//   send do 'x = 6 * 7' do 'SAY x'      lines into one session
+//   send run -                          a whole script from stdin, on its own
+//   send load FILE do 'SAY total'       a whole script into the session
+//   send reset                          forget the session's variables
+import std.io
+import std.os
+import std.string
+import std.tcp
+import examples.remote.wire
+
+// Print the replies to one operation. Returns (exit_code, leftover, error).
+replies(sock: ptr, pending: string) -> (int, string, string) {
+    buffer = pending
+    while true {
+        line, rest, err = wire.read_line(sock, buffer)
+        if err != "" { return 1, "", err }
+        buffer = rest
+        if string.starts_with(line, "SAY ") == 1 {
+            println(wire.unescape(string.substring(line, 4, string.length(line))))
+        } else if line == "SAY" {
+            println("")
+        } else if string.starts_with(line, "OK ") == 1 {
+            code, _e = string.to_int(string.substring(line, 3, string.length(line)))
+            return code, buffer, ""
+        } else if string.starts_with(line, "ERR ") == 1 {
+            body = string.substring(line, 4, string.length(line))
+            space = string.index_of(body, " ")
+            if space < 0 { return 1, buffer, wire.unescape(body) }
+            at = string.substring(body, 0, space)
+            reason = wire.unescape(string.substring(body, space + 1, string.length(body)))
+            if at == "0" { return 1, buffer, reason }
+            return 1, buffer, "line ${at}: ${reason}"
+        } else {
+            return 1, buffer, "unexpected reply: ${line}"
+        }
+    }
+}
+
+// A script from a file, or from stdin for "-".
+script_text(source: string) -> (string, string) {
+    if source != "-" {
+        text, err = io.read_file(source)
+        if err != "" { return "", "cannot read ${source}" }
+        return text, ""
+    }
+    text = ""
+    while true {
+        line, eof, err = io.fd_read_line_status(0)
+        if err != "" { return "", err }
+        if !eof || line != "" { text = "${text}${line}\n" }
+        if eof { break }
+    }
+    return text, ""
+}
+
+usage() -> int {
+    io.stderr_write("usage: send (do LINE | run FILE | load FILE | reset)...   FILE may be - for stdin\n")
+    return 2
+}
+
+main() {
+    token = os.getenv("STOCKROOM_TOKEN")
+    port_text = os.getenv("STOCKROOM_PORT")
+    if token == null || port_text == null { io.stderr_write("set STOCKROOM_TOKEN and STOCKROOM_PORT\n"); return 2 }
+    port, perr = string.to_int(port_text)
+    if perr != "" { io.stderr_write("invalid STOCKROOM_PORT\n"); return 2 }
+    count = os.args_count()
+    if count < 2 { return usage() }
+    sock, err = tcp.connect_timeout("127.0.0.1", port, 5000)
+    if err != "" { io.stderr_write("cannot connect: ${err}\n"); return 1 }
+    defer tcp.tcp_close(sock)
+    tcp.set_nodelay(sock, true)
+    wire.send_line(sock, "AUTH ${token}")
+    code, pending, rerr = replies(sock, "")
+    if rerr != "" { io.stderr_write("${rerr}\n"); return 1 }
+    i = 1
+    while i < count {
+        op = os.args_get(i)
+        if op == "reset" {
+            wire.send_line(sock, "RESET")
+            i = i + 1
+        } else {
+            if i + 1 >= count { return usage() }
+            arg = os.args_get(i + 1)
+            i = i + 2
+            if op == "do" {
+                wire.send_line(sock, "DO ${arg}")
+            } else if op == "run" || op == "load" {
+                text, terr = script_text(arg)
+                if terr != "" { io.stderr_write("${terr}\n"); return 1 }
+                wire.send_line(sock, "${string.to_upper(op)} ${string.length(text)}")
+                tcp.write(sock, text)
+            } else {
+                return usage()
+            }
+        }
+        result, rest, operr = replies(sock, pending)
+        pending = rest
+        code = result
+        if operr != "" { io.stderr_write("${operr}\n"); return 1 }
+    }
+    wire.send_line(sock, "QUIT")
+    return code
+}

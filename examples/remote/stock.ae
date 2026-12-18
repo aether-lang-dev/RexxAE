@@ -1,0 +1,121 @@
+// The application: a stock room. Its state is one map the host owns and
+// passes in; nothing here is global, and nothing here knows about sockets
+// or Rexx.
+import std.map
+import std.string
+
+exports(new, free, quantity, command, names_json)
+
+new() -> ptr { return map.map_new() }
+
+free(room: ptr) { map.map_free(room) }
+
+// How many of `item` are held; 0 for an item never seen.
+quantity(room: ptr, item: string) -> int {
+    text, _e = map.get_string(room, item)
+    if text == null { return 0 }
+    n, err = string.to_int(text)
+    if err != "" { return 0 }
+    return n
+}
+
+store(room: ptr, item: string, n: int) {
+    map.map_put_string_owned(room, item, string.from_int(n))
+}
+
+// The nth space-separated word of `text` (0-based), "" past the end.
+word(text: string, n: int) -> string {
+    len = string.length(text)
+    i = 0
+    seen = 0
+    while i < len {
+        while i < len && string.char_at(text, i) == 32 { i = i + 1 }
+        start = i
+        while i < len && string.char_at(text, i) != 32 { i = i + 1 }
+        if i > start {
+            if seen == n { return string.substring(text, start, i) }
+            seen = seen + 1
+        }
+    }
+    return ""
+}
+
+item_name(text: string) -> bool {
+    len = string.length(text)
+    if len == 0 || len > 32 { return false }
+    i = 0
+    while i < len {
+        c = string.char_at(text, i)
+        lower = c >= 97 && c <= 122
+        digit = c >= 48 && c <= 57
+        if !lower && !digit && c != 45 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// One command addressed to the stock room:
+//   add ITEM N     put N in; RESULT is the new quantity
+//   take ITEM N    take N out; RC 4 and the stock untouched when short
+//   count ITEM     RESULT is the quantity
+// Returns (rc, result, error_text) as a Rexx host replies to ADDRESS:
+// rc 0 worked, rc 4 the room said no, rc 8 the command was not understood.
+command(room: ptr, text: string) -> (int, string, string) {
+    verb = word(text, 0)
+    item = word(text, 1)
+    if verb != "add" && verb != "take" && verb != "count" {
+        return 8, "", "unknown command '${verb}' (add, take, count)"
+    }
+    if !item_name(item) { return 8, "", "item names are a-z, 0-9 and '-', at most 32 characters" }
+    held = quantity(room, item)
+    if verb == "count" {
+        if word(text, 2) != "" { return 8, "", "count takes an item only" }
+        return 0, string.from_int(held), ""
+    }
+    n, err = string.to_int(word(text, 2))
+    if err != "" || n < 1 || n > 1000000 || word(text, 3) != "" {
+        return 8, "", "${verb} takes an item and a quantity from 1 to 1000000"
+    }
+    if verb == "add" {
+        if held + n > 1000000 { return 4, string.from_int(held), "the room holds at most 1000000 of an item" }
+        store(room, item, held + n)
+        return 0, string.from_int(held + n), ""
+    }
+    if n > held { return 4, string.from_int(held), "only ${held} ${item} left" }
+    store(room, item, held - n)
+    return 0, string.from_int(held - n), ""
+}
+
+// Every item held, sorted by name, as a JSON array of strings.
+names_json(room: ptr) -> string {
+    keys, err = map.keys(room)
+    if err != "" { return "[]" }
+    defer map.map_keys_free(keys)
+    count = map.keys_size(keys)
+    names = make([]string, count)
+    i = 0
+    while i < count {
+        names[i] = map.keys_get(keys, i)
+        i = i + 1
+    }
+    // Insertion sort: a stock room's item list is short.
+    i = 1
+    while i < count {
+        j = i
+        while j > 0 && string.compare(names[j - 1], names[j]) > 0 {
+            swap = names[j - 1]
+            names[j - 1] = names[j]
+            names[j] = swap
+            j = j - 1
+        }
+        i = i + 1
+    }
+    out = "["
+    i = 0
+    while i < count {
+        if i > 0 { out = "${out}," }
+        out = "${out}\"${names[i]}\""
+        i = i + 1
+    }
+    return "${out}]"
+}

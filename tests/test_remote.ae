@@ -1,0 +1,130 @@
+// The remote example's session and application, without a socket: `emit`
+// collects the reply lines a controller would be sent. The two-process
+// check is tools/test_remote.sh.
+import std.spec
+import std.map
+import std.string
+import examples.remote.session
+import examples.remote.stock
+import examples.remote.wire
+
+// Reply lines so far, joined with "|".
+sent(log: ptr) -> string {
+    text, _e = map.get_string(log, "lines")
+    if text == null { return "" }
+    return string.copy(text)
+}
+
+collector(log: @keep ptr) -> fn {
+    return | line: string | {
+        before = sent(log)
+        if before == "" { map.map_put_string_owned(log, "lines", line) }
+        else { map.map_put_string_owned(log, "lines", "${before}|${line}") }
+    }
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a stock room driven by submitted Rexx") {
+        spec.it("keeps a session's variables from one line to the next") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            s = session.open()
+            s = session.submit(room, s, "x = 6 * 7", emit)
+            s = session.submit(room, s, "SAY 'x is' x", emit)
+            spec.assert_str_eq(sent(log), "OK 0|SAY x is 42|OK 0", "replies")
+            session.close(s)
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("leaves the session as it was when a line fails") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            s = session.open()
+            s = session.submit(room, s, "x = 5", emit)
+            s = session.submit(room, s, "x = 9\nSAY 1 +", emit)
+            s = session.submit(room, s, "SAY x", emit)
+            spec.assert_str_eq(sent(log), "OK 0|ERR 2 expected expression|SAY 5|OK 0", "replies")
+            session.close(s)
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("runs a whole script on its own, with no variables in or out") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            s = session.open()
+            s = session.submit(room, s, "x = 5", emit)
+            session.fresh(room, "x = 7\nEXIT 3", emit)
+            s = session.submit(room, s, "SAY x", emit)
+            spec.assert_str_eq(sent(log), "OK 0|OK 3|SAY 5|OK 0", "replies")
+            session.close(s)
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("changes the application through ADDRESS STOCK and reads it back") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            session.fresh(room, "ADDRESS STOCK\n'add bolt 5'\nSAY RC RESULT\n'take bolt 9'\nSAY RC RESULT ERRORTEXT\nSAY STOCK('bolt') JSON_STRINGIFY(ITEMS())", emit)
+            spec.assert_str_eq(sent(log), "SAY 0 5|SAY 4 5 only 5 bolt left|SAY 5 [\"bolt\"]|OK 0", "replies")
+            spec.assert_eq(stock.quantity(room, "bolt"), 5, "the room itself")
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("shares one room between sessions and keeps their variables apart") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            a = session.open()
+            b = session.open()
+            a = session.submit(room, a, "mine = 'a'\nADDRESS STOCK 'add nut 2'", emit)
+            b = session.submit(room, b, "SAY mine STOCK('nut')", emit)
+            spec.assert_str_eq(sent(log), "OK 0|SAY MINE 2|OK 0", "replies")
+            session.close(a)
+            session.close(b)
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("refuses an environment it does not have and a command it does not know") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            session.fresh(room, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS STOCK 'burn bolt'\nSAY RC ERRORTEXT", emit)
+            spec.assert_str_eq(sent(log), "SAY 13|SAY 8 unknown command 'burn' (add, take, count)|OK 0", "replies")
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("cancels a script that does not end") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            session.fresh(room, "DO FOREVER\nx = 1\nEND", emit)
+            spec.assert_str_eq(sent(log), "ERR 2 cancelled by host: more than ${session.STEP_LIMIT} steps", "reply")
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("keeps a reply on one line and gives the text back") callback {
+            spec.assert_str_eq(session.escape("a\\b\nc"), "a\\\\b\\nc", "escape")
+            spec.assert_str_eq(wire.unescape(session.escape("a\\b\nc\rd\\n")), "a\\b\nc\rd\\n", "round trip")
+        }
+        spec.it("answers commands as a Rexx host does") callback {
+            room = stock.new()
+            rc, result, error = stock.command(room, "add washer 10")
+            spec.assert_eq(rc, 0, "add rc")
+            spec.assert_str_eq(result, "10", "add result")
+            rc, result, error = stock.command(room, "take washer 11")
+            spec.assert_eq(rc, 4, "short rc")
+            spec.assert_str_eq(error, "only 10 washer left", "short reason")
+            rc, result, error = stock.command(room, "add washer 0")
+            spec.assert_eq(rc, 8, "bad quantity")
+            rc, result, error = stock.command(room, "add ../x 1")
+            spec.assert_eq(rc, 8, "bad name")
+            spec.assert_eq(stock.quantity(room, "washer"), 10, "unchanged")
+            stock.free(room)
+        }
+    }
+    return spec.run_summary(fw)
+}

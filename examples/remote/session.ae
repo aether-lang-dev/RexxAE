@@ -1,0 +1,119 @@
+// One controller's session: Rexx submitted from outside runs here, against
+// the stock room. No sockets: the host passes `emit`, called with each line
+// to send back, so this is tested without a second process.
+import rexxae
+import std.string
+import std.time
+import examples.remote.stock
+
+exports(open, close, submit, fresh, escape, STEP_LIMIT, TIME_LIMIT_MS)
+
+// What one submission may use before the host cancels it.
+const STEP_LIMIT = 200000
+const TIME_LIMIT_MS = 2000
+
+// A session is a finished RexxAE context whose variables and ADDRESS
+// selection the next submission inherits (rexxae_create_next).
+open() -> ptr {
+    ctx = rexxae.rexxae_create("")
+    if ctx == null { return null }
+    mount(ctx)
+    rexxae.rexxae_step(ctx, 1)
+    return ctx
+}
+
+close(ctx: ptr) { rexxae.rexxae_destroy(ctx) }
+
+// The functions a script may call. Everything else it can reach is a
+// RexxAE builtin, which computes and touches nothing outside the engine.
+mount(ctx: ptr) {
+    rexxae.rexxae_register_function(ctx, "STOCK", 1, 1)
+    rexxae.rexxae_register_function(ctx, "ITEMS", 0, 0)
+}
+
+// A reply line carries one line of text: backslash and line ends escaped.
+escape(text: string) -> string {
+    a = string.replace_all(text, "\\", "\\\\")
+    b = string.replace_all(a, "\r", "\\r")
+    return string.replace_all(b, "\n", "\\n")
+}
+
+function_call(room: ptr, ctx: ptr) {
+    name = string.from_cstr(rexxae.rexxae_function(ctx))
+    if name == "ITEMS" {
+        rexxae.rexxae_reply_value(ctx, stock.names_json(room), "")
+        return
+    }
+    // A string only: an object or array is not coerced into an item name.
+    if rexxae.rexxae_argument_type(ctx, 0) != 3 {
+        rexxae.rexxae_reply_value(ctx, "null", "STOCK takes an item name")
+        return
+    }
+    item = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
+    rexxae.rexxae_reply_value(ctx, string.from_int(stock.quantity(room, item)), "")
+}
+
+// Run `ctx` to its end. Each SAY is emitted as it happens; the last line
+// emitted is "OK <exit code>" or "ERR <line> <reason>". Returns true when
+// the script ended normally.
+drive(room: ptr, ctx: ptr, emit: fn) -> bool {
+    started = time.now_ms()
+    steps = 0
+    while true {
+        status = rexxae.rexxae_step(ctx, 1)
+        if status == 0 {
+            call(emit, "OK ${rexxae.rexxae_exit_code(ctx)}")
+            return true
+        }
+        if status == -1 {
+            reason = escape(string.from_cstr(rexxae.rexxae_error(ctx)))
+            call(emit, "ERR ${rexxae.rexxae_line(ctx)} ${reason}")
+            return false
+        }
+        if status == 1 { call(emit, "SAY ${escape(string.from_cstr(rexxae.rexxae_text(ctx)))}") }
+        if status == 2 {
+            address = string.from_cstr(rexxae.rexxae_address(ctx))
+            if address == "stock" {
+                rc, result, error = stock.command(room, string.from_cstr(rexxae.rexxae_text(ctx)))
+                rexxae.rexxae_reply(ctx, rc, result, error)
+            } else {
+                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS STOCK")
+            }
+        }
+        if status == 4 { function_call(room, ctx) }
+        steps = steps + 1
+        if steps == STEP_LIMIT { rexxae.rexxae_cancel(ctx, "more than ${STEP_LIMIT} steps") }
+        if steps % 256 == 0 && time.now_ms() - started > TIME_LIMIT_MS {
+            rexxae.rexxae_cancel(ctx, "more than ${TIME_LIMIT_MS} ms")
+        }
+    }
+}
+
+// Run `source` in the session. The session moves on to the new context
+// when the script ends normally, and stays as it was when it fails, so a
+// mistyped line costs nothing. Returns the session to keep.
+submit(room: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
+    next = rexxae.rexxae_create_next(session, source)
+    if next == null {
+        call(emit, "ERR 0 cannot start the submission")
+        return session
+    }
+    if drive(room, next, emit) {
+        rexxae.rexxae_destroy(session)
+        return next
+    }
+    rexxae.rexxae_destroy(next)
+    return session
+}
+
+// Run `source` on its own: no variables in, none kept.
+fresh(room: ptr, source: string, emit: fn) {
+    ctx = rexxae.rexxae_create(source)
+    if ctx == null {
+        call(emit, "ERR 0 cannot start the script")
+        return
+    }
+    mount(ctx)
+    drive(room, ctx, emit)
+    rexxae.rexxae_destroy(ctx)
+}

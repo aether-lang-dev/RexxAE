@@ -1,0 +1,77 @@
+// The wire, shared by both ends: lines of text over one TCP connection,
+// and a counted block for a whole script.
+import std.string
+import std.tcp
+
+exports(read_line, read_block, send_line, unescape, LINE_LIMIT, SCRIPT_LIMIT, IDLE_MS)
+
+const LINE_LIMIT = 4096
+const SCRIPT_LIMIT = 65536
+// How long either end waits for the other before giving up.
+const IDLE_MS = 30000
+
+// More bytes from the socket, appended to what was left over.
+more(sock: ptr, pending: string) -> (string, string) {
+    ready, perr = tcp.poll(sock, IDLE_MS)
+    if perr != "" { return pending, perr }
+    if !ready { return pending, "timed out waiting for the other end" }
+    data, err = tcp.read(sock, 4096)
+    if err != "" { return pending, "connection closed" }
+    return "${pending}${data}", ""
+}
+
+// The next line, without its line end. Returns (line, leftover, error).
+read_line(sock: ptr, pending: string) -> (string, string, string) {
+    buffer = pending
+    while true {
+        at = string.index_of(buffer, "\n")
+        if at >= 0 {
+            line = string.substring(buffer, 0, at)
+            n = string.length(line)
+            if n > 0 && string.char_at(line, n - 1) == 13 { line = string.substring(line, 0, n - 1) }
+            return line, string.substring(buffer, at + 1, string.length(buffer)), ""
+        }
+        if string.length(buffer) > LINE_LIMIT { return "", "", "line longer than ${LINE_LIMIT} bytes" }
+        grown, err = more(sock, buffer)
+        if err != "" { return "", "", err }
+        buffer = grown
+    }
+}
+
+// Exactly `count` bytes. Returns (block, leftover, error).
+read_block(sock: ptr, pending: string, count: int) -> (string, string, string) {
+    buffer = pending
+    while string.length(buffer) < count {
+        grown, err = more(sock, buffer)
+        if err != "" { return "", "", err }
+        buffer = grown
+    }
+    return string.substring(buffer, 0, count), string.substring(buffer, count, string.length(buffer)), ""
+}
+
+send_line(sock: ptr, line: string) -> string {
+    _n, err = tcp.write(sock, "${line}\n")
+    return err
+}
+
+// Undo session.escape: \\ \n \r back to the characters.
+unescape(text: string) -> string {
+    out = ""
+    len = string.length(text)
+    start = 0
+    i = 0
+    while i < len {
+        if string.char_at(text, i) == 92 && i + 1 < len {
+            c = string.char_at(text, i + 1)
+            piece = "\\"
+            if c == 110 { piece = "\n" }
+            if c == 114 { piece = "\r" }
+            out = "${out}${string.substring(text, start, i)}${piece}"
+            i = i + 2
+            start = i
+        } else {
+            i = i + 1
+        }
+    }
+    return "${out}${string.substring(text, start, len)}"
+}

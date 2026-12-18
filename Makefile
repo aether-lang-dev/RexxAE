@@ -246,6 +246,30 @@ calculator-test: calculator
 calculator-integration:
 	python3 tools/test_calculator_tls.py --ae $(CALC_AE)
 
+# The remote example: an Aether application embedding the compiled library,
+# and a controller in another process sending it Rexx over loopback TCP.
+# Not part of `make test`; run it with `make remote-test`, which starts both
+# processes (tools/test_remote.sh).
+.PHONY: remote remote-test
+REMOTE_SRC := $(wildcard examples/remote/*.ae)
+remote: build/remote/stockroom build/remote/send build/remote/test_remote
+
+build/remote:
+	mkdir -p $@
+
+build/remote/stockroom: examples/remote/stockroom.ae $(REMOTE_SRC) $(LIB) | build/remote
+	$(AE) build $< --lib $(abspath build) -o $@
+
+build/remote/send: examples/remote/send.ae examples/remote/wire.ae | build/remote
+	$(AE) build $< -o $@
+
+build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
+	$(AE) build $< --lib $(abspath build) -o $@
+
+remote-test: remote
+	./build/remote/test_remote
+	sh tools/test_remote.sh build/remote
+
 build/test_require: examples/calculator/modules.ae
 
 build/calculator/test_downloaded: tests/test_downloaded_calculator.ae examples/calculator/downloaded.ae examples/calculator/policy.ae examples/calculator/service.ae examples/calculator/protocol.ae build/calculator/librexxae.$(LIBEXT)

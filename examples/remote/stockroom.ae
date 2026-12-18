@@ -1,0 +1,118 @@
+// Process 2: the application. It owns a stock room, embeds RexxAE (the
+// compiled library, `import rexxae`), and listens on the loopback address
+// for a controller that sends it Rexx.
+//
+// One controller at a time: the accept loop serves a connection to its end
+// before taking the next, so the stock room needs no lock.
+import std.io
+import std.os
+import std.string
+import std.tcp
+import examples.remote.session
+import examples.remote.stock
+import examples.remote.wire
+
+// Equal without stopping at the first differing byte.
+same_secret(a: string, b: string) -> bool {
+    n = string.length(a)
+    if n != string.length(b) { return false }
+    diff = 0
+    i = 0
+    while i < n {
+        diff = diff | (string.char_at(a, i) ^ string.char_at(b, i))
+        i = i + 1
+    }
+    return diff == 0
+}
+
+// The text after a verb and one space; "" when there is none.
+rest_of(line: string, verb: string) -> string {
+    start = string.length(verb) + 1
+    if string.length(line) <= start { return "" }
+    return string.substring(line, start, string.length(line))
+}
+
+// A counted script: "<VERB> <bytes>" then that many bytes.
+// Returns (script, leftover, error).
+counted(sock: ptr, line: string, verb: string, pending: string) -> (string, string, string) {
+    count, err = string.to_int(rest_of(line, verb))
+    if err != "" || count < 0 || count > wire.SCRIPT_LIMIT {
+        return "", pending, "a script is 0 to ${wire.SCRIPT_LIMIT} bytes"
+    }
+    script, rest, rerr = wire.read_block(sock, pending, count)
+    if rerr != "" { return "", "", rerr }
+    return script, rest, ""
+}
+
+// Serve one controller until it quits, goes quiet or breaks the protocol.
+serve(room: ptr, sock: ptr, token: string) {
+    emit = | line: string | { wire.send_line(sock, line) }
+    first, pending, err = wire.read_line(sock, "")
+    if err != "" { return }
+    if string.starts_with(first, "AUTH ") != 1 || !same_secret(rest_of(first, "AUTH"), token) {
+        wire.send_line(sock, "ERR 0 not authorised")
+        return
+    }
+    wire.send_line(sock, "OK 0")
+    current = session.open()
+    if current == null { return }
+    while true {
+        line, rest, lerr = wire.read_line(sock, pending)
+        if lerr != "" { break }
+        pending = rest
+        if line == "QUIT" { break }
+        if line == "RESET" {
+            session.close(current)
+            current = session.open()
+            if current == null { return }
+            wire.send_line(sock, "OK 0")
+        } else if string.starts_with(line, "DO ") == 1 {
+            current = session.submit(room, current, rest_of(line, "DO"), emit)
+        } else if string.starts_with(line, "LOAD ") == 1 || string.starts_with(line, "RUN ") == 1 {
+            verb = "RUN"
+            if string.starts_with(line, "LOAD ") == 1 { verb = "LOAD" }
+            script, left, cerr = counted(sock, line, verb, pending)
+            if cerr != "" {
+                wire.send_line(sock, "ERR 0 ${cerr}")
+                break
+            }
+            pending = left
+            if verb == "RUN" { session.fresh(room, script, emit) }
+            else { current = session.submit(room, current, script, emit) }
+        } else {
+            wire.send_line(sock, "ERR 0 expected DO, LOAD, RUN, RESET or QUIT")
+            break
+        }
+    }
+    session.close(current)
+}
+
+main() {
+    token = os.getenv("STOCKROOM_TOKEN")
+    if token == null || string.length(token) < 16 {
+        io.stderr_write("STOCKROOM_TOKEN must be set, at least 16 characters\n")
+        return 1
+    }
+    port = 0
+    port_text = os.getenv("STOCKROOM_PORT")
+    if port_text != null && port_text != "" {
+        n, perr = string.to_int(port_text)
+        if perr != "" || n < 0 || n > 65535 { io.stderr_write("invalid STOCKROOM_PORT\n"); return 1 }
+        port = n
+    }
+    // Loopback only: nothing off this machine can reach it.
+    server, err = tcp.listen_on("127.0.0.1", port)
+    if err != "" { io.stderr_write("cannot listen: ${err}\n"); return 1 }
+    io.stdout_write("stockroom: listening on 127.0.0.1:${tcp.server_port(server)}\n")
+    room = stock.new()
+    while true {
+        sock, aerr = tcp.accept(server)
+        if aerr != "" { break }
+        tcp.set_nodelay(sock, true)
+        serve(room, sock, token)
+        tcp.tcp_close(sock)
+    }
+    stock.free(room)
+    tcp.tcp_server_close(server)
+    return 0
+}

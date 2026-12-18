@@ -74,6 +74,16 @@ Use `:begin` / `:run` for multiline Rexx, `:reset` to clear session state and
 application commands. [repl.md](docs/repl.md) describes ownership, error recovery,
 cancellation and session behavior.
 
+## Remote example: Rexx sent from one process to another
+
+In [examples/remote](examples/remote/README.md) an Aether application embeds
+the compiled library and listens on the loopback address; a controller in a
+second process connects over TCP and sends it Rexx, as single lines that
+share a session or as whole scripts. The scripts change the application
+through `ADDRESS STOCK` and two mounted functions, and their `SAY` output
+and exit code come back on the connection. `make remote-test` runs its specs
+and then both processes.
+
 ## TinyWeb calculator demo
 
 The optional [calculator demo](docs/calculator.md) adds a native Aether console,

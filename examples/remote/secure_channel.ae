@@ -1,0 +1,288 @@
+// COPIED from sae (aether-lang-dev/sae-it-aint-so) services/secure_channel/module.ae
+// at 2751f2d, unchanged below this note. sae's copy came from aeo
+// (aether-lang-dev/aeo) lib/secure_channel/module.ae at 4c01bb7, with to_hex
+// rebuilt to fill one buffer. The stock room seals its wire with it so that it
+// uses the same courier key and envelope as sae's control bus. sae's note says
+// aeo and sae are to share one module; this is a third copy until they do.
+//
+// lib/secure_channel — an authenticated-ENCRYPTED wrapper for the aeo-agent
+// wire, keyed by the same "motorcycle-courier" pre-shared key as lib/agent_auth.
+//
+// WHY: the agent's HTTP/file transports carry the dispatch line in cleartext;
+// HMAC (agent_auth) authenticates but does NOT hide the payload, and a
+// cross-built agent has no OpenSSL so TLS/AES-GCM are unavailable. This module
+// gives confidentiality + integrity + anti-replay in PURE AETHER — it works on
+// the smallest cross-built arm64 node (proven on a Pi Zero 2 W). Client and
+// server are both aeo and share the courier key, so no negotiation is needed:
+// one agreed lightweight AEAD (Ascon-AEAD128, NIST SP 800-232).
+//
+// KEY: HKDF-SHA256(courier_key, salt="aeo-secure-channel-v1") -> a 16-byte AEAD
+// key. Both sides derive the SAME key from the SAME courier secret; nothing is
+// exchanged on the wire.
+//
+// WIRE (a single text line, so it drops into the existing line-based transports):
+//   AE1:<nonce_hex>:<ciphertext+tag_hex>
+// where AE1 is the version tag, nonce is 16 random bytes, and the AEAD's
+// associated-data binds the version tag (so a downgrade can't strip it silently).
+// A line WITHOUT the AE1: prefix is plaintext (backward-compat / AEO_SECURE off).
+//
+// NB base64 is NOT usable here — std.encoding.base64 is an OpenSSL extern that
+// stubs to NULL on the cross-build (the exact target). Hex is pure-Aether and our
+// payloads are tiny (a dispatch line is tens of bytes), so hex's 2x is a non-issue.
+
+import std.bytes
+import std.string (string_length, string_char_at, string_index_of, string_substring, string_equals, string_from_char, string_from_long, to_long)
+import std.cryptography.ascon_aead128 (aead_seal, aead_open)
+import std.cryptography.hkdf (hkdf)
+import std.cryptography (random_bytes)
+import std.time (now_ms)
+
+exports (
+    is_wrapped, seal_line, open_line, open_line_ex,
+    derive_key, to_hex, from_hex, PREFIX, WINDOW_MS, in_window
+)
+
+// Version/frame tag. Bump if the wire format changes.
+PREFIX() -> string {
+    return "AE1:"
+}
+
+// Anti-replay freshness window (milliseconds). A frame is accepted only if its
+// sealed timestamp is within +/- WINDOW_MS of the opener's clock. This bounds
+// verbatim-replay to the window (SigV4-style) WITHOUT server-side state, which a
+// boot-scoped agent doesn't keep. It does NOT eliminate replay inside the window,
+// and it assumes both clocks are ~synced (NTP). 30s tolerates modest clock skew +
+// LAN/WAN latency while keeping the replay window short.
+WINDOW_MS() -> long {
+    return 30000
+}
+
+// --- key derivation ---------------------------------------------------------
+
+// Derive the 16-byte Ascon-AEAD128 key from the courier PSK via HKDF-SHA256.
+// Deterministic: same PSK -> same key on both ends, no exchange.
+derive_key(courier: string) -> ptr {
+    ikm = _sbytes(courier)
+    salt = _sbytes("aeo-secure-channel-v1")
+    info = _sbytes("ascon-aead128-key")
+    // hkdf(algo, salt, ikm, info, out_len): byte[] slices since Aether 0.758
+    return hkdf("sha256", bytes.view(salt)[0..bytes_len_of("aeo-secure-channel-v1")],
+                bytes.view(ikm)[0..string_length(courier)],
+                bytes.view(info)[0..bytes_len_of("ascon-aead128-key")], 16)
+}
+
+// --- frame test -------------------------------------------------------------
+
+// 1 if `line` is an AE1: sealed frame (vs plaintext). Cheap prefix check.
+is_wrapped(line: string) -> int {
+    p = PREFIX()
+    if string_length(line) < string_length(p) {
+        return 0
+    }
+    if string_equals(string_substring(line, 0, string_length(p)), p) == 1 {
+        return 1
+    }
+    return 0
+}
+
+// --- seal / open ------------------------------------------------------------
+
+// Seal `plaintext` under the courier key -> "AE1:<nonce_hex>:<ct_hex>".
+// A fresh random 16-byte nonce per call (anti-replay: the caller/verifier can
+// also reject a nonce it has seen, but a fresh nonce per message already means
+// two identical plaintexts don't produce identical frames). "" on failure.
+seal_line(courier: string, plaintext: string) -> string {
+    key = derive_key(courier)
+    if key == null {
+        return ""
+    }
+    nonce = _rand16()
+    if nonce == null {
+        return ""
+    }
+    // Prepend the current epoch-ms as the FIRST field of the SEALED plaintext:
+    //   "<ts_ms>|<command>"
+    // The timestamp is inside the AEAD, so it's authenticated — a replayer can't
+    // rewrite it to stay fresh without breaking the tag. open_line checks the
+    // window and strips it, returning just <command>.
+    stamped = "${string_from_long(now_ms())}|${plaintext}"
+    pt = _sbytes(stamped)
+    ptlen = string_length(stamped)
+    aad = _sbytes(PREFIX())                 // bind the version tag as AAD
+    ct = aead_seal(key, nonce, bytes.view(aad)[0..bytes_len_of(PREFIX())], bytes.view(pt)[0..ptlen])
+    if ct == null {
+        return ""
+    }
+    return "${PREFIX()}${to_hex(nonce, 16)}:${to_hex(ct, bytes.length(ct))}"
+}
+
+// Open an "AE1:<nonce_hex>:<ct_hex>" frame under the courier key. Returns
+// (plaintext, "") on success, or ("", error) on a malformed frame or a failed
+// tag (fail-closed — a tampered/forged frame never yields plaintext).
+// Backward-compatible open: (cmd, err). "" err == success. Thin wrapper over
+// open_line_ex; drops the nonce + classified reason.
+open_line(courier: string, frame: string) -> string! {
+    cmd, _nonce, reason = open_line_ex(courier, frame)
+    if string_equals(reason, "ok") == 1 {
+        return cmd, ""
+    }
+    return "", reason
+}
+
+// Rich open for the agent's stateful policy layer. Returns
+// (cmd, nonce_hex, reason) where reason is a CLASSIFIED code the agent maps to
+// attempt-meta buckets and to the seen-nonce check:
+//   "ok"        — decrypted, in-window, authentic. cmd + nonce_hex are valid.
+//   "bad_key"   — AEAD tag failed (wrong courier key OR tampered ciphertext).
+//   "stale"     — crypto valid but timestamp outside the freshness window.
+//   "malformed" — not a frame / bad structure / bad hex / bad timestamp.
+// nonce_hex is returned WHENEVER the crypto authenticated the frame (ok + stale),
+// so the agent can seen-cache it (a replayed stale frame still carries its nonce).
+// It is "" for bad_key/malformed (no trustworthy nonce). The seen-nonce (replay)
+// check is the AGENT's job — this module stays pure/stateless.
+open_line_ex(courier: string, frame: string) -> (string, string, string) {
+    if is_wrapped(frame) == 0 {
+        return "", "", "malformed"
+    }
+    body = string_substring(frame, string_length(PREFIX()), string_length(frame))
+    colon = string_index_of(body, ":")
+    if colon < 0 {
+        return "", "", "malformed"
+    }
+    nonce_hex = string_substring(body, 0, colon)
+    ct_hex = string_substring(body, colon + 1, string_length(body))
+    nonce = from_hex(nonce_hex)
+    ct = from_hex(ct_hex)
+    if nonce == null || ct == null {
+        return "", "", "malformed"
+    }
+    key = derive_key(courier)
+    if key == null {
+        return "", "", "malformed"
+    }
+    aad = _sbytes(PREFIX())
+    pt, err = aead_open(key, nonce, bytes.view(aad)[0..bytes_len_of(PREFIX())], bytes.view(ct)[0..bytes.length(ct)])
+    if err != "" {
+        return "", "", "bad_key"            // wrong key OR tamper -> fail closed
+    }
+    stamped = bytes.to_string(pt, bytes.length(pt))
+    bar = string_index_of(stamped, "|")
+    if bar < 0 {
+        return "", nonce_hex, "malformed"   // authenticated but no ts sep
+    }
+    ts, tserr = to_long(string_substring(stamped, 0, bar))
+    if tserr != "" {
+        return "", nonce_hex, "malformed"
+    }
+    cmd = string_substring(stamped, bar + 1, string_length(stamped))
+    if in_window(ts, now_ms()) == 0 {
+        return cmd, nonce_hex, "stale"      // valid crypto, outside window
+    }
+    return cmd, nonce_hex, "ok"
+}
+
+// 1 if a frame stamped at `ts` (epoch ms) is within +/- WINDOW_MS of `now`
+// (epoch ms), else 0. Pure + exported so the window math is unit-testable with
+// explicit values (no clock/sleep dependence). Guards a future-dated frame too.
+in_window(ts: long, now: long) -> int {
+    skew = now - ts
+    if skew < 0 {
+        skew = 0 - skew
+    }
+    if skew > WINDOW_MS() {
+        return 0
+    }
+    return 1
+}
+
+// --- helpers: bytes <-> string, hex, random ---------------------------------
+
+// std.string length of a literal we also need as a bytes length (ascii = 1 byte
+// per char here; the agent's tokens/verbs are ascii).
+bytes_len_of(s: string) -> int {
+    return string_length(s)
+}
+
+// Copy an ascii/utf8 string into a fresh std.bytes buffer.
+_sbytes(s: string) -> ptr {
+    n = string_length(s)
+    b = bytes.new(n)
+    i = 0
+    while i < n {
+        bytes.set(b, i, string_char_at(s, i))
+        i = i + 1
+    }
+    return b
+}
+
+// 16 random bytes for the nonce. std.cryptography.random_bytes is getrandom(2)
+// (with a /dev/urandom fallback) — NOT OpenSSL, so it works on the cross-build.
+// Returns the bytes as a string; we copy it into a std.bytes buffer.
+_rand16() -> ptr {
+    raw, n, err = random_bytes(16)
+    if err != "" {
+        return null
+    }
+    if n < 16 {
+        return null
+    }
+    return _sbytes(raw)
+}
+
+// bytes -> lowercase hex string, built in one buffer (linear: the bus's
+// sealed answers run to megabytes, and a string grown a byte pair at a time
+// took 80 s on the UI thread for 2 MB).
+to_hex(b: ptr, n: int) -> string {
+    out = bytes.new(n * 2 + 1)
+    i = 0
+    while i < n {
+        v = bytes.get(b, i)
+        _h = bytes.set(out, i * 2, _nibc((v >> 4) & 15))
+        _l = bytes.set(out, i * 2 + 1, _nibc(v & 15))
+        i = i + 1
+    }
+    return bytes.finish(out, n * 2)
+}
+
+// nibble (0-15) -> hex char code.
+_nibc(v: int) -> int {
+    if v < 10 {
+        return 48 + v
+    }
+    return 97 + (v - 10)
+}
+
+// hex string -> fresh std.bytes buffer, or null on odd length / bad digit.
+from_hex(s: string) -> ptr {
+    n = string_length(s)
+    if (n % 2) != 0 {
+        return null
+    }
+    out = bytes.new(n / 2)
+    i = 0
+    while i < n {
+        hi = _unnib(string_char_at(s, i))
+        lo = _unnib(string_char_at(s, i + 1))
+        if hi < 0 || lo < 0 {
+            return null
+        }
+        bytes.set(out, i / 2, (hi << 4) | lo)
+        i = i + 2
+    }
+    return out
+}
+
+
+// hex char code -> nibble, or -1 if not a hex digit.
+_unnib(c: int) -> int {
+    if c >= 48 && c <= 57 {
+        return c - 48
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55
+    }
+    return -1
+}

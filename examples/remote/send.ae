@@ -1,12 +1,14 @@
-// Process 1: a controller. It connects to the stock room and sends Rexx,
-// one connection for all its operations, so `do` lines share variables.
-// It only passes text along: it does not link RexxAE.
+// Process 1: a controller. It finds the stock room by its name, connects
+// and sends Rexx, one connection for all its operations, so `do` lines
+// share variables. It only passes text along: it does not link RexxAE.
 //
 //   send do 'x = 6 * 7' do 'SAY x'      lines into one session
 //   send run -                          a whole script from stdin, on its own
 //   send load FILE do 'SAY total'       a whole script into the session
+//   send value "STOCK('bolt')"          an expression's value, as JSON
 //   send reset                          forget the session's variables
 //   send do 'x = 1' wait 2000 do 'SAY x'    stay connected, idle, 2 seconds
+//   send --app NAME ...                 another application (default Stockroom)
 import std.io
 import std.os
 import std.string
@@ -32,30 +34,28 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: send (do LINE | run FILE | load FILE | wait MS | reset)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: send [--app NAME] (do LINE | run FILE | load FILE | value EXPR | wait MS | reset)...   FILE may be - for stdin\n")
     return 2
 }
 
 main() {
-    token = os.getenv("STOCKROOM_TOKEN")
-    port_text = os.getenv("STOCKROOM_PORT")
-    if token == null || port_text == null { io.stderr_write("set STOCKROOM_TOKEN and STOCKROOM_PORT\n"); return 2 }
-    port, perr = string.to_int(port_text)
-    if perr != "" { io.stderr_write("invalid STOCKROOM_PORT\n"); return 2 }
     count = os.args_count()
-    if count < 2 { return usage() }
-    link, err = client.open(port, token)
+    app = "Stockroom"
+    i = 1
+    if count > 2 && os.args_get(1) == "--app" {
+        app = os.args_get(2)
+        i = 3
+    }
+    if i >= count { return usage() }
+    link, err = client.open(app)
     if err != "" { io.stderr_write("${err}\n"); return 1 }
     defer client.close(link)
     print_line = | text: string | { println(text) }
     code = 0
-    i = 1
     while i < count {
         op = os.args_get(i)
-        request = ""
-        body = ""
+        text = ""
         if op == "reset" {
-            request = "RESET"
             i = i + 1
         } else {
             if i + 1 >= count { return usage() }
@@ -65,20 +65,21 @@ main() {
                 ms, werr = string.to_int(arg)
                 if werr != "" || ms < 0 || ms > 600000 { return usage() }
                 aether_sleep_ms(ms)
-            } else if op == "do" {
-                request = "DO ${arg}"
+                op = ""
             } else if op == "run" || op == "load" {
-                text, terr = script_text(arg)
+                script, terr = script_text(arg)
                 if terr != "" { io.stderr_write("${terr}\n"); return 1 }
-                request = "${string.to_upper(op)} ${string.length(text)}"
-                body = text
+                text = script
+            } else if op == "do" || op == "value" {
+                text = arg
             } else {
                 return usage()
             }
         }
-        if request != "" {
-            how, exit_code, reason = client.exchange(link, request, body, print_line)
+        if op != "" {
+            how, exit_code, reason, value = client.exchange(link, op, text, print_line)
             if how != client.OK { io.stderr_write("${reason}\n"); return 1 }
+            if op == "value" { println(value) }
             code = exit_code
         }
     }

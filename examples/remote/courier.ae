@@ -1,0 +1,88 @@
+// The courier file: how an application on this machine says where it is
+// listening and what key opens it. The same file, in the same place, as
+// sae's control bus writes (sae docs/control-bus.md), so one rule finds a
+// sae application such as Spraedsheet and an Aether one such as the stock
+// room: `<the application's data folder>/.control-bus`, JSON with "url" and
+// "key", readable by this user only. The port is chosen at each launch and
+// the key is fresh for each launch, so nothing else needs to know either.
+import std.fs
+import std.json
+import std.nanoid
+import std.os
+import std.string
+
+exports(data_dir, path_for, valid_name, mint_key, write_private, read)
+
+env_(name: string) -> string {
+    value = os.getenv(name)
+    if value == null { return "" }
+    return value
+}
+
+// An application's own data folder, from its name, as sae's app_data_dir_
+// works it out when SAE_APPDATA_DIR is not set.
+data_dir(name: string) -> string {
+    if os.platform() == "darwin" { return "${env_("HOME")}/Library/Application Support/${name}" }
+    if os.platform() == "windows" && env_("APPDATA") != "" { return "${env_("APPDATA")}/${name}" }
+    return "${env_("HOME")}/.local/share/${name}"
+}
+
+// An application's name as a script may give it: letters, digits, space,
+// '-', '_' and '.', not starting with '.'. It becomes part of a path.
+valid_name(name: string) -> bool {
+    n = string.length(name)
+    if n == 0 || n > 64 || string.char_at(name, 0) == 46 { return false }
+    i = 0
+    while i < n {
+        c = string.char_at(name, i)
+        letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+        digit = c >= 48 && c <= 57
+        if !letter && !digit && c != 32 && c != 45 && c != 95 && c != 46 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Where the application named `name` keeps its courier file.
+path_for(name: string) -> string { return "${data_dir(name)}/.control-bus" }
+
+// A fresh key from the operating system's random source (126 bits), as
+// sae's control bus makes one. "" when none could be made.
+mint_key() -> string {
+    key, err = nanoid.generate()
+    if err != "" { return "" }
+    return key
+}
+
+// Write the courier file so that only this user can ever read it: made
+// empty, made 0600, then written, then moved into place. "" or why not.
+write_private(path: string, url: string, key: string) -> string {
+    o = json.obj()
+    defer json.json_free(o)
+    json.set(o, "url", json.str(url))
+    json.set(o, "key", json.str(key))
+    text, _e = json.encode(o)
+    tmp = "${path}.tmp"
+    fs.delete(tmp)
+    e1 = fs.write(tmp, "")
+    if e1 != "" { return e1 }
+    _c, _ck, e2 = fs.chmod(tmp, 384)
+    if e2 != "" { return e2 }
+    e3 = fs.write(tmp, text)
+    if e3 != "" { return e3 }
+    _ok, _kind, e4 = fs.move(tmp, path)
+    return e4
+}
+
+// The url and key in a courier file. Returns (url, key, error).
+read(path: string) -> (string, string, string) {
+    text, err = fs.read(path)
+    if err != "" { return "", "", "no courier file at ${path}" }
+    v, jerr = json.parse(text)
+    if jerr != "" || v == null { return "", "", "${path} is not a courier file" }
+    defer json.json_free(v)
+    url, _ue = json.get_string(json.json_object_get_raw(v, "url"))
+    key, _ke = json.get_string(json.json_object_get_raw(v, "key"))
+    if url == "" || key == "" { return "", "", "${path} is not a courier file" }
+    return url, key, ""
+}

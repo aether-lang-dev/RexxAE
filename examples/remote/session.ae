@@ -1,16 +1,45 @@
 // One controller's session: Rexx submitted from outside runs here, against
-// the stock room. No sockets: the host passes `emit`, called with each line
-// to send back, so this is tested without a second process.
+// the stock room. No sockets: the host passes `emit`, called with each
+// answer as a line of JSON, so this is tested without a second process.
+//
+// The answers to one submission: any number of {"say": text}, then one of
+// {"ok": exit_code}, {"value": json} or {"err": message, "line": n}.
 import rexxae
+import std.json
 import std.string
 import std.time
 import examples.remote.stock
 
-exports(open, close, submit, fresh, escape, STEP_LIMIT, TIME_LIMIT_MS)
+exports(open, close, submit, fresh, value, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
 
 // What one submission may use before the host cancels it.
 const STEP_LIMIT = 200000
 const TIME_LIMIT_MS = 2000
+
+say_json(text: string) -> string {
+    o = json.obj()
+    defer json.json_free(o)
+    json.set(o, "say", json.str(text))
+    out, _e = json.encode(o)
+    return out
+}
+
+ok_json(code: int) -> string { return "{\"ok\":${code}}" }
+
+err_json(line: int, why: string) -> string {
+    o = json.obj()
+    defer json.json_free(o)
+    json.set(o, "err", json.str(why))
+    json.set(o, "line", json.from_int(line))
+    out, _e = json.encode(o)
+    return out
+}
+
+// Where a SAY goes when the host wants it, not the controller: value().
+struct Capture {
+    on: bool
+    last: string
+}
 
 // A session is a finished RexxAE context whose variables and ADDRESS
 // selection the next submission inherits (rexxae_create_next).
@@ -31,13 +60,6 @@ mount(ctx: ptr) {
     rexxae.rexxae_register_function(ctx, "ITEMS", 0, 0)
 }
 
-// A reply line carries one line of text: backslash and line ends escaped.
-escape(text: string) -> string {
-    a = string.replace_all(text, "\\", "\\\\")
-    b = string.replace_all(a, "\r", "\\r")
-    return string.replace_all(b, "\n", "\\n")
-}
-
 function_call(room: ptr, ctx: ptr) {
     name = string.from_cstr(rexxae.rexxae_function(ctx))
     if name == "ITEMS" {
@@ -53,24 +75,26 @@ function_call(room: ptr, ctx: ptr) {
     rexxae.rexxae_reply_value(ctx, string.from_int(stock.quantity(room, item)), "")
 }
 
-// Run `ctx` to its end. Each SAY is emitted as it happens; the last line
-// emitted is "OK <exit code>" or "ERR <line> <reason>". Returns true when
-// the script ended normally.
-drive(room: ptr, ctx: ptr, emit: fn) -> bool {
+// Run `ctx` to its end. Each SAY is emitted as it happens (or kept in
+// `cap`), then {"ok": code} or {"err": ...}; with `cap` on, the ok is left
+// to the caller. Returns true when the script ended normally.
+drive(room: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
     started = time.now_ms()
     steps = 0
     while true {
         status = rexxae.rexxae_step(ctx, 1)
         if status == 0 {
-            call(emit, "OK ${rexxae.rexxae_exit_code(ctx)}")
+            if !cap.on { call(emit, ok_json(rexxae.rexxae_exit_code(ctx))) }
             return true
         }
         if status == -1 {
-            reason = escape(string.from_cstr(rexxae.rexxae_error(ctx)))
-            call(emit, "ERR ${rexxae.rexxae_line(ctx)} ${reason}")
+            call(emit, err_json(rexxae.rexxae_line(ctx), string.from_cstr(rexxae.rexxae_error(ctx))))
             return false
         }
-        if status == 1 { call(emit, "SAY ${escape(string.from_cstr(rexxae.rexxae_text(ctx)))}") }
+        if status == 1 {
+            text = string.from_cstr(rexxae.rexxae_text(ctx))
+            if cap.on { cap.last = text } else { call(emit, say_json(text)) }
+        }
         if status == 2 {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
             if address == "stock" {
@@ -95,10 +119,11 @@ drive(room: ptr, ctx: ptr, emit: fn) -> bool {
 submit(room: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
     next = rexxae.rexxae_create_next(session, source)
     if next == null {
-        call(emit, "ERR 0 cannot start the submission")
+        call(emit, err_json(0, "cannot start the submission"))
         return session
     }
-    if drive(room, next, emit) {
+    cap = Capture { on: false, last: "" }
+    if drive(room, next, emit, &cap) {
         rexxae.rexxae_destroy(session)
         return next
     }
@@ -110,10 +135,36 @@ submit(room: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
 fresh(room: ptr, source: string, emit: fn) {
     ctx = rexxae.rexxae_create(source)
     if ctx == null {
-        call(emit, "ERR 0 cannot start the script")
+        call(emit, err_json(0, "cannot start the script"))
         return
     }
     mount(ctx)
-    drive(room, ctx, emit)
+    cap = Capture { on: false, last: "" }
+    drive(room, ctx, emit, &cap)
     rexxae.rexxae_destroy(ctx)
+}
+
+// Work out one expression with the session's variables, and answer
+// {"value": its JSON}. The session is left exactly as it was.
+value(room: ptr, session: ptr, expr: string, emit: fn) {
+    if string.index_of(expr, "\n") >= 0 {
+        call(emit, err_json(0, "a value is one expression, on one line"))
+        return
+    }
+    next = rexxae.rexxae_create_next(session, "SAY JSON_STRINGIFY(${expr})")
+    if next == null {
+        call(emit, err_json(0, "cannot start the expression"))
+        return
+    }
+    cap = Capture { on: true, last: "" }
+    if drive(room, next, emit, &cap) {
+        parsed, err = json.parse(cap.last)
+        if err != "" || parsed == null {
+            call(emit, err_json(1, "the expression's value is not JSON"))
+        } else {
+            json.json_free(parsed)
+            call(emit, "{\"value\":${cap.last}}")
+        }
+    }
+    rexxae.rexxae_destroy(next)
 }

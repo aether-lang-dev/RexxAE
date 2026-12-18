@@ -1,42 +1,81 @@
-// A request to a sae application's control bus (Spraedsheet's, say), sent
-// by running sae's `sae-bus`. That program finds the app's courier file,
-// seals the request with this launch's key and prints the opened answer,
-// so nothing here handles a key. The application runs the request on its
-// own embedded RexxJS.
+// One request to a sae application's control bus (Spraedsheet's, say),
+// made here rather than by running sae's `sae-bus`: the application's
+// courier file gives the address and this launch's key, the request is
+// sealed with the key and posted, and the sealed answer is opened. The
+// steps are sae's tools/saebus.ae's (2751f2d), in this program. The
+// application runs the request on its own embedded RexxJS.
 import std.json
-import std.list
-import std.os
 import std.string
+import std.tcp
+import std.time
+import examples.remote.courier
+import examples.remote.secure_channel
 
 exports(ask, program_request, text_of)
 
-// Send `request` (one REXX expression) to the app named `app`.
+// sae's bus gives a page 10 seconds to answer.
+const WAIT_MS = 15000
+
+// Send `request` (one REXX expression) to the application named `app`.
 // Returns (rc, result, error): rc 0 and the result as JSON text; rc 1 and
-// the app's reason when it ran the request and it failed; rc 2 when there
-// was no answer (sae-bus missing, the app not running, its bus off).
-ask(bus: string, app: string, request: string) -> (int, string, string) {
-    argv = list.new()
-    list.add(argv, app)
-    list.add(argv, request)
-    out, status, err = os.run_capture(bus, argv, null)
-    list.free(argv)
-    if err != "" { return 2, "null", "cannot run ${bus}: ${err}" }
-    if status != 0 { return 2, "null", "no answer from ${app}: is it running with --control-bus?" }
-    answer, perr = json.parse(out)
-    if perr != "" || answer == null { return 2, "null", "sae-bus printed something that is not an answer" }
-    defer json.json_free(answer)
-    if json.json_get_bool(json.json_object_get_raw(answer, "success")) != 1 {
-        reason, _e = json.get_string(json.json_object_get_raw(answer, "error"))
+// the application's reason when it ran the request and it failed; rc 2 when
+// there was no answer (not running, its bus off, or the answer did not open).
+ask(app: string, request: string) -> (int, string, string) {
+    if !courier.valid_name(app) { return 2, "null", "'${app}' is not an application name" }
+    path = courier.path_for(app)
+    url, key, err = courier.read(path)
+    if err != "" { return 2, "null", "${err}: is ${app} running with --control-bus?" }
+    // "http://127.0.0.1:PORT/api/NAME"
+    if string.starts_with(url, "http://127.0.0.1:") != 1 { return 2, "null", "${app}'s courier file names ${url}, not a sae control bus" }
+    rest = string.substring(url, 17, string.length(url))
+    slash = string.index_of(rest, "/")
+    if slash < 0 { return 2, "null", "${app}'s courier file names ${url}" }
+    port, _pe = string.to_int(string.substring(rest, 0, slash))
+    target = string.substring(rest, slash, string.length(rest))
+
+    o = json.obj()
+    json.set(o, "command", json.str(request))
+    plain, _se = json.encode(o)
+    json.json_free(o)
+    frame = secure_channel.seal_line(key, plain)
+
+    sock, cerr = tcp.connect_timeout("127.0.0.1", port, 5000)
+    if cerr != "" { return 2, "null", "nothing listening where ${app}'s courier file says (${cerr}): has it stopped?" }
+    defer tcp.tcp_close(sock)
+    tcp.write(sock, "POST ${target} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: text/plain\r\nContent-Length: ${string.length(frame)}\r\nConnection: close\r\n\r\n${frame}")
+    // The bus closes the connection after its answer.
+    got = ""
+    deadline = time.now_ms() + WAIT_MS
+    while time.now_ms() < deadline {
+        ready, _qe = tcp.poll(sock, 50)
+        if ready {
+            data, rerr = tcp.read(sock, 65536)
+            if rerr != "" || data == "" { break }
+            got = "${got}${data}"
+        }
+    }
+    head_end = string.index_of(got, "\r\n\r\n")
+    if head_end < 0 { return 2, "null", "no answer from ${app} within ${WAIT_MS / 1000} seconds" }
+    status = string.substring(got, 0, string.index_of(got, "\r\n"))
+    body = string.trim(string.substring(got, head_end + 4, string.length(got)))
+    if status != "HTTP/1.1 200 OK" { return 2, "null", "${app} refused the request: ${status}: ${body}" }
+    answer, oerr = secure_channel.open_line(key, body)
+    if oerr != "" { return 2, "null", "${app}'s answer did not open (${oerr})" }
+    v, jerr = json.parse(answer)
+    if jerr != "" || v == null { return 2, "null", "${app}'s answer is not JSON" }
+    defer json.json_free(v)
+    if json.json_get_bool(json.json_object_get_raw(v, "success")) != 1 {
+        reason, _e = json.get_string(json.json_object_get_raw(v, "error"))
         return 1, "null", reason
     }
-    result, eerr = json.encode(json.json_object_get_raw(answer, "result"))
-    if eerr != "" { return 2, "null", "the answer's result could not be read" }
+    result, eerr = json.encode(json.json_object_get_raw(v, "result"))
+    if eerr != "" { return 2, "null", "${app}'s result could not be read" }
     return 0, result, ""
 }
 
-// The request that runs a whole program in the app: its RUN_PROGRAM, with
-// the source as a JSON string so that no line of it is read as part of the
-// request. The answer's result is {"said": {...}, "result": ...}.
+// The request that runs a whole program there: Spraedsheet's RUN_PROGRAM,
+// with the source as a JSON string so that no line of it is read as part of
+// the request. The answer's result is {"said": {...}, "result": ...}.
 program_request(source: string) -> string {
     value = json.str(source)
     defer json.json_free(value)

@@ -1,0 +1,66 @@
+// Frames sealed with a courier key, and the stock room's memory of the
+// ones it has opened. A frame is one text line (secure_channel's AE1:
+// envelope: Ascon-AEAD128 under a key derived from the courier key, with
+// the time it was sealed inside). The stock room refuses a frame that does
+// not open with this launch's key, one sealed more than 30 seconds away
+// from now, and one it has opened before. This is sae's control bus's rule
+// (sae services/bus), applied to each line of a longer conversation.
+import std.strarr
+import std.string
+import std.time
+import examples.remote.secure_channel
+
+exports(new, free, open, sealed_line)
+
+struct Guard {
+    key: string
+    seen: ptr // strarr: "<ms> <nonce>" of frames opened, oldest first
+}
+
+new(key: string) -> ptr {
+    g = heap.new(Guard)
+    g.key = string.copy(key)
+    g.seen = strarr.new()
+    return g
+}
+
+free(guard: ptr) {
+    g = guard as *Guard
+    strarr.free(g.seen)
+    heap.free(g)
+}
+
+sealed_line(key: string, plain: string) -> string { return secure_channel.seal_line(key, plain) }
+
+// A frame opened by the stock room. Returns (plaintext, "ok") or ("", why):
+// "bad_key", "stale", "malformed" or "replay".
+open(guard: ptr, frame: string) -> (string, string) {
+    g = guard as *Guard
+    plain, nonce, why = secure_channel.open_line_ex(g.key, frame)
+    if why != "ok" { return "", why }
+    if seen_before(g, nonce) { return "", "replay" }
+    strarr.push_copy(g.seen, "${time.now_ms()} ${nonce}")
+    return plain, "ok"
+}
+
+// A nonce opened within twice the window: a replay. Older ones are
+// forgotten, as no frame that old opens anyway.
+seen_before(g: *Guard, nonce: string) -> bool {
+    now = time.now_ms()
+    kept = strarr.new()
+    j = 0
+    while j < strarr.size(g.seen) {
+        e = strarr.get(g.seen, j)
+        t, _te = string.to_long(string.substring(e, 0, string.index_of(e, " ")))
+        if now - t <= 2 * secure_channel.WINDOW_MS() { strarr.push_copy(kept, e) }
+        j = j + 1
+    }
+    strarr.free(g.seen)
+    g.seen = kept
+    i = 0
+    while i < strarr.size(g.seen) {
+        if string.ends_with(strarr.get(g.seen, i), " ${nonce}") == 1 { return true }
+        i = i + 1
+    }
+    return false
+}

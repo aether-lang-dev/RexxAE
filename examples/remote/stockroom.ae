@@ -1,24 +1,36 @@
 // Process 2: the application. It owns a stock room, embeds RexxAE (the
-// compiled library, `import rexxae`), and listens on the loopback address
-// for controllers that send it Rexx.
+// compiled library, `import rexxae`), and takes Rexx from controllers in
+// other processes, as sae's control bus does for a sae application:
+//   - it listens on 127.0.0.1 only, on a port the operating system picks;
+//   - a key is made fresh at each launch;
+//   - both go in its courier file, which only this user can read, in its
+//     data folder (STOCKROOM_APPDATA_DIR, or the usual place for an
+//     application named Stockroom), and the file is removed when it stops;
+//   - every line each way is sealed with the key, and a frame that does not
+//     open, is stale or is replayed ends the connection.
 //
 // Several controllers may stay connected, each with a session of its own.
-// One thread serves them in turn, a request at a time, so the stock room
-// they share needs no lock.
+// One thread serves them in turn, a whole request at a time, so the stock
+// room they share needs no lock.
+import std.fs
 import std.io
 import std.list
 import std.os
+import std.signal
 import std.string
 import std.tcp
 import std.time
+import examples.remote.courier
 import examples.remote.protocol
+import examples.remote.sealed
 import examples.remote.stock
 import examples.remote.wire
 
+const NAME = "Stockroom"
 // At most this many controllers connected at once.
 const MAX_CONTROLLERS = 16
-// A connection that has not sent its token by then is dropped.
-const AUTH_MS = 5000
+// A connection whose first frame has not opened by then is dropped.
+const OPEN_MS = 5000
 
 struct Client {
     sock: ptr
@@ -36,7 +48,7 @@ drop(clients: ptr, index: int) {
 
 // Give each connected controller its turn. Returns true when any of them
 // had something to say.
-serve_turn(room: ptr, clients: ptr, token: string) -> bool {
+serve_turn(room: ptr, clients: ptr, guard: ptr, key: string) -> bool {
     busy = false
     i = 0
     while i < list.list_size(clients) {
@@ -48,13 +60,18 @@ serve_turn(room: ptr, clients: ptr, token: string) -> bool {
             keep = false
         } else if readable {
             busy = true
-            data, rerr = tcp.read(sock, 4096)
+            data, rerr = tcp.read(sock, 65536)
             if rerr != "" { keep = false }
             else {
-                emit = | line: string | { wire.send_line(sock, line) }
-                keep = protocol.feed(room, cl.conn, token, data, emit)
+                emit = | plain: string | { wire.send_line(sock, sealed.sealed_line(key, plain)) }
+                kept, refusal = protocol.feed(room, cl.conn, guard, data, emit)
+                if refusal != "" {
+                    wire.send_line(sock, "REFUSED ${refusal}")
+                    io.stderr_write("stockroom: refused ${refusal}\n")
+                }
+                keep = kept
             }
-        } else if !protocol.authorised(cl.conn) && time.now_ms() - cl.since > AUTH_MS {
+        } else if !protocol.opened(cl.conn) && time.now_ms() - cl.since > OPEN_MS {
             keep = false
         }
         if keep { i = i + 1 } else { drop(clients, i) }
@@ -62,36 +79,54 @@ serve_turn(room: ptr, clients: ptr, token: string) -> bool {
     return busy
 }
 
+// Another stock room already answering at the port its courier file names.
+already_running(path: string) -> bool {
+    url, _key, err = courier.read(path)
+    if err != "" || string.starts_with(url, "tcp://127.0.0.1:") != 1 { return false }
+    port, perr = string.to_int(string.substring(url, 16, string.length(url)))
+    if perr != "" { return false }
+    sock, cerr = tcp.connect_timeout("127.0.0.1", port, 500)
+    if cerr != "" { return false }
+    tcp.tcp_close(sock)
+    return true
+}
+
 main() {
-    token = os.getenv("STOCKROOM_TOKEN")
-    if token == null || string.length(token) < 16 {
-        io.stderr_write("STOCKROOM_TOKEN must be set, at least 16 characters\n")
+    dir = os.getenv("STOCKROOM_APPDATA_DIR")
+    if dir == null || dir == "" { dir = courier.data_dir(NAME) }
+    fs.mkdir_p(dir)
+    path = "${dir}/.control-bus"
+    if already_running(path) {
+        io.stderr_write("stockroom: another stock room is running (${path})\n")
         return 1
     }
-    port = 0
-    port_text = os.getenv("STOCKROOM_PORT")
-    if port_text != null && port_text != "" {
-        n, perr = string.to_int(port_text)
-        if perr != "" || n < 0 || n > 65535 { io.stderr_write("invalid STOCKROOM_PORT\n"); return 1 }
-        port = n
+    key = courier.mint_key()
+    if key == "" { io.stderr_write("stockroom: no key could be made\n"); return 1 }
+    server, err = tcp.listen_on("127.0.0.1", 0)
+    if err != "" { io.stderr_write("stockroom: cannot listen: ${err}\n"); return 1 }
+    werr = courier.write_private(path, "tcp://127.0.0.1:${tcp.server_port(server)}", key)
+    if werr != "" {
+        tcp.tcp_server_close(server)
+        io.stderr_write("stockroom: the courier file: ${werr}\n")
+        return 1
     }
-    // Loopback only: nothing off this machine can reach it.
-    server, err = tcp.listen_on("127.0.0.1", port)
-    if err != "" { io.stderr_write("cannot listen: ${err}\n"); return 1 }
-    io.stdout_write("stockroom: listening on 127.0.0.1:${tcp.server_port(server)}\n")
+    signals, serr = os.signal_watch([signal.SIGINT(), signal.SIGTERM()])
+    if serr != "" { io.stderr_write("stockroom: ${serr}\n") }
+    io.stdout_write("stockroom: listening; the courier file is ${path}\n")
     room = stock.new()
+    guard = sealed.new(key)
     clients = list.list_new()
     // Wait for a new controller only as long as the connected ones can be
     // left unattended: not at all while they are talking.
-    wait = 1000
-    while true {
+    wait = 250
+    while signals == null || os.signal_received(signals) == 0 {
         waiting = tcp.server_poll(server, wait)
         if waiting < 0 { break }
         if waiting == 1 {
             sock, aerr = tcp.accept(server)
             if aerr != "" { break }
             if list.list_size(clients) >= MAX_CONTROLLERS {
-                wire.send_line(sock, "ERR 0 too many controllers connected")
+                wire.send_line(sock, "REFUSED too many controllers connected")
                 tcp.tcp_close(sock)
             } else {
                 tcp.set_nodelay(sock, true)
@@ -102,14 +137,19 @@ main() {
                 list.list_add(clients, cl)
             }
         }
-        busy = serve_turn(room, clients, token)
-        wait = 1000
+        busy = serve_turn(room, clients, guard, key)
+        wait = 250
         if list.list_size(clients) > 0 { wait = 10 }
         if busy { wait = 0 }
     }
+    // Stopped: the key goes with the file.
+    fs.delete(path)
     while list.list_size(clients) > 0 { drop(clients, 0) }
     list.list_free(clients)
+    sealed.free(guard)
     stock.free(room)
     tcp.tcp_server_close(server)
+    if signals != null { os.signal_unwatch(signals) }
+    io.stdout_write("stockroom: stopped\n")
     return 0
 }

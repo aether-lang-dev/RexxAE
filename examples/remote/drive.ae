@@ -1,69 +1,89 @@
 // Process 1, as an application of its own: it embeds RexxAE and runs Rexx
-// here, and that Rexx reaches two other applications in other processes.
-// The stock room's embedded interpreter is RexxAE; Spraedsheet's is RexxJS.
-// Answers come back into the script here as RC, RESULT and typed values.
+// here, and the script names the applications it wants to reach, by their
+// names, as an ARexx script named a port:
 //
-//   drive do LINE        a line of Rexx, run here
-//   drive run FILE       a script, run here (FILE may be - for stdin)
-//   drive stock FILE     a whole RexxAE program, sent to the stock room
-//   drive sheet FILE     a whole RexxJS program, sent to Spraedsheet
+//   ADDRESS "Stockroom" AS STOCK       an Aether application embedding RexxAE
+//   ADDRESS "Spraedsheet" AS SHEET     a sae application embedding RexxJS
 //
-// In a script run here, for the stock room (its connection stays open for
-// as long as this program runs, so its session keeps its variables):
-//   ADDRESS STOCKROOM 'line'     one line of Rexx, run there; RC 0 and
-//                                RESULT the last line it said, or RC 1/2
-//                                and ERRORTEXT
-//   STOCKROOM(expr)              an expression worked out there: the typed value
-//   STOCKROOM_RUN(program)       a whole program, on its own there; returns
-//                                {said: [...], exit: n}
-// and for Spraedsheet:
-//   ADDRESS SPREADSHEET 'expr'   one REXX expression, run there; RC 0 and
-//                                RESULT its value, or RC 1/2 and ERRORTEXT
-//   SHEET(expr)                  the same, as a function: the typed value
-//   SHEET_RUN(program)           a whole program, on its own there; returns
-//                                {said: [...], result: ...}
-// A program is text, or an array of lines.
+// RexxAE records each name and its target (rexxae_environment_target); this
+// host finds the application through its courier file (courier.ae), so the
+// script holds no port and no key. What the courier file names decides how
+// it is reached: the stock room's sealed wire, kept open for as long as this
+// program runs, or sae's sealed control bus, a request at a time.
+//
+// In a script run here, for any name it gave:
+//   ADDRESS name 'text'     one request there; RC, RESULT and ERRORTEXT here
+//   ASK(name, expr)         an expression worked out there: its typed value
+//   RUN_AT(name, program)   a whole program run there on its own (text, or
+//                           an array of lines); {said: [...], result, exit}
+//
+//   drive do LINE           a line of Rexx, run here
+//   drive run FILE          a script, run here (FILE may be - for stdin)
+//   drive at NAME FILE      a whole program sent to the application NAME as
+//                           it is, in its own dialect
 import rexxae
 import std.io
 import std.json
+import std.map
 import std.os
 import std.string
 import examples.remote.client
+import examples.remote.courier
 import examples.remote.sheetbus
 
-// Where the other two applications are: read once, passed to what needs
-// it. `link` is the open connection to the stock room, null until first
-// used and after it is lost.
-struct Target {
-    bus: string
-    app: string
-    port: int
-    token: string
-    link: ptr
+// The open connections to applications on the stock room's wire, by
+// application name. Passed to whatever needs them; nothing is global.
+struct Drive {
+    links: ptr
 }
 
-// The stock room's connection, opened on first use. Returns (link, error).
-stockroom_link(target: *Target) -> (ptr, string) {
-    if target.link != null { return target.link, "" }
-    if target.token == "" || target.port <= 0 { return null, "set STOCKROOM_TOKEN and STOCKROOM_PORT to reach the stock room" }
-    link, err = client.open(target.port, target.token)
-    if err != "" { return null, err }
-    target.link = link
-    return link, ""
-}
-
-// One exchange with the stock room. The lines it says are added to the
-// JSON array `said`. Returns (how, exit_code, error) as client.exchange.
-stockroom_ask(target: *Target, request: string, body: string, said: ptr) -> (int, int, string) {
-    link, err = stockroom_link(target)
-    if err != "" { return client.LOST, 0, err }
-    how, code, reason = client.exchange(link, request, body, | text: string | { json.push(said, json.str(text)) })
-    if how == client.LOST {
-        // The session there is gone with the connection; the next use reconnects.
-        client.close(link)
-        target.link = null
+// What a name in a script stands for. Returns (application, transport, rc,
+// error): transport "wire" or "bus"; rc and error say why not.
+resolve(ctx: ptr, env: string) -> (string, string, int, string) {
+    t = rexxae.rexxae_environment_target(ctx, env)
+    if t == null { return "", "", 13, "no environment named '${env}' here; name one with ADDRESS \"application\" AS ${string.to_upper(env)}" }
+    app = string.from_cstr(t)
+    if string.starts_with(app, "http://") == 1 || string.starts_with(app, "https://") == 1 {
+        return "", "", 2, "this host reaches applications by name, not by URL"
     }
-    return how, code, reason
+    if string.length(string.from_cstr(rexxae.rexxae_environment_auth(ctx, env))) > 0 {
+        return "", "", 2, "an application found by name needs no AUTH: its key is in its courier file"
+    }
+    return transport_of(app)
+}
+
+// How the application named `app` is reached. Returns as resolve.
+transport_of(app: string) -> (string, string, int, string) {
+    if !courier.valid_name(app) { return "", "", 2, "'${app}' is not an application name" }
+    url, _key, err = courier.read(courier.path_for(app))
+    if err != "" { return "", "", 2, "${err}: is ${app} running?" }
+    if string.starts_with(url, "tcp://") == 1 { return app, "wire", 0, "" }
+    if string.starts_with(url, "http://") == 1 { return app, "bus", 0, "" }
+    return "", "", 2, "${app}'s courier file names ${url}, which this host does not know how to reach"
+}
+
+// The open connection to `app`, opened on first use. Returns (link, error).
+link_to(d: *Drive, app: string) -> (ptr, string) {
+    link = map.lookup(d.links, app)
+    if link != null { return link, "" }
+    opened, err = client.open(app)
+    if err != "" { return null, err }
+    map.map_put(d.links, app, opened)
+    return opened, ""
+}
+
+// One exchange on the stock room's wire. Lines said there are added to the
+// JSON array `said`. Returns (how, exit_code, error, value) as client.exchange.
+over_wire(d: *Drive, app: string, op: string, text: string, said: ptr) -> (int, int, string, string) {
+    link, err = link_to(d, app)
+    if err != "" { return client.LOST, 0, err, "" }
+    how, code, reason, value = client.exchange(link, op, text, | line: string | { json.push(said, json.str(line)) })
+    if how == client.LOST {
+        // The session there went with the connection; the next use reconnects.
+        client.close(link)
+        map.map_remove(d.links, app)
+    }
+    return how, code, reason, value
 }
 
 // The last element of a JSON array of strings, "" when it is empty.
@@ -74,39 +94,13 @@ last_said(said: ptr) -> string {
     return text
 }
 
-// A program's answer, {"said": {"0": n, "1": line, ...}, "result": v}, with
-// said as the array a RexxAE script can walk. Returns JSON text.
-program_answer(result: string) -> string {
-    value, err = json.parse(result)
-    if err != "" || value == null { return "null" }
-    defer json.json_free(value)
-    said = json.json_object_get_raw(value, "said")
-    count = json.json_get_int(json.json_object_get_raw(said, "0"))
-    lines = json.arr()
-    i = 1
-    while i <= count {
-        text, _e = json.get_string(json.json_object_get_raw(said, string.from_int(i)))
-        json.push(lines, json.str(text))
-        i = i + 1
-    }
-    out = json.obj()
-    defer json.json_free(out)
-    json.set(out, "said", lines)
-    inner, _ie = json.encode(json.json_object_get_raw(value, "result"))
-    reparsed, _pe = json.parse(inner)
-    json.set(out, "result", reparsed)
-    text, _te = json.encode(out)
-    return text
-}
-
 // A program argument: text, or an array of lines joined with line ends.
-program_text(ctx: ptr) -> (string, string) {
-    kind = rexxae.rexxae_argument_type(ctx, 0)
-    if kind == 3 { return string.from_cstr(rexxae.rexxae_argument_text(ctx, 0)), "" }
+program_text(ctx: ptr, index: int) -> (string, string) {
+    if rexxae.rexxae_argument_type(ctx, index) == 3 { return string.from_cstr(rexxae.rexxae_argument_text(ctx, index)), "" }
     args, err = json.parse(string.from_cstr(rexxae.rexxae_arguments_json(ctx)))
     if err != "" || args == null { return "", "a program is text or an array of lines" }
     defer json.json_free(args)
-    lines = json.json_array_get_raw(args, 0)
+    lines = json.json_array_get_raw(args, index)
     if json.json_type(lines) != json.JSON_ARRAY { return "", "a program is text or an array of lines" }
     out = ""
     i = 0
@@ -119,108 +113,112 @@ program_text(ctx: ptr) -> (string, string) {
     return out, ""
 }
 
-stockroom_call(target: *Target, ctx: ptr, name: string) {
+// {"said": [...], "result": r, "exit": n} as JSON text.
+program_answer(said: ptr, result: string, code: int) -> string {
+    lines, _le = json.encode(said)
+    return "{\"said\":${lines},\"result\":${result},\"exit\":${code}}"
+}
+
+// Spraedsheet's RUN_PROGRAM answer, {"said": {"0": n, "1": line, ...},
+// "result": v}, in the same shape as the stock room's.
+bus_program_answer(result: string) -> string {
+    value, err = json.parse(result)
+    if err != "" || value == null { return "null" }
+    defer json.json_free(value)
+    said = json.json_object_get_raw(value, "said")
+    lines = json.arr()
+    defer json.json_free(lines)
+    count = json.json_get_int(json.json_object_get_raw(said, "0"))
+    i = 1
+    while i <= count {
+        text, _e = json.get_string(json.json_object_get_raw(said, string.from_int(i)))
+        json.push(lines, json.str(text))
+        i = i + 1
+    }
+    inner, _ie = json.encode(json.json_object_get_raw(value, "result"))
+    return program_answer(lines, inner, 0)
+}
+
+// ASK(name, expr) and RUN_AT(name, program).
+function_call(d: *Drive, ctx: ptr) {
+    name = string.from_cstr(rexxae.rexxae_function(ctx))
+    if rexxae.rexxae_argument_type(ctx, 0) != 3 {
+        rexxae.rexxae_reply_value(ctx, "null", "${name} takes an environment name first")
+        return
+    }
+    env = string.to_lower(string.from_cstr(rexxae.rexxae_argument_text(ctx, 0)))
+    app, transport, _rc, why = resolve(ctx, env)
+    if why != "" {
+        rexxae.rexxae_reply_value(ctx, "null", why)
+        return
+    }
+    text = ""
+    if name == "ASK" {
+        if rexxae.rexxae_argument_type(ctx, 1) != 3 {
+            rexxae.rexxae_reply_value(ctx, "null", "ASK takes an expression, as text")
+            return
+        }
+        text = string.from_cstr(rexxae.rexxae_argument_text(ctx, 1))
+    } else {
+        source, perr = program_text(ctx, 1)
+        if perr != "" {
+            rexxae.rexxae_reply_value(ctx, "null", perr)
+            return
+        }
+        text = source
+    }
+    if transport == "bus" {
+        request = text
+        if name == "RUN_AT" { request = sheetbus.program_request(text) }
+        rc, result, error = sheetbus.ask(app, request)
+        if rc != 0 {
+            rexxae.rexxae_reply_value(ctx, "null", error)
+            return
+        }
+        if name == "RUN_AT" { result = bus_program_answer(result) }
+        rexxae.rexxae_reply_value(ctx, result, "")
+        return
+    }
     said = json.arr()
     defer json.json_free(said)
-    if name == "STOCKROOM" {
-        if rexxae.rexxae_argument_type(ctx, 0) != 3 {
-            rexxae.rexxae_reply_value(ctx, "null", "STOCKROOM takes one Rexx expression, as text")
-            return
-        }
-        expr = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
-        if string.index_of(expr, "\n") >= 0 {
-            rexxae.rexxae_reply_value(ctx, "null", "STOCKROOM takes one line")
-            return
-        }
-        // The stock room answers in text, so ask it for the value as JSON.
-        how, _code, reason = stockroom_ask(target, "DO SAY JSON_STRINGIFY(${expr})", "", said)
-        if how != client.OK {
-            rexxae.rexxae_reply_value(ctx, "null", reason)
-            return
-        }
-        if rexxae.rexxae_reply_value(ctx, last_said(said), "") != 0 {
-            rexxae.rexxae_reply_value(ctx, "null", "the stock room's answer was not a value")
-        }
-        return
-    }
-    source, err = program_text(ctx)
-    if err != "" {
-        rexxae.rexxae_reply_value(ctx, "null", err)
-        return
-    }
-    how, code, reason = stockroom_ask(target, "RUN ${string.length(source)}", source, said)
+    op = "value"
+    if name == "RUN_AT" { op = "run" }
+    how, code, reason, value = over_wire(d, app, op, text, said)
     if how != client.OK {
         rexxae.rexxae_reply_value(ctx, "null", reason)
         return
     }
-    lines, _le = json.encode(said)
-    rexxae.rexxae_reply_value(ctx, "{\"said\":${lines},\"exit\":${code}}", "")
+    if name == "ASK" { rexxae.rexxae_reply_value(ctx, value, "") }
+    else { rexxae.rexxae_reply_value(ctx, program_answer(said, "null", code), "") }
 }
 
-function_call(target: *Target, ctx: ptr) {
-    name = string.from_cstr(rexxae.rexxae_function(ctx))
-    if name == "STOCKROOM" || name == "STOCKROOM_RUN" {
-        stockroom_call(target, ctx, name)
-        return
-    }
-    if target.bus == "" {
-        rexxae.rexxae_reply_value(ctx, "null", "set SAE_BUS to sae's sae-bus program to reach Spraedsheet")
-        return
-    }
-    request = ""
-    if name == "SHEET" {
-        if rexxae.rexxae_argument_type(ctx, 0) != 3 {
-            rexxae.rexxae_reply_value(ctx, "null", "SHEET takes one REXX expression, as text")
-            return
-        }
-        request = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
-    } else {
-        source, err = program_text(ctx)
-        if err != "" {
-            rexxae.rexxae_reply_value(ctx, "null", err)
-            return
-        }
-        request = sheetbus.program_request(source)
-    }
-    rc, result, error = sheetbus.ask(target.bus, target.app, request)
-    if rc != 0 {
-        rexxae.rexxae_reply_value(ctx, "null", error)
-        return
-    }
-    if name == "SHEET_RUN" { result = program_answer(result) }
-    rexxae.rexxae_reply_value(ctx, result, "")
-}
-
-// One ADDRESS command from the script here. Replies to it.
-command(target: *Target, ctx: ptr) {
-    address = string.from_cstr(rexxae.rexxae_address(ctx))
+// A command to a name the script gave. Replies to it.
+command(d: *Drive, ctx: ptr) {
+    env = string.from_cstr(rexxae.rexxae_address(ctx))
     text = string.from_cstr(rexxae.rexxae_text(ctx))
-    if address == "spreadsheet" {
-        if target.bus == "" {
-            rexxae.rexxae_reply(ctx, 2, "", "set SAE_BUS to sae's sae-bus program to reach Spraedsheet")
-            return
-        }
-        rc, result, error = sheetbus.ask(target.bus, target.app, text)
-        rexxae.rexxae_reply(ctx, rc, sheetbus.text_of(result), error)
+    app, transport, rc, why = resolve(ctx, env)
+    if why != "" {
+        rexxae.rexxae_reply(ctx, rc, "", why)
         return
     }
-    if address == "stockroom" {
-        if string.index_of(text, "\n") >= 0 {
-            rexxae.rexxae_reply(ctx, 2, "", "ADDRESS STOCKROOM takes one line; use STOCKROOM_RUN for a program")
-            return
-        }
-        said = json.arr()
-        defer json.json_free(said)
-        how, _code, reason = stockroom_ask(target, "DO ${text}", "", said)
-        rexxae.rexxae_reply(ctx, how, last_said(said), reason)
+    if transport == "bus" {
+        brc, result, error = sheetbus.ask(app, text)
+        rexxae.rexxae_reply(ctx, brc, sheetbus.text_of(result), error)
         return
     }
-    rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS STOCKROOM or ADDRESS SPREADSHEET")
+    if string.index_of(text, "\n") >= 0 {
+        rexxae.rexxae_reply(ctx, 2, "", "a command is one line; use RUN_AT for a program")
+        return
+    }
+    said = json.arr()
+    defer json.json_free(said)
+    how, _code, reason, _value = over_wire(d, app, "do", text, said)
+    rexxae.rexxae_reply(ctx, how, last_said(said), reason)
 }
 
 // Run one submission in the local session. Returns the session to keep
 // and the exit code (1 for an error).
-submit(target: *Target, session: @keep ptr, source: string) -> (ptr, int) {
+submit(d: *Drive, session: @keep ptr, source: string) -> (ptr, int) {
     next = rexxae.rexxae_create_next(session, source)
     if next == null { return session, 1 }
     steps = 0
@@ -237,8 +235,8 @@ submit(target: *Target, session: @keep ptr, source: string) -> (ptr, int) {
             return session, 1
         }
         if status == 1 { println(string.from_cstr(rexxae.rexxae_text(next))) }
-        if status == 2 { command(target, next) }
-        if status == 4 { function_call(target, next) }
+        if status == 2 { command(d, next) }
+        if status == 4 { function_call(d, next) }
         steps = steps + 1
     }
     io.stderr_write("step limit reached; submission discarded\n")
@@ -246,43 +244,52 @@ submit(target: *Target, session: @keep ptr, source: string) -> (ptr, int) {
     return session, 1
 }
 
-// Send a whole RexxJS program to the app as it is; print what it said.
-send_program(target: *Target, source: string) -> int {
-    rc, result, error = sheetbus.ask(target.bus, target.app, sheetbus.program_request(source))
-    if rc != 0 {
-        io.stderr_write("${error}\n")
-        return rc
+// A whole program sent as it is to the application named `app`; what it
+// says is printed. Returns its exit code, or 1 with the reason on stderr.
+send_program(d: *Drive, app: string, source: string) -> int {
+    found, transport, _rc, why = transport_of(app)
+    if why != "" {
+        io.stderr_write("${why}\n")
+        return 2
     }
-    value, err = json.parse(program_answer(result))
-    if err != "" || value == null { return 2 }
-    defer json.json_free(value)
-    said = json.json_object_get_raw(value, "said")
-    i = 0
-    while i < json.json_array_size(said) {
-        line, _e = json.get_string(json.json_array_get_raw(said, i))
-        println(line)
-        i = i + 1
-    }
-    return 0
-}
-
-// Send a whole RexxAE program to the stock room; print what it says.
-// Returns its exit code, or 1 with the reason on stderr.
-send_stock(target: *Target, source: string) -> int {
     said = json.arr()
     defer json.json_free(said)
-    how, code, reason = stockroom_ask(target, "RUN ${string.length(source)}", source, said)
+    code = 0
+    if transport == "bus" {
+        rc, result, error = sheetbus.ask(found, sheetbus.program_request(source))
+        if rc != 0 {
+            io.stderr_write("${error}\n")
+            return rc
+        }
+        answer, _pe = json.parse(bus_program_answer(result))
+        defer json.json_free(answer)
+        lines = json.json_object_get_raw(answer, "said")
+        i = 0
+        while i < json.json_array_size(lines) {
+            line, _e = json.get_string(json.json_array_get_raw(lines, i))
+            json.push(said, json.str(line))
+            i = i + 1
+        }
+    } else {
+        how, exit_code, reason, _value = over_wire(d, found, "run", source, said)
+        if how != client.OK {
+            print_all(said)
+            io.stderr_write("${reason}\n")
+            return 1
+        }
+        code = exit_code
+    }
+    print_all(said)
+    return code
+}
+
+print_all(said: ptr) {
     i = 0
     while i < json.json_array_size(said) {
         line, _e = json.get_string(json.json_array_get_raw(said, i))
         println(line)
         i = i + 1
     }
-    if how != client.OK {
-        io.stderr_write("${reason}\n")
-        return 1
-    }
-    return code
 }
 
 script_text(source: string) -> (string, string) {
@@ -302,35 +309,18 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: drive (do LINE | run FILE | stock FILE | sheet FILE)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: drive (do LINE | run FILE | at NAME FILE)...   FILE may be - for stdin\n")
     return 2
 }
 
-// An environment variable, "" when it is not set.
-setting(name: string) -> string {
-    value = os.getenv(name)
-    if value == null { return "" }
-    return value
-}
-
 main() {
-    app = setting("SPREADSHEET_APP")
-    if app == "" { app = "Spraedsheet" }
-    port = 0
-    if setting("STOCKROOM_PORT") != "" {
-        n, perr = string.to_int(setting("STOCKROOM_PORT"))
-        if perr != "" { io.stderr_write("invalid STOCKROOM_PORT\n"); return 2 }
-        port = n
-    }
-    target = Target { bus: setting("SAE_BUS"), app: app, port: port, token: setting("STOCKROOM_TOKEN"), link: null }
     count = os.args_count()
     if count < 3 { return usage() }
+    d = Drive { links: map.map_new() }
     session = rexxae.rexxae_create("")
     if session == null { return 1 }
-    rexxae.rexxae_register_function(session, "SHEET", 1, 1)
-    rexxae.rexxae_register_function(session, "SHEET_RUN", 1, 1)
-    rexxae.rexxae_register_function(session, "STOCKROOM", 1, 1)
-    rexxae.rexxae_register_function(session, "STOCKROOM_RUN", 1, 1)
+    rexxae.rexxae_register_function(session, "ASK", 2, 2)
+    rexxae.rexxae_register_function(session, "RUN_AT", 2, 2)
     rexxae.rexxae_step(session, 1)
     code = 0
     i = 1
@@ -339,27 +329,29 @@ main() {
         arg = os.args_get(i + 1)
         i = i + 2
         if op == "do" {
-            session, code = submit(&target, session, arg)
-        } else if op == "run" || op == "sheet" || op == "stock" {
+            session, code = submit(&d, session, arg)
+        } else if op == "run" {
             text, err = script_text(arg)
-            if err != "" {
-                io.stderr_write("${err}\n")
-                code = 1
-            } else if op == "run" {
-                session, code = submit(&target, session, text)
-            } else if op == "stock" {
-                code = send_stock(&target, text)
-            } else if target.bus == "" {
-                io.stderr_write("set SAE_BUS to sae's sae-bus program to reach Spraedsheet\n")
-                code = 2
-            } else {
-                code = send_program(&target, text)
-            }
+            if err != "" { io.stderr_write("${err}\n"); code = 1 }
+            else { session, code = submit(&d, session, text) }
+        } else if op == "at" && i < count {
+            file = os.args_get(i)
+            i = i + 1
+            text, err = script_text(file)
+            if err != "" { io.stderr_write("${err}\n"); code = 1 }
+            else { code = send_program(&d, arg, text) }
         } else {
             code = usage()
         }
     }
-    if target.link != null { client.close(target.link) }
+    keys, _ke = map.keys(d.links)
+    k = 0
+    while k < map.keys_size(keys) {
+        client.close(map.lookup(d.links, map.keys_get(keys, k)))
+        k = k + 1
+    }
+    map.map_keys_free(keys)
+    map.map_free(d.links)
     rexxae.rexxae_destroy(session)
     return code
 }

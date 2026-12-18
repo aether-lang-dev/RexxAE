@@ -1,24 +1,16 @@
-// The wire, shared by both ends: lines of text over one TCP connection,
-// and a counted block for a whole script.
+// Lines on a TCP connection, for both ends. Every line is one sealed frame
+// (sealed.ae), so a whole script travels as one line.
 import std.string
 import std.tcp
 
-exports(split_line, read_line, read_block, send_line, unescape, LINE_LIMIT, SCRIPT_LIMIT, IDLE_MS)
+exports(split_line, read_line, send_line, FRAME_LIMIT, SCRIPT_LIMIT, ANSWER_MS)
 
-const LINE_LIMIT = 4096
+// A script is at most this many bytes; a frame carrying one, sealed and in
+// hex, is at most FRAME_LIMIT.
 const SCRIPT_LIMIT = 65536
-// How long a controller waits for an answer before giving up.
-const IDLE_MS = 30000
-
-// More bytes from the socket, appended to what was left over.
-more(sock: ptr, pending: string) -> (string, string) {
-    ready, perr = tcp.poll(sock, IDLE_MS)
-    if perr != "" { return pending, perr }
-    if !ready { return pending, "timed out waiting for the other end" }
-    data, err = tcp.read(sock, 4096)
-    if err != "" { return pending, "connection closed" }
-    return "${pending}${data}", ""
-}
+const FRAME_LIMIT = 1048576
+// How long a controller waits for the stock room's next line.
+const ANSWER_MS = 30000
 
 // The first whole line of `buffer`, without its line end.
 // Returns (found, line, leftover); nothing is consumed when not found.
@@ -37,47 +29,17 @@ read_line(sock: ptr, pending: string) -> (string, string, string) {
     while true {
         found, line, rest = split_line(buffer)
         if found { return line, rest, "" }
-        if string.length(buffer) > LINE_LIMIT { return "", "", "line longer than ${LINE_LIMIT} bytes" }
-        grown, err = more(sock, buffer)
-        if err != "" { return "", "", err }
-        buffer = grown
+        if string.length(buffer) > FRAME_LIMIT { return "", "", "a line longer than ${FRAME_LIMIT} bytes" }
+        ready, perr = tcp.poll(sock, ANSWER_MS)
+        if perr != "" { return "", "", perr }
+        if !ready { return "", "", "no answer within ${ANSWER_MS / 1000} seconds" }
+        data, err = tcp.read(sock, 65536)
+        if err != "" { return "", "", "the connection was closed" }
+        buffer = "${buffer}${data}"
     }
-}
-
-// Exactly `count` bytes. Returns (block, leftover, error).
-read_block(sock: ptr, pending: string, count: int) -> (string, string, string) {
-    buffer = pending
-    while string.length(buffer) < count {
-        grown, err = more(sock, buffer)
-        if err != "" { return "", "", err }
-        buffer = grown
-    }
-    return string.substring(buffer, 0, count), string.substring(buffer, count, string.length(buffer)), ""
 }
 
 send_line(sock: ptr, line: string) -> string {
     _n, err = tcp.write(sock, "${line}\n")
     return err
-}
-
-// Undo session.escape: \\ \n \r back to the characters.
-unescape(text: string) -> string {
-    out = ""
-    len = string.length(text)
-    start = 0
-    i = 0
-    while i < len {
-        if string.char_at(text, i) == 92 && i + 1 < len {
-            c = string.char_at(text, i + 1)
-            piece = "\\"
-            if c == 110 { piece = "\n" }
-            if c == 114 { piece = "\r" }
-            out = "${out}${string.substring(text, start, i)}${piece}"
-            i = i + 2
-            start = i
-        } else {
-            i = i + 1
-        }
-    }
-    return "${out}${string.substring(text, start, len)}"
 }

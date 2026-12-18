@@ -1,23 +1,33 @@
 // One controller's side of the conversation, without a socket: bytes that
-// arrived go in, reply lines come out through `emit`. The stock room keeps
-// one of these per connection, so several controllers can stay connected,
-// each with its own session, while one thread serves them all.
+// arrived go in, answers come out through `emit` as JSON for the caller to
+// seal. The stock room keeps one of these per connection, so several
+// controllers can stay connected, each with its own session, while one
+// thread serves them all.
+//
+// Each line a controller sends is a frame sealed with this launch's key,
+// whose plaintext is {"op": ..., "text": ...}:
+//   do     one line, run in the session
+//   load   a whole script, run in the session (its variables stay)
+//   run    a whole script, run on its own (no variables in or out)
+//   value  one expression, worked out with the session's variables
+//   reset  the session started again, empty
+//   quit   the connection closed
+import std.json
 import std.string
+import examples.remote.sealed
 import examples.remote.session
 import examples.remote.wire
 
-exports(open, close, authorised, feed)
+exports(open, close, opened, feed)
 
 struct Conn {
     pending: string
-    authed: bool
-    current: ptr
+    current: ptr // the session, from the first frame that opened
 }
 
 open() -> ptr {
     c = heap.new(Conn)
     c.pending = ""
-    c.authed = false
     c.current = null
     return c
 }
@@ -28,84 +38,72 @@ close(conn: ptr) {
     heap.free(c)
 }
 
-authorised(conn: ptr) -> bool {
+// Whether this connection has sent a frame that opened.
+opened(conn: ptr) -> bool {
     c = conn as *Conn
-    return c.authed
+    return c.current != null
 }
 
-// Equal without stopping at the first differing byte.
-same_secret(a: string, b: string) -> bool {
-    n = string.length(a)
-    if n != string.length(b) { return false }
-    diff = 0
-    i = 0
-    while i < n {
-        diff = diff | (string.char_at(a, i) ^ string.char_at(b, i))
-        i = i + 1
+// The request in a frame's plaintext. Returns (op, text, error).
+request_of(plain: string) -> (string, string, string) {
+    v, err = json.parse(plain)
+    if err != "" || v == null { return "", "", "a request that is not JSON" }
+    defer json.json_free(v)
+    op, oerr = json.get_string(json.json_object_get_raw(v, "op"))
+    if oerr != "" { return "", "", "a request with no op" }
+    text = ""
+    t = json.json_object_get_raw(v, "text")
+    if t != null {
+        s, serr = json.get_string(t)
+        if serr != "" { return "", "", "a request whose text is not text" }
+        text = s
     }
-    return diff == 0
+    return op, text, ""
 }
 
-// The text after a verb and one space; "" when there is none.
-rest_of(line: string, verb: string) -> string {
-    start = string.length(verb) + 1
-    if string.length(line) <= start { return "" }
-    return string.substring(line, start, string.length(line))
-}
-
-// Take in `data` and answer every whole request now held. A request that
-// has not all arrived (a line without its end, a script short of its
-// count) waits for more. Returns false when the connection is to close.
-feed(room: ptr, conn: ptr, token: string, data: string, emit: fn) -> bool {
+// Take in `data` and answer every whole frame now held. Returns
+// (keep, refusal): keep false when the connection is to close; refusal
+// non-empty when it closes because a frame was refused, which the caller
+// says in clear: the controller may not hold the key, so nothing sealed
+// would reach it.
+feed(room: ptr, conn: ptr, guard: ptr, data: string, emit: fn) -> (bool, string) {
     c = conn as *Conn
     c.pending = "${c.pending}${data}"
     while true {
         found, line, rest = wire.split_line(c.pending)
         if !found {
-            if string.length(c.pending) > wire.LINE_LIMIT {
-                call(emit, "ERR 0 line longer than ${wire.LINE_LIMIT} bytes")
-                return false
-            }
-            return true
+            if string.length(c.pending) > wire.FRAME_LIMIT { return false, "a line longer than ${wire.FRAME_LIMIT} bytes" }
+            return true, ""
         }
-        if !c.authed {
-            if string.starts_with(line, "AUTH ") != 1 || !same_secret(rest_of(line, "AUTH"), token) {
-                call(emit, "ERR 0 not authorised")
-                return false
-            }
+        c.pending = rest
+        plain, why = sealed.open(guard, line)
+        if why != "ok" { return false, "a frame that does not open with this launch's key (${why})" }
+        op, text, rerr = request_of(plain)
+        if rerr != "" { return false, rerr }
+        if c.current == null {
             c.current = session.open()
-            if c.current == null { return false }
-            c.authed = true
-            c.pending = rest
-            call(emit, "OK 0")
-        } else if line == "QUIT" {
-            return false
-        } else if line == "RESET" {
-            c.pending = rest
+            if c.current == null { return false, "no session could be started" }
+        }
+        if op == "quit" { return false, "" }
+        if op == "reset" {
             session.close(c.current)
             c.current = session.open()
-            if c.current == null { return false }
-            call(emit, "OK 0")
-        } else if string.starts_with(line, "DO ") == 1 {
-            c.pending = rest
-            c.current = session.submit(room, c.current, rest_of(line, "DO"), emit)
-        } else if string.starts_with(line, "LOAD ") == 1 || string.starts_with(line, "RUN ") == 1 {
-            verb = "RUN"
-            if string.starts_with(line, "LOAD ") == 1 { verb = "LOAD" }
-            count, err = string.to_int(rest_of(line, verb))
-            if err != "" || count < 0 || count > wire.SCRIPT_LIMIT {
-                call(emit, "ERR 0 a script is 0 to ${wire.SCRIPT_LIMIT} bytes")
-                return false
+            if c.current == null { return false, "no session could be started" }
+            call(emit, session.ok_json(0))
+        } else if op == "do" || op == "load" || op == "run" || op == "value" {
+            if string.length(text) > wire.SCRIPT_LIMIT {
+                call(emit, session.err_json(0, "a script is at most ${wire.SCRIPT_LIMIT} bytes"))
+            } else if op == "do" && string.index_of(text, "\n") >= 0 {
+                call(emit, session.err_json(0, "do takes one line; load or run a script"))
+            } else if op == "run" {
+                session.fresh(room, text, emit)
+            } else if op == "value" {
+                session.value(room, c.current, text, emit)
+            } else {
+                c.current = session.submit(room, c.current, text, emit)
             }
-            // Not all here yet: leave the request line in place and wait.
-            if string.length(rest) < count { return true }
-            script = string.substring(rest, 0, count)
-            c.pending = string.substring(rest, count, string.length(rest))
-            if verb == "RUN" { session.fresh(room, script, emit) }
-            else { c.current = session.submit(room, c.current, script, emit) }
         } else {
-            call(emit, "ERR 0 expected DO, LOAD, RUN, RESET or QUIT")
-            return false
+            return false, "an op this stock room does not know (${op})"
         }
     }
 }

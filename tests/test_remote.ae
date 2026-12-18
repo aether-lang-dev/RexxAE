@@ -1,16 +1,19 @@
-// The remote example's session and application, without a socket: `emit`
-// collects the reply lines a controller would be sent. The two-process
-// check is tools/test_remote.sh.
+// The remote example's session, protocol and application, without a
+// socket: `emit` collects the answers a controller would be sent (the JSON
+// before sealing), and requests are sealed here with a key, as a
+// controller seals them. The live checks are tools/test_remote.sh.
 import std.spec
+import std.json
 import std.map
 import std.string
+import examples.remote.courier
 import examples.remote.protocol
+import examples.remote.sealed
 import examples.remote.session
 import examples.remote.sheetbus
 import examples.remote.stock
-import examples.remote.wire
 
-// Reply lines so far, joined with "|".
+// Answers so far, joined with "|".
 sent(log: ptr) -> string {
     text, _e = map.get_string(log, "lines")
     if text == null { return "" }
@@ -25,6 +28,18 @@ collector(log: @keep ptr) -> fn {
     }
 }
 
+// One request, sealed with `key`, as a line on the wire.
+frame(key: string, op: string, text: string) -> string {
+    o = json.obj()
+    json.set(o, "op", json.str(op))
+    json.set(o, "text", json.str(text))
+    plain, _e = json.encode(o)
+    json.json_free(o)
+    return "${sealed.sealed_line(key, plain)}\n"
+}
+
+const KEY = "test-key-0123456789"
+
 main() {
     fw = spec.init()
     spec.describe(fw, "a stock room driven by submitted Rexx") {
@@ -35,12 +50,12 @@ main() {
             s = session.open()
             s = session.submit(room, s, "x = 6 * 7", emit)
             s = session.submit(room, s, "SAY 'x is' x", emit)
-            spec.assert_str_eq(sent(log), "OK 0|SAY x is 42|OK 0", "replies")
+            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"say\":\"x is 42\"}|{\"ok\":0}", "answers")
             session.close(s)
             map.map_free(log)
             stock.free(room)
         }
-        spec.it("leaves the session as it was when a line fails") callback {
+        spec.it("leaves the session as it was when a submission fails") callback {
             room = stock.new()
             log = map.map_new()
             emit = collector(log)
@@ -48,7 +63,7 @@ main() {
             s = session.submit(room, s, "x = 5", emit)
             s = session.submit(room, s, "x = 9\nSAY 1 +", emit)
             s = session.submit(room, s, "SAY x", emit)
-            spec.assert_str_eq(sent(log), "OK 0|ERR 2 expected expression|SAY 5|OK 0", "replies")
+            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"err\":\"expected expression\",\"line\":2}|{\"say\":\"5\"}|{\"ok\":0}", "answers")
             session.close(s)
             map.map_free(log)
             stock.free(room)
@@ -61,7 +76,23 @@ main() {
             s = session.submit(room, s, "x = 5", emit)
             session.fresh(room, "x = 7\nEXIT 3", emit)
             s = session.submit(room, s, "SAY x", emit)
-            spec.assert_str_eq(sent(log), "OK 0|OK 3|SAY 5|OK 0", "replies")
+            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"ok\":3}|{\"say\":\"5\"}|{\"ok\":0}", "answers")
+            session.close(s)
+            map.map_free(log)
+            stock.free(room)
+        }
+        spec.it("works out a value with the session's variables, typed, and changes nothing") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            s = session.open()
+            s = session.submit(room, s, "n = 4\nADDRESS STOCK 'add bolt 3'", emit)
+            session.value(room, s, "n * STOCK('bolt')", emit)
+            session.value(room, s, "ITEMS()", emit)
+            session.value(room, s, "'text'", emit)
+            session.value(room, s, "1 +", emit)
+            s = session.submit(room, s, "SAY n", emit)
+            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"value\":12}|{\"value\":[\"bolt\"]}|{\"value\":\"text\"}|{\"err\":\"expected expression\",\"line\":1}|{\"say\":\"4\"}|{\"ok\":0}", "answers")
             session.close(s)
             map.map_free(log)
             stock.free(room)
@@ -71,22 +102,8 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(room, "ADDRESS STOCK\n'add bolt 5'\nSAY RC RESULT\n'take bolt 9'\nSAY RC RESULT ERRORTEXT\nSAY STOCK('bolt') JSON_STRINGIFY(ITEMS())", emit)
-            spec.assert_str_eq(sent(log), "SAY 0 5|SAY 4 5 only 5 bolt left|SAY 5 [\"bolt\"]|OK 0", "replies")
+            spec.assert_str_eq(sent(log), "{\"say\":\"0 5\"}|{\"say\":\"4 5 only 5 bolt left\"}|{\"say\":\"5 [\\\"bolt\\\"]\"}|{\"ok\":0}", "answers")
             spec.assert_eq(stock.quantity(room, "bolt"), 5, "the room itself")
-            map.map_free(log)
-            stock.free(room)
-        }
-        spec.it("shares one room between sessions and keeps their variables apart") callback {
-            room = stock.new()
-            log = map.map_new()
-            emit = collector(log)
-            a = session.open()
-            b = session.open()
-            a = session.submit(room, a, "mine = 'a'\nADDRESS STOCK 'add nut 2'", emit)
-            b = session.submit(room, b, "SAY mine STOCK('nut')", emit)
-            spec.assert_str_eq(sent(log), "OK 0|SAY MINE 2|OK 0", "replies")
-            session.close(a)
-            session.close(b)
             map.map_free(log)
             stock.free(room)
         }
@@ -95,7 +112,7 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(room, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS STOCK 'burn bolt'\nSAY RC ERRORTEXT", emit)
-            spec.assert_str_eq(sent(log), "SAY 13|SAY 8 unknown command 'burn' (add, take, count)|OK 0", "replies")
+            spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (add, take, count)\"}|{\"ok\":0}", "answers")
             map.map_free(log)
             stock.free(room)
         }
@@ -104,67 +121,9 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(room, "DO FOREVER\nx = 1\nEND", emit)
-            spec.assert_str_eq(sent(log), "ERR 2 cancelled by host: more than ${session.STEP_LIMIT} steps", "reply")
+            spec.assert_str_eq(sent(log), "{\"err\":\"cancelled by host: more than ${session.STEP_LIMIT} steps\",\"line\":2}", "answer")
             map.map_free(log)
             stock.free(room)
-        }
-        spec.it("keeps a reply on one line and gives the text back") callback {
-            spec.assert_str_eq(session.escape("a\\b\nc"), "a\\\\b\\nc", "escape")
-            spec.assert_str_eq(wire.unescape(session.escape("a\\b\nc\rd\\n")), "a\\b\nc\rd\\n", "round trip")
-        }
-        spec.it("serves two controllers in turn, each with its own session and its own half-arrived request") callback {
-            room = stock.new()
-            a_log = map.map_new()
-            b_log = map.map_new()
-            a_emit = collector(a_log)
-            b_emit = collector(b_log)
-            a = protocol.open()
-            b = protocol.open()
-            token = "0123456789abcdef"
-            spec.assert_true(protocol.feed(room, a, token, "AUTH 0123456789abcdef\nDO x = 1\n", a_emit), "a stays")
-            // b's script is 11 bytes; 7 arrive now.
-            spec.assert_true(protocol.feed(room, b, token, "AUTH 0123456789abcdef\nRUN 11\nSAY 'pa", b_emit), "b waits")
-            spec.assert_str_eq(sent(b_log), "OK 0", "nothing run for b yet")
-            spec.assert_true(protocol.feed(room, a, token, "DO SA", a_emit), "a's line is not whole")
-            spec.assert_true(protocol.feed(room, a, token, "Y x\n", a_emit), "now it is")
-            spec.assert_str_eq(sent(a_log), "OK 0|OK 0|SAY 1|OK 0", "a's replies")
-            spec.assert_true(protocol.feed(room, b, token, "rt'\nDO SAY x\n", b_emit), "b's script completes")
-            spec.assert_str_eq(sent(b_log), "OK 0|SAY part|OK 0|SAY X|OK 0", "b ran its script and does not see a's x")
-            spec.assert_false(protocol.feed(room, a, token, "QUIT\n", a_emit), "a leaves")
-            protocol.close(a)
-            protocol.close(b)
-            map.map_free(a_log)
-            map.map_free(b_log)
-            stock.free(room)
-        }
-        spec.it("closes a connection that has not given the token, or breaks the protocol") callback {
-            room = stock.new()
-            log = map.map_new()
-            emit = collector(log)
-            token = "0123456789abcdef"
-            c = protocol.open()
-            spec.assert_false(protocol.feed(room, c, token, "DO SAY 1\n", emit), "no AUTH first")
-            spec.assert_false(protocol.authorised(c), "not authorised")
-            protocol.close(c)
-            c = protocol.open()
-            spec.assert_false(protocol.feed(room, c, token, "AUTH 0123456789abcdeX\n", emit), "wrong token")
-            protocol.close(c)
-            c = protocol.open()
-            spec.assert_false(protocol.feed(room, c, token, "AUTH 0123456789abcdef\nRUN 99999999\n", emit), "script too big")
-            protocol.close(c)
-            spec.assert_str_eq(sent(log), "ERR 0 not authorised|ERR 0 not authorised|OK 0|ERR 0 a script is 0 to 65536 bytes", "replies")
-            map.map_free(log)
-            stock.free(room)
-        }
-        spec.it("wraps a whole program for another app so none of it is read as the request") callback {
-            spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")
-            spec.assert_str_eq(sheetbus.program_request("SAY 'it''s'"), "RUN_PROGRAM('\"SAY ''it''''s''\"', 'json')", "quotes doubled")
-        }
-        spec.it("reads another app's result as the text a RESULT holds") callback {
-            spec.assert_str_eq(sheetbus.text_of("\"100\""), "100", "a string loses its quotes")
-            spec.assert_str_eq(sheetbus.text_of("100"), "100", "a number")
-            spec.assert_str_eq(sheetbus.text_of("null"), "", "null")
-            spec.assert_str_eq(sheetbus.text_of("{\"a\":1}"), "{\"a\":1}", "an object stays JSON")
         }
         spec.it("answers commands as a Rexx host does") callback {
             room = stock.new()
@@ -180,6 +139,109 @@ main() {
             spec.assert_eq(rc, 8, "bad name")
             spec.assert_eq(stock.quantity(room, "washer"), 10, "unchanged")
             stock.free(room)
+        }
+    }
+    spec.describe(fw, "the sealed wire: several controllers, one key") {
+        spec.it("serves two controllers in turn, each with its own session and its own half-arrived frame") callback {
+            room = stock.new()
+            guard = sealed.new(KEY)
+            a_log = map.map_new()
+            b_log = map.map_new()
+            a_emit = collector(a_log)
+            b_emit = collector(b_log)
+            a = protocol.open()
+            b = protocol.open()
+            k1, r1 = protocol.feed(room, a, guard, frame(KEY, "do", "x = 1"), a_emit)
+            spec.assert_true(k1 && r1 == "", "a stays")
+            whole = frame(KEY, "run", "SAY 'part'")
+            half = string.length(whole) / 2
+            k2, _r2 = protocol.feed(room, b, guard, string.substring(whole, 0, half), b_emit)
+            spec.assert_true(k2, "b waits")
+            spec.assert_str_eq(sent(b_log), "", "nothing run for b yet")
+            protocol.feed(room, a, guard, frame(KEY, "do", "SAY x"), a_emit)
+            spec.assert_str_eq(sent(a_log), "{\"ok\":0}|{\"say\":\"1\"}|{\"ok\":0}", "a's answers")
+            protocol.feed(room, b, guard, "${string.substring(whole, half, string.length(whole))}${frame(KEY, "do", "SAY x")}", b_emit)
+            spec.assert_str_eq(sent(b_log), "{\"say\":\"part\"}|{\"ok\":0}|{\"say\":\"X\"}|{\"ok\":0}", "b ran its script and does not see a's x")
+            k3, r3 = protocol.feed(room, a, guard, frame(KEY, "quit", ""), a_emit)
+            spec.assert_false(k3, "a leaves")
+            spec.assert_str_eq(r3, "", "without a refusal")
+            protocol.close(a)
+            protocol.close(b)
+            map.map_free(a_log)
+            map.map_free(b_log)
+            sealed.free(guard)
+            stock.free(room)
+        }
+        spec.it("refuses a frame sealed with another key, an unsealed line and a replayed frame") callback {
+            room = stock.new()
+            guard = sealed.new(KEY)
+            log = map.map_new()
+            emit = collector(log)
+            c = protocol.open()
+            keep, why = protocol.feed(room, c, guard, frame("another-key-000000000", "do", "SAY 1"), emit)
+            spec.assert_false(keep, "another key")
+            spec.assert_str_eq(why, "a frame that does not open with this launch's key (bad_key)", "why")
+            spec.assert_false(protocol.opened(c), "nothing opened")
+            protocol.close(c)
+            c = protocol.open()
+            keep, why = protocol.feed(room, c, guard, "{\"op\":\"do\",\"text\":\"SAY 1\"}\n", emit)
+            spec.assert_str_eq(why, "a frame that does not open with this launch's key (malformed)", "unsealed")
+            protocol.close(c)
+            once = frame(KEY, "do", "ADDRESS STOCK 'add bolt 1'")
+            c = protocol.open()
+            keep, why = protocol.feed(room, c, guard, once, emit)
+            spec.assert_true(keep, "the first time")
+            protocol.close(c)
+            c = protocol.open()
+            keep, why = protocol.feed(room, c, guard, once, emit)
+            spec.assert_str_eq(why, "a frame that does not open with this launch's key (replay)", "the same frame again, on another connection")
+            protocol.close(c)
+            spec.assert_eq(stock.quantity(room, "bolt"), 1, "the command ran once")
+            spec.assert_str_eq(sent(log), "{\"ok\":0}", "the only answer")
+            map.map_free(log)
+            sealed.free(guard)
+            stock.free(room)
+        }
+        spec.it("refuses a request it does not know, and a script past the limit") callback {
+            room = stock.new()
+            guard = sealed.new(KEY)
+            log = map.map_new()
+            emit = collector(log)
+            c = protocol.open()
+            keep, why = protocol.feed(room, c, guard, frame(KEY, "burn", ""), emit)
+            spec.assert_str_eq(why, "an op this stock room does not know (burn)", "unknown op")
+            protocol.close(c)
+            c = protocol.open()
+            big = "x"
+            while string.length(big) <= 65536 { big = "${big}${big}" }
+            keep, why = protocol.feed(room, c, guard, frame(KEY, "run", big), emit)
+            spec.assert_true(keep, "answered, not dropped")
+            keep, why = protocol.feed(room, c, guard, frame(KEY, "do", "SAY 1\nSAY 2"), emit)
+            spec.assert_str_eq(sent(log), "{\"err\":\"a script is at most 65536 bytes\",\"line\":0}|{\"err\":\"do takes one line; load or run a script\",\"line\":0}", "answers")
+            protocol.close(c)
+            map.map_free(log)
+            sealed.free(guard)
+            stock.free(room)
+        }
+    }
+    spec.describe(fw, "finding an application by name") {
+        spec.it("takes an application's name, never a path") callback {
+            spec.assert_true(courier.valid_name("Stockroom"), "a name")
+            spec.assert_true(courier.valid_name("My App 2.0"), "spaces and dots")
+            spec.assert_false(courier.valid_name("../etc"), "a path")
+            spec.assert_false(courier.valid_name(".hidden"), "a leading dot")
+            spec.assert_false(courier.valid_name("a/b"), "a slash")
+            spec.assert_false(courier.valid_name(""), "nothing")
+        }
+        spec.it("wraps a whole program for a sae application so none of it is read as the request") callback {
+            spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")
+            spec.assert_str_eq(sheetbus.program_request("SAY 'it''s'"), "RUN_PROGRAM('\"SAY ''it''''s''\"', 'json')", "quotes doubled")
+        }
+        spec.it("reads a sae application's result as the text a RESULT holds") callback {
+            spec.assert_str_eq(sheetbus.text_of("\"100\""), "100", "a string loses its quotes")
+            spec.assert_str_eq(sheetbus.text_of("100"), "100", "a number")
+            spec.assert_str_eq(sheetbus.text_of("null"), "", "null")
+            spec.assert_str_eq(sheetbus.text_of("{\"a\":1}"), "{\"a\":1}", "an object stays JSON")
         }
     }
     return spec.run_summary(fw)

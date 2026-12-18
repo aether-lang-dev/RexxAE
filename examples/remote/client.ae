@@ -1,75 +1,99 @@
 // A controller's connection to the stock room, for any Aether program:
-// open it once, then send it lines and scripts for as long as it likes.
-// The session's variables live in the stock room for the connection's life.
+// found by the application's name through its courier file, opened once,
+// then used for as long as the controller likes. The session's variables
+// live in the stock room for the connection's life.
+import std.json
 import std.string
 import std.tcp
+import examples.remote.courier
+import examples.remote.sealed
+import examples.remote.secure_channel
 import examples.remote.wire
 
 exports(open, close, exchange, OK, FAILED, LOST)
 
 // How an exchange ended.
-const OK = 0 // the script ran to its end
+const OK = 0 // it ran to its end
 const FAILED = 1 // the stock room reported an error in it
-const LOST = 2 // no answer: not connected, refused, or cut off
+const LOST = 2 // no answer: not running, refused, or cut off
 
 struct Link {
     sock: ptr
     pending: string
+    key: string
 }
 
-// Connect and authenticate. Returns (link, "") or (null, error).
-open(port: int, token: string) -> (ptr, string) {
-    sock, err = tcp.connect_timeout("127.0.0.1", port, 5000)
-    if err != "" { return null, "cannot connect to the stock room on port ${port}: ${err}" }
+// Connect to the application named `app`. Returns (link, "") or (null, why).
+open(app: string) -> (ptr, string) {
+    if !courier.valid_name(app) { return null, "'${app}' is not an application name" }
+    path = courier.path_for(app)
+    url, key, err = courier.read(path)
+    if err != "" { return null, "${err}: is ${app} running?" }
+    if string.starts_with(url, "tcp://127.0.0.1:") != 1 { return null, "${app}'s courier file names ${url}, not a stock room's wire" }
+    port, perr = string.to_int(string.substring(url, 16, string.length(url)))
+    if perr != "" { return null, "${app}'s courier file names ${url}" }
+    sock, cerr = tcp.connect_timeout("127.0.0.1", port, 5000)
+    if cerr != "" { return null, "nothing listening where ${app}'s courier file says (${cerr}): has it stopped?" }
     tcp.set_nodelay(sock, true)
     l = heap.new(Link)
     l.sock = sock
     l.pending = ""
-    how, _code, reason = exchange(l, "AUTH ${token}", "", | _text: string | {})
-    if how != OK {
-        close(l)
-        return null, reason
-    }
+    l.key = key
     return l, ""
 }
 
 close(link: ptr) {
     l = link as *Link
-    wire.send_line(l.sock, "QUIT")
+    wire.send_line(l.sock, sealed.sealed_line(l.key, "{\"op\":\"quit\"}"))
     tcp.tcp_close(l.sock)
     heap.free(l)
 }
 
-// Send one request and read its replies: `request` is the line ("DO ...",
-// "RUN 120", "RESET"), `body` the script bytes for RUN and LOAD, else "".
-// Each line the script says goes to `said` as it arrives. Returns
-// (how, exit_code, error): OK with the script's exit code; FAILED with the
+// Send one request and read its answers: `op` is do, load, run, value or
+// reset, `text` its line, script or expression. Each line the script says
+// goes to `said` as it arrives. Returns (how, exit_code, error, value):
+// OK with the exit code (and for value, the value as JSON); FAILED with the
 // error and its line; LOST with why.
-exchange(link: ptr, request: string, body: string, said: fn) -> (int, int, string) {
+exchange(link: ptr, op: string, text: string, said: fn) -> (int, int, string, string) {
     l = link as *Link
-    if wire.send_line(l.sock, request) != "" { return LOST, 0, "the stock room closed the connection" }
-    if body != "" { tcp.write(l.sock, body) }
+    o = json.obj()
+    json.set(o, "op", json.str(op))
+    json.set(o, "text", json.str(text))
+    plain, _e = json.encode(o)
+    json.json_free(o)
+    if wire.send_line(l.sock, sealed.sealed_line(l.key, plain)) != "" { return LOST, 0, "the stock room closed the connection", "" }
     while true {
         line, rest, err = wire.read_line(l.sock, l.pending)
-        if err != "" { return LOST, 0, err }
+        if err != "" { return LOST, 0, err, "" }
         l.pending = rest
-        if string.starts_with(line, "SAY ") == 1 {
-            call(said, wire.unescape(string.substring(line, 4, string.length(line))))
-        } else if line == "SAY" {
-            call(said, "")
-        } else if string.starts_with(line, "OK ") == 1 {
-            code, _e = string.to_int(string.substring(line, 3, string.length(line)))
-            return OK, code, ""
-        } else if string.starts_with(line, "ERR ") == 1 {
-            detail = string.substring(line, 4, string.length(line))
-            space = string.index_of(detail, " ")
-            if space < 0 { return FAILED, 1, wire.unescape(detail) }
-            at = string.substring(detail, 0, space)
-            reason = wire.unescape(string.substring(detail, space + 1, string.length(detail)))
-            if at == "0" { return FAILED, 1, reason }
-            return FAILED, 1, "line ${at}: ${reason}"
+        if string.starts_with(line, "REFUSED ") == 1 {
+            return LOST, 0, "refused: ${string.substring(line, 8, string.length(line))}", ""
+        }
+        answer, why = secure_channel.open_line(l.key, line)
+        if why != "" { return LOST, 0, "an answer that does not open with the key (${why})", "" }
+        v, jerr = json.parse(answer)
+        if jerr != "" || v == null { return LOST, 0, "an answer that is not JSON", "" }
+        if json.json_object_has(v, "say") == 1 {
+            s, _se = json.get_string(json.json_object_get_raw(v, "say"))
+            json.json_free(v)
+            call(said, s)
+        } else if json.json_object_has(v, "ok") == 1 {
+            code = json.json_get_int(json.json_object_get_raw(v, "ok"))
+            json.json_free(v)
+            return OK, code, "", ""
+        } else if json.json_object_has(v, "value") == 1 {
+            encoded, _ve = json.encode(json.json_object_get_raw(v, "value"))
+            json.json_free(v)
+            return OK, 0, "", encoded
+        } else if json.json_object_has(v, "err") == 1 {
+            reason, _re = json.get_string(json.json_object_get_raw(v, "err"))
+            at = json.json_get_int(json.json_object_get_raw(v, "line"))
+            json.json_free(v)
+            if at > 0 { return FAILED, 1, "line ${at}: ${reason}", "" }
+            return FAILED, 1, reason, ""
         } else {
-            return LOST, 0, "unexpected reply: ${line}"
+            json.json_free(v)
+            return LOST, 0, "an answer this controller does not know", ""
         }
     }
 }

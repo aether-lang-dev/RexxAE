@@ -246,11 +246,13 @@ calculator-test: calculator
 calculator-integration:
 	python3 tools/test_calculator_tls.py --ae $(CALC_AE)
 
-# The remote example: an Aether application embedding the compiled library,
-# and a controller in another process sending it Rexx over loopback TCP.
-# Not part of `make test`; run it with `make remote-test`, which starts both
-# processes (tools/test_remote.sh). `drive` is a controller that embeds
-# RexxAE itself and reaches Spraedsheet's RexxJS (make remote-sheet-test).
+# The remote example: an Aether application (the stock room) embedding the
+# compiled library, and controllers in other processes that find it by its
+# name through its courier file and send it Rexx over a sealed wire. `drive`
+# is a controller that embeds RexxAE itself; its scripts name the
+# applications they reach (ADDRESS "Stockroom" AS STOCK). Not part of
+# `make test`; `make remote-test` runs the specs and then the processes
+# (tools/test_remote.sh).
 .PHONY: remote remote-test remote-sheet-test
 REMOTE_SRC := $(wildcard examples/remote/*.ae)
 remote: build/remote/stockroom build/remote/send build/remote/drive build/remote/test_remote
@@ -261,10 +263,10 @@ build/remote:
 build/remote/stockroom: examples/remote/stockroom.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
-build/remote/send: examples/remote/send.ae examples/remote/client.ae examples/remote/wire.ae | build/remote
+build/remote/send: examples/remote/send.ae $(REMOTE_SRC) | build/remote
 	$(AE) build $< -o $@
 
-build/remote/drive: examples/remote/drive.ae examples/remote/sheetbus.ae examples/remote/client.ae examples/remote/wire.ae $(LIB) | build/remote
+build/remote/drive: examples/remote/drive.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
@@ -274,9 +276,10 @@ remote-test: remote
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/remote
 
-# The controller driving Spraedsheet over sae's control bus. Needs a built
-# sae and a spraedsheet checkout (SAE_DIR, SPRAEDSHEET_DIR; default beside
-# this one). Exits 3, not 0, when they are missing.
+# drive reaching Spraedsheet, a sae application, by its name, and the stock
+# room beside it. Needs a built sae and a spraedsheet checkout (SAE_DIR,
+# SPRAEDSHEET_DIR; default beside this one). Exits 3, not 0, when they are
+# missing.
 remote-sheet-test: remote
 	sh tools/test_remote_sheet.sh build/remote
 

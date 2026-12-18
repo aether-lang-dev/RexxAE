@@ -4,6 +4,7 @@
 import std.spec
 import std.map
 import std.string
+import examples.remote.protocol
 import examples.remote.session
 import examples.remote.sheetbus
 import examples.remote.stock
@@ -110,6 +111,50 @@ main() {
         spec.it("keeps a reply on one line and gives the text back") callback {
             spec.assert_str_eq(session.escape("a\\b\nc"), "a\\\\b\\nc", "escape")
             spec.assert_str_eq(wire.unescape(session.escape("a\\b\nc\rd\\n")), "a\\b\nc\rd\\n", "round trip")
+        }
+        spec.it("serves two controllers in turn, each with its own session and its own half-arrived request") callback {
+            room = stock.new()
+            a_log = map.map_new()
+            b_log = map.map_new()
+            a_emit = collector(a_log)
+            b_emit = collector(b_log)
+            a = protocol.open()
+            b = protocol.open()
+            token = "0123456789abcdef"
+            spec.assert_true(protocol.feed(room, a, token, "AUTH 0123456789abcdef\nDO x = 1\n", a_emit), "a stays")
+            // b's script is 11 bytes; 7 arrive now.
+            spec.assert_true(protocol.feed(room, b, token, "AUTH 0123456789abcdef\nRUN 11\nSAY 'pa", b_emit), "b waits")
+            spec.assert_str_eq(sent(b_log), "OK 0", "nothing run for b yet")
+            spec.assert_true(protocol.feed(room, a, token, "DO SA", a_emit), "a's line is not whole")
+            spec.assert_true(protocol.feed(room, a, token, "Y x\n", a_emit), "now it is")
+            spec.assert_str_eq(sent(a_log), "OK 0|OK 0|SAY 1|OK 0", "a's replies")
+            spec.assert_true(protocol.feed(room, b, token, "rt'\nDO SAY x\n", b_emit), "b's script completes")
+            spec.assert_str_eq(sent(b_log), "OK 0|SAY part|OK 0|SAY X|OK 0", "b ran its script and does not see a's x")
+            spec.assert_false(protocol.feed(room, a, token, "QUIT\n", a_emit), "a leaves")
+            protocol.close(a)
+            protocol.close(b)
+            map.map_free(a_log)
+            map.map_free(b_log)
+            stock.free(room)
+        }
+        spec.it("closes a connection that has not given the token, or breaks the protocol") callback {
+            room = stock.new()
+            log = map.map_new()
+            emit = collector(log)
+            token = "0123456789abcdef"
+            c = protocol.open()
+            spec.assert_false(protocol.feed(room, c, token, "DO SAY 1\n", emit), "no AUTH first")
+            spec.assert_false(protocol.authorised(c), "not authorised")
+            protocol.close(c)
+            c = protocol.open()
+            spec.assert_false(protocol.feed(room, c, token, "AUTH 0123456789abcdeX\n", emit), "wrong token")
+            protocol.close(c)
+            c = protocol.open()
+            spec.assert_false(protocol.feed(room, c, token, "AUTH 0123456789abcdef\nRUN 99999999\n", emit), "script too big")
+            protocol.close(c)
+            spec.assert_str_eq(sent(log), "ERR 0 not authorised|ERR 0 not authorised|OK 0|ERR 0 a script is 0 to 65536 bytes", "replies")
+            map.map_free(log)
+            stock.free(room)
         }
         spec.it("wraps a whole program for another app so none of it is read as the request") callback {
             spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")

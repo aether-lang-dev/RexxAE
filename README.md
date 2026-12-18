@@ -84,8 +84,10 @@ through `ADDRESS STOCK` and two mounted functions, and their `SAY` output
 and exit code come back on the connection. `make remote-test` runs its specs
 and then both processes.
 
+Several controllers may stay connected at once, each with its own session.
+
 The same example has `drive`, a controller that embeds RexxAE and whose
-scripts reach Spraedsheet in another process: `ADDRESS SPREADSHEET` sends one
+scripts reach the stock room and also Spraedsheet in another process: `ADDRESS SPREADSHEET` sends one
 command to its RexxJS and brings back `RC` and `RESULT`, and `SHEET_RUN`
 sends a whole program (`make remote-sheet-test`, which needs sae and
 spraedsheet checkouts).

@@ -1,13 +1,15 @@
 #!/bin/sh
-# The remote example as two real processes: the stock room, and a controller
-# that connects to it over loopback TCP and sends it Rexx. Needs the
+# The remote example as separate real processes: the stock room, and
+# controllers (send, drive) that connect to it over loopback TCP and send it
+# Rexx. Needs the
 # binaries `make remote` builds. Exits non-zero on the first difference.
 set -u
 DIR="${1:-build/remote}"
 APP="$DIR/stockroom"
 SEND="$DIR/send"
+DRIVE="$DIR/drive"
 SCRIPTS="$(dirname "$0")/../examples/remote/scripts"
-[ -x "$APP" ] && [ -x "$SEND" ] || { echo "run 'make remote' first"; exit 2; }
+[ -x "$APP" ] && [ -x "$SEND" ] && [ -x "$DRIVE" ] || { echo "run 'make remote' first"; exit 2; }
 
 WORK="$(mktemp -d)"
 STOCKROOM_TOKEN="test-$$-0123456789abcdef"
@@ -71,5 +73,35 @@ check "the wrong token is refused" 1 "not authorised" -- \
 check "a script cannot reach the system" 0 "13 no 'system' environment here; use ADDRESS STOCK" -- \
     "$SEND" do "ADDRESS SYSTEM 'id'" do 'SAY RC ERRORTEXT'
 
+# Two controllers connected at once: the first stays connected, idle, while
+# the second comes and goes; each has its own variables, both see the room.
+"$SEND" do "mine = 'first'" do "ADDRESS STOCK 'add rivet 1'" wait 1500 do "SAY mine STOCK('rivet')" > "$WORK/first.out" 2>&1 &
+FIRST_PID=$!
+sleep 0.5
+check "a second controller is served while the first stays connected" 0 "MINE
+11" -- \
+    "$SEND" do 'SAY mine' do "ADDRESS STOCK 'add rivet 10'" do "SAY STOCK('rivet')"
+wait "$FIRST_PID"
+check "the first kept its variables and sees what the second did" 0 "first 11" -- \
+    cat "$WORK/first.out"
+
+# drive: a controller that embeds RexxAE. Its script runs here; the quoted
+# lines and the STOCKROOM calls run in the stock room, on one connection.
+check "drive: lines sent across keep a session there; RC and RESULT come back here" 0 "0 6
+1 line 1: expected expression" -- \
+    "$DRIVE" do "ADDRESS STOCKROOM" do "'n = 3'" do "'SAY n * 2'" do "SAY RC RESULT" do "'SAY 1 +'" do "SAY RC ERRORTEXT"
+check "drive: a value worked out there arrives typed, for arithmetic here" 0 "29" -- \
+    "$DRIVE" do "SAY STOCKROOM('STOCK(''nut'')') + 1"
+check "drive: a whole program sent across; what it said and its exit code come back" 0 "said: hello
+said: 15
+exit 5" -- \
+    "$DRIVE" do "LET a = STOCKROOM_RUN(['SAY ''hello''', 'ADDRESS STOCK ''add rivet 4''', 'SAY RESULT', 'EXIT 5'])" do "DO l OVER a.said; SAY 'said:' l; END" do "SAY 'exit' a.exit"
+check "drive stock: a whole script from stdin, sent as it is" 1 "picked 12 bolt - 16 left
+picked 12 nut - 16 left
+cannot pick gasket - only 0 gasket left" -- \
+    sh -c "\"$DRIVE\" stock - < \"$SCRIPTS/pick.rexx\""
+check "drive: with no stock room to reach, RC is 2 and the script carries on" 0 "2 cannot connect to the stock room on port 1: connection failed" -- \
+    env STOCKROOM_PORT=1 "$DRIVE" do "ADDRESS STOCKROOM 'SAY 1'" do 'SAY RC ERRORTEXT'
+
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
-echo "all passed: two processes, 127.0.0.1:$STOCKROOM_PORT"
+echo "all passed: separate processes, 127.0.0.1:$STOCKROOM_PORT"

@@ -261,10 +261,10 @@ build/remote:
 build/remote/stockroom: examples/remote/stockroom.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
-build/remote/send: examples/remote/send.ae examples/remote/wire.ae | build/remote
+build/remote/send: examples/remote/send.ae examples/remote/client.ae examples/remote/wire.ae | build/remote
 	$(AE) build $< -o $@
 
-build/remote/drive: examples/remote/drive.ae examples/remote/sheetbus.ae $(LIB) | build/remote
+build/remote/drive: examples/remote/drive.ae examples/remote/sheetbus.ae examples/remote/client.ae examples/remote/wire.ae $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote

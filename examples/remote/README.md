@@ -29,7 +29,8 @@ In a second terminal, with the same `STOCKROOM_TOKEN` and
 `STOCKROOM_PORT=4700`:
 
 ```sh
-# Lines. One connection is one session: variables carry from line to line.
+# Lines. One connection is one session: variables carry from line to line,
+# for as long as the controller stays connected.
 ./build/remote/send do 'x = 6 * 7' do "SAY 'x is' x"
 
 # A whole script, read by the controller from stdin and sent over the wire.
@@ -72,13 +73,13 @@ Everything else a script can call is a RexxAE builtin. The engine library is
 built with no file, network or process access, so a script reaches the
 outside only through the two functions and the one environment above.
 
-## A controller that is itself a Rexx application: `drive` and Spraedsheet
+## A controller that is itself a Rexx application: `drive`
 
 `send` only passes text along. [drive.ae](drive.ae) is a controller that
 embeds RexxAE: it runs Rexx itself, and that Rexx reaches a second
-application in another process. The second application here is
+application in another process. It reaches two: the stock room above, and
 [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet), whose
-embedded interpreter is RexxJS, not RexxAE.
+embedded interpreter is RexxJS, not RexxAE. Spraedsheet first:
 
 ```
  process 1                              process 2
@@ -110,10 +111,51 @@ export SAE_BUS=../sae/target/sae-bus
 | `SHEET('GETCELL("B3")')` | The same request as a function. The answer keeps its type, so a number can go straight into an expression. A refusal is an error at that line. |
 | `SHEET_RUN(program)` | A whole program, as text or as an array of lines, run in Spraedsheet in one request. Returns `{said: [...], result: ...}`: its `SAY` lines and its `RESULT`. |
 
-`drive do`, `run` and `sheet` can be mixed in any order on one command
-line; the `do` and `run` steps share one RexxAE session, so a long-running
-controller alternates between single commands and whole scripts the same
-way.
+`drive` reaches the stock room the same way, over the wire above, on one
+connection that stays open for as long as `drive` runs:
+
+| In a script run by `drive` | What happens |
+|---|---|
+| `ADDRESS STOCKROOM 'n = 3'` | The stock room runs that one line in this controller's session there. `RC` 0 and `RESULT` the last line it said; `RC` 1 and `ERRORTEXT` when the line fails; `RC` 2 when the stock room cannot be reached. |
+| `STOCKROOM('STOCK(''bolt'')')` | An expression worked out there. The answer keeps its type. |
+| `STOCKROOM_RUN(program)` | A whole program, run there on its own. Returns `{said: [...], exit: n}`. |
+
+`drive stock FILE` sends a whole RexxAE program to the stock room as it
+is, as `drive sheet FILE` sends a RexxJS one to Spraedsheet.
+
+[scripts/stocktake.rexx](scripts/stocktake.rexx) uses both in one script,
+so three processes take part: `drive` reads each quantity from the stock
+room, writes it into Spraedsheet, has Spraedsheet total the column with a
+formula, and compares that total with its own.
+
+```
+3 items written to the sheet
+total worked out here: 180
+total worked out by the sheet: 180
+they agree
+```
+
+`drive do`, `run`, `stock` and `sheet` can be mixed in any order on one
+command line; the `do` and `run` steps share one RexxAE session here, so a
+long-running controller alternates between single commands and whole
+scripts the same way.
+
+### Where the two targets differ
+
+The calls are shaped alike on purpose, and the differences that remain are
+real ones between the two applications:
+
+| | Stock room (RexxAE) | Spraedsheet (RexxJS) |
+|---|---|---|
+| What `ADDRESS` sends | A line: any statement | An expression: its value is the answer |
+| `RESULT` after it | The last line the stock room said | The expression's value |
+| Variables there, between requests | Kept, for this controller's connection | None: each request starts clean |
+| A whole program's answer | What it said, and its `EXIT` code | What it said, and its `RESULT` |
+| A program that fails part way | What it did to the room stays | Taken back whole |
+| How a typed value comes back | The line `SAY JSON_STRINGIFY(expr)`, read as JSON | The bus's answer is JSON already |
+| Transport | One TCP connection, kept open | A `sae-bus` process for each request |
+| Who may connect | Whoever holds the token | Whoever can read this launch's key file |
+| Time allowed | 2 seconds or 200000 steps | 10 seconds |
 
 What the two interpreters share is what crosses: text in, and a JSON value
 out. The dialects differ, so a line is written for the interpreter that
@@ -126,8 +168,9 @@ Spraedsheet treats one request as one step: a program that fails part way
 is taken back whole, and a request still running at 10 seconds is answered
 as failed.
 
-`make remote-sheet-test` starts Spraedsheet without a window and checks
-this conversation ([tools/test_remote_sheet.sh](../../tools/test_remote_sheet.sh)).
+`make remote-test` covers `drive` with the stock room.
+`make remote-sheet-test` starts Spraedsheet without a window, and the stock
+room beside it, and checks the rest ([tools/test_remote_sheet.sh](../../tools/test_remote_sheet.sh)).
 It needs a built sae and a spraedsheet checkout beside this one, and exits
 3, not 0, when they are missing. It has been run on macOS only.
 
@@ -135,14 +178,16 @@ It needs a built sae and a spraedsheet checkout beside this one, and exits
 
 | File | What it is |
 |---|---|
-| [stockroom.ae](stockroom.ae) | Process 2: listens, checks the token, reads requests, owns the room. |
+| [stockroom.ae](stockroom.ae) | Process 2: listens, gives each connected controller its turn, owns the room. |
+| [protocol.ae](protocol.ae) | One controller's conversation, without a socket: bytes in, reply lines out. |
 | [session.ae](session.ae) | Runs submitted Rexx on RexxAE: the step loop, the mounted functions, the limits. |
 | [stock.ae](stock.ae) | The application's state and its three commands. Knows nothing of Rexx or sockets. |
 | [wire.ae](wire.ae) | Reading and writing lines and counted blocks, shared by both ends. |
+| [client.ae](client.ae) | A controller's connection to the stock room, for any Aether program. |
 | [send.ae](send.ae) | Process 1: the controller. It does not link RexxAE. |
-| [drive.ae](drive.ae) | Process 1 as a Rexx application: runs RexxAE scripts that reach Spraedsheet. |
+| [drive.ae](drive.ae) | Process 1 as a Rexx application: runs RexxAE scripts that reach the stock room and Spraedsheet. |
 | [sheetbus.ae](sheetbus.ae) | One request to a sae app's control bus, through `sae-bus`. |
-| [scripts/](scripts/) | Rexx scripts: `restock` and `pick` for the stock room; `ledger` (RexxAE) and `fill`, `quotes` (RexxJS) for Spraedsheet. |
+| [scripts/](scripts/) | Rexx scripts: `restock` and `pick` for the stock room; `ledger` (RexxAE) and `fill`, `quotes` (RexxJS) for Spraedsheet; `stocktake` for both. |
 
 ## The wire
 
@@ -168,9 +213,12 @@ session's variables are as they were before that submission.
 
 ## Limits, and what this does not protect against
 
-- **One controller at a time.** The application serves a connection to its
-  end before accepting the next, which is why the room needs no lock. A
-  second controller waits. An idle connection is dropped after 30 seconds.
+- **Several controllers, one at a time.** Up to 16 may stay connected,
+  each with its own session, for as long as they like: there is no idle
+  limit once the token has been given (a connection that has not given it
+  within 5 seconds is dropped). One thread serves them in turn, a whole
+  request at a time, which is why the room needs no lock. A submission that
+  runs for its full 2 seconds holds the others up for that long.
 - **A submission is cancelled** after 200000 engine steps or 2 seconds,
   whichever comes first (`rexxae_cancel`). A single long builtin call is not
   interrupted part way.
@@ -185,6 +233,6 @@ session's variables are as they were before that submission.
 - **Memory is not bounded per script** beyond what the step limit implies.
 
 Why TCP and not HTTP: a connection is a session without any session id, each
-`SAY` can be sent as the script produces it, and a single-threaded accept
-loop keeps the application's state free of locks. An HTTP server here runs
+`SAY` can be sent as the script produces it, and one thread taking the
+connections in turn keeps the application's state free of locks. An HTTP server here runs
 handlers on several threads, which would need a lock around the room.

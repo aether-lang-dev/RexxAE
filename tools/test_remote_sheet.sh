@@ -76,5 +76,33 @@ check "with no app to ask, RC is 2 and the script carries on" 0 "sae-bus: no cou
 2 no answer from Spraedsheet: is it running with --control-bus?" -- \
     env SAE_APPDATA_DIR=/nonexistent "$DRIVE" do "ADDRESS SPREADSHEET 'GETCELL(\"A1\")'" do 'SAY RC ERRORTEXT'
 
+# Three processes: the stock room (RexxAE) is started as well, and one
+# script in the controller reads it and writes into Spraedsheet (RexxJS).
+STOCKROOM_TOKEN="trio-$$-0123456789abcdef"
+STOCKROOM_PORT=0
+export STOCKROOM_TOKEN STOCKROOM_PORT
+"$DIR/stockroom" > "$WORK/room.log" 2>&1 &
+ROOM_PID=$!
+trap 'kill "$APP_PID" "$ROOM_PID" 2>/dev/null; wait "$APP_PID" "$ROOM_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
+tries=0
+while ! grep -q 'listening on' "$WORK/room.log" 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -gt 50 ] && { echo "FAIL: the stock room did not start"; exit 1; }
+    sleep 0.1
+done
+STOCKROOM_PORT="$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\).*/\1/p' "$WORK/room.log" | head -1)"
+check "the stock room is filled by a program sent to it" 0 "added 40 bolt - now 40
+added 40 nut - now 40
+added 100 washer - now 100
+the room holds [\"bolt\",\"nut\",\"washer\"]" -- \
+    "$DRIVE" stock "$SCRIPTS/restock.rexx"
+check "one script here reads the stock room and writes Spraedsheet; the totals agree" 0 "3 items written to the sheet
+total worked out here: 180
+total worked out by the sheet: 180
+they agree" -- \
+    "$DRIVE" run "$SCRIPTS/stocktake.rexx"
+check "what it wrote is in the sheet" 0 "washer 100" -- \
+    "$DRIVE" do "SAY SHEET('GETCELL(\"A3\")') SHEET('GETCELL(\"B3\")')"
+
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
-echo "all passed: RexxAE in the controller, RexxJS in Spraedsheet"
+echo "all passed: RexxAE in the controller and the stock room, RexxJS in Spraedsheet"

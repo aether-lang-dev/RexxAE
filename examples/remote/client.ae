@@ -1,0 +1,75 @@
+// A controller's connection to the stock room, for any Aether program:
+// open it once, then send it lines and scripts for as long as it likes.
+// The session's variables live in the stock room for the connection's life.
+import std.string
+import std.tcp
+import examples.remote.wire
+
+exports(open, close, exchange, OK, FAILED, LOST)
+
+// How an exchange ended.
+const OK = 0 // the script ran to its end
+const FAILED = 1 // the stock room reported an error in it
+const LOST = 2 // no answer: not connected, refused, or cut off
+
+struct Link {
+    sock: ptr
+    pending: string
+}
+
+// Connect and authenticate. Returns (link, "") or (null, error).
+open(port: int, token: string) -> (ptr, string) {
+    sock, err = tcp.connect_timeout("127.0.0.1", port, 5000)
+    if err != "" { return null, "cannot connect to the stock room on port ${port}: ${err}" }
+    tcp.set_nodelay(sock, true)
+    l = heap.new(Link)
+    l.sock = sock
+    l.pending = ""
+    how, _code, reason = exchange(l, "AUTH ${token}", "", | _text: string | {})
+    if how != OK {
+        close(l)
+        return null, reason
+    }
+    return l, ""
+}
+
+close(link: ptr) {
+    l = link as *Link
+    wire.send_line(l.sock, "QUIT")
+    tcp.tcp_close(l.sock)
+    heap.free(l)
+}
+
+// Send one request and read its replies: `request` is the line ("DO ...",
+// "RUN 120", "RESET"), `body` the script bytes for RUN and LOAD, else "".
+// Each line the script says goes to `said` as it arrives. Returns
+// (how, exit_code, error): OK with the script's exit code; FAILED with the
+// error and its line; LOST with why.
+exchange(link: ptr, request: string, body: string, said: fn) -> (int, int, string) {
+    l = link as *Link
+    if wire.send_line(l.sock, request) != "" { return LOST, 0, "the stock room closed the connection" }
+    if body != "" { tcp.write(l.sock, body) }
+    while true {
+        line, rest, err = wire.read_line(l.sock, l.pending)
+        if err != "" { return LOST, 0, err }
+        l.pending = rest
+        if string.starts_with(line, "SAY ") == 1 {
+            call(said, wire.unescape(string.substring(line, 4, string.length(line))))
+        } else if line == "SAY" {
+            call(said, "")
+        } else if string.starts_with(line, "OK ") == 1 {
+            code, _e = string.to_int(string.substring(line, 3, string.length(line)))
+            return OK, code, ""
+        } else if string.starts_with(line, "ERR ") == 1 {
+            detail = string.substring(line, 4, string.length(line))
+            space = string.index_of(detail, " ")
+            if space < 0 { return FAILED, 1, wire.unescape(detail) }
+            at = string.substring(detail, 0, space)
+            reason = wire.unescape(string.substring(detail, space + 1, string.length(detail)))
+            if at == "0" { return FAILED, 1, reason }
+            return FAILED, 1, "line ${at}: ${reason}"
+        } else {
+            return LOST, 0, "unexpected reply: ${line}"
+        }
+    }
+}

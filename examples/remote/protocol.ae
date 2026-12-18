@@ -1,0 +1,111 @@
+// One controller's side of the conversation, without a socket: bytes that
+// arrived go in, reply lines come out through `emit`. The stock room keeps
+// one of these per connection, so several controllers can stay connected,
+// each with its own session, while one thread serves them all.
+import std.string
+import examples.remote.session
+import examples.remote.wire
+
+exports(open, close, authorised, feed)
+
+struct Conn {
+    pending: string
+    authed: bool
+    current: ptr
+}
+
+open() -> ptr {
+    c = heap.new(Conn)
+    c.pending = ""
+    c.authed = false
+    c.current = null
+    return c
+}
+
+close(conn: ptr) {
+    c = conn as *Conn
+    if c.current != null { session.close(c.current) }
+    heap.free(c)
+}
+
+authorised(conn: ptr) -> bool {
+    c = conn as *Conn
+    return c.authed
+}
+
+// Equal without stopping at the first differing byte.
+same_secret(a: string, b: string) -> bool {
+    n = string.length(a)
+    if n != string.length(b) { return false }
+    diff = 0
+    i = 0
+    while i < n {
+        diff = diff | (string.char_at(a, i) ^ string.char_at(b, i))
+        i = i + 1
+    }
+    return diff == 0
+}
+
+// The text after a verb and one space; "" when there is none.
+rest_of(line: string, verb: string) -> string {
+    start = string.length(verb) + 1
+    if string.length(line) <= start { return "" }
+    return string.substring(line, start, string.length(line))
+}
+
+// Take in `data` and answer every whole request now held. A request that
+// has not all arrived (a line without its end, a script short of its
+// count) waits for more. Returns false when the connection is to close.
+feed(room: ptr, conn: ptr, token: string, data: string, emit: fn) -> bool {
+    c = conn as *Conn
+    c.pending = "${c.pending}${data}"
+    while true {
+        found, line, rest = wire.split_line(c.pending)
+        if !found {
+            if string.length(c.pending) > wire.LINE_LIMIT {
+                call(emit, "ERR 0 line longer than ${wire.LINE_LIMIT} bytes")
+                return false
+            }
+            return true
+        }
+        if !c.authed {
+            if string.starts_with(line, "AUTH ") != 1 || !same_secret(rest_of(line, "AUTH"), token) {
+                call(emit, "ERR 0 not authorised")
+                return false
+            }
+            c.current = session.open()
+            if c.current == null { return false }
+            c.authed = true
+            c.pending = rest
+            call(emit, "OK 0")
+        } else if line == "QUIT" {
+            return false
+        } else if line == "RESET" {
+            c.pending = rest
+            session.close(c.current)
+            c.current = session.open()
+            if c.current == null { return false }
+            call(emit, "OK 0")
+        } else if string.starts_with(line, "DO ") == 1 {
+            c.pending = rest
+            c.current = session.submit(room, c.current, rest_of(line, "DO"), emit)
+        } else if string.starts_with(line, "LOAD ") == 1 || string.starts_with(line, "RUN ") == 1 {
+            verb = "RUN"
+            if string.starts_with(line, "LOAD ") == 1 { verb = "LOAD" }
+            count, err = string.to_int(rest_of(line, verb))
+            if err != "" || count < 0 || count > wire.SCRIPT_LIMIT {
+                call(emit, "ERR 0 a script is 0 to ${wire.SCRIPT_LIMIT} bytes")
+                return false
+            }
+            // Not all here yet: leave the request line in place and wait.
+            if string.length(rest) < count { return true }
+            script = string.substring(rest, 0, count)
+            c.pending = string.substring(rest, count, string.length(rest))
+            if verb == "RUN" { session.fresh(room, script, emit) }
+            else { c.current = session.submit(room, c.current, script, emit) }
+        } else {
+            call(emit, "ERR 0 expected DO, LOAD, RUN, RESET or QUIT")
+            return false
+        }
+    }
+}

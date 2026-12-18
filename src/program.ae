@@ -45,6 +45,17 @@ following(ctx: ptr) -> string {
     return result
 }
 
+// The kind of the token after the current one (lex's kinds: 2 a string).
+following_kind_(ctx: ptr) -> int {
+    source = state.read(ctx, "source")
+    tail = string.substring(source, state.integer(ctx, "pos"), string.length(source))
+    look = lex.new(tail)
+    defer release_lexer_(&look)
+    result = state.integer(look, "kind")
+    free_lexer(state.take_ptr(&look))
+    return result
+}
+
 // Kept as a helper so imported map teardown has one clear ownership site.
 free_lexer(ctx: ptr) {
     map.map_free(ctx)
@@ -781,6 +792,34 @@ statement(ctx: ptr, depth: int, loop: int) {
             json.set(inst, "value", expression(ctx, 1, 0, " ELSE "))
         }
         emit(ctx, state.take_ptr(&inst))
+    } else if lex.keyword(ctx, "ADDRESS") && following_kind_(ctx) == 2 {
+        // ADDRESS "target" [AUTH "secret"] AS name (RexxJS's form): names an
+        // environment for this script and selects it. The engine only records
+        // the target; the host reads it (rexxae_environment_target) when a
+        // command goes to the name, and decides what it is and whether it
+        // may be reached. RexxJS takes an http(s) URL; a host may also
+        // accept other targets, such as an application's name.
+        lex.next(ctx)
+        inst = instruction(ctx, "register")
+        defer state.release_tree(&inst)
+        json.set(inst, "target", json.str(state.read(ctx, "token")))
+        lex.next(ctx)
+        auth = ""
+        if lex.keyword(ctx, "AUTH") {
+            lex.next(ctx)
+            if state.integer(ctx, "kind") != 2 { state.fail(ctx, "expected a quoted value after AUTH") }
+            auth = state.read(ctx, "token")
+            lex.next(ctx)
+        }
+        json.set(inst, "auth", json.str(auth))
+        if !lex.keyword(ctx, "AS") { state.fail(ctx, "expected AS and an environment name after ADDRESS \"target\"") }
+        else {
+            lex.next(ctx)
+            if state.integer(ctx, "kind") != 1 { state.fail(ctx, "expected an environment name after AS") }
+            json.set(inst, "name", json.str(string.to_lower(state.read(ctx, "token"))))
+            lex.next(ctx)
+        }
+        emit(ctx, state.take_ptr(&inst))
     } else if lex.keyword(ctx, "ADDRESS") {
         lex.next(ctx)
         if state.integer(ctx, "kind") != 1 { state.fail(ctx, "expected ADDRESS environment name") }
@@ -791,8 +830,8 @@ statement(ctx: ptr, depth: int, loop: int) {
         lex.next(ctx)
         if state.integer(ctx, "kind") == 2 { statement(ctx, depth + 1, loop) }
         else if state.integer(ctx, "kind") == 1 &&
-                !stopped(ctx, " ELSE MATCHING LINES EXPECT IT SECTION ") &&
-                string.string_try_float(state.read(ctx, "token")) == 0 {
+        !stopped(ctx, " ELSE MATCHING LINES EXPECT IT SECTION ") &&
+        string.string_try_float(state.read(ctx, "token")) == 0 {
             command = instruction(ctx, "command")
             defer state.release_tree(&command)
             json.set(command, "value", expression(ctx, 1, 0, " ELSE $ADDRESS "))

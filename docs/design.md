@@ -101,7 +101,10 @@ Applications handle callbacks through events from C, Python or Aether.
 ## Sessions and imported code
 
 `rexxae_create_next` accepts terminal contexts and copies script values, mounted
-function registrations and ADDRESS selection. Each submission has fresh
+function registrations, ADDRESS selection, and the environments a script named
+with `ADDRESS "target" AS name`. Those names are copied as the selection is: a
+name and a target are not authority, since the host decides at each command
+what a target means and whether it may be reached. Each submission has fresh
 instructions and caches. Code definitions, argv, pending requests and private
 call state do not carry forward. Contexts are independently owned; a host can
 discard an interrupted candidate and retain the previous state. See

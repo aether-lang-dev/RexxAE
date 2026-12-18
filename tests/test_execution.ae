@@ -69,5 +69,54 @@ main() {
             }
         }
     }
+    spec.describe(fw, "environments a script names: ADDRESS \"target\" [AUTH \"secret\"] AS name") {
+        spec.it("records the target and secret, selects the name, and sends commands to it as usual") callback {
+            ctx = engine.rexxae_create("ADDRESS \"http://127.0.0.1:2410/api/x\" AUTH \"t0k\" AS Sheet\n'GETCELL(\"A1\")'\nADDRESS \"Stockroom\" AS STOCK\n'count bolt'\nADDRESS SHEET 'again'")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "a command")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_address(ctx)), "sheet", "to the name, lowercased")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_target(ctx, "sheet")), "http://127.0.0.1:2410/api/x", "its target")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_auth(ctx, "SHEET")), "t0k", "its secret, whatever the case of the name")
+            engine.rexxae_reply(ctx, 0, "", "")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "the second")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_address(ctx)), "stock", "the second name")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_target(ctx, "stock")), "Stockroom", "a target that is not a URL")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_auth(ctx, "stock")), "", "no AUTH")
+            engine.rexxae_reply(ctx, 0, "", "")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "the first name again, by plain ADDRESS")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_address(ctx)), "sheet", "selected")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "again", "its command")
+            spec.assert_true(engine.rexxae_environment_target(ctx, "nosuch") == null, "a name never given")
+            spec.assert_true(engine.rexxae_environment_target(null, "sheet") == null, "a null context")
+        }
+        spec.it("carries the names to the next submission, as the ADDRESS selection") callback {
+            first = engine.rexxae_create("ADDRESS \"Stockroom\" AS STOCK")
+            spec.assert_eq(engine.rexxae_step(first, 100), 0, "done")
+            second = engine.rexxae_create_next(first, "'count bolt'")
+            engine.rexxae_destroy(first)
+            defer engine.rexxae_destroy(second)
+            spec.assert_eq(engine.rexxae_step(second, 100), 2, "a command")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_address(second)), "stock", "still selected")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_target(second, "stock")), "Stockroom", "still named")
+        }
+        spec.it("is seen inside a PROCEDURE, as the ADDRESS selection is") callback {
+            ctx = engine.rexxae_create("ADDRESS \"Stockroom\" AS STOCK\nCALL r\nEXIT\nr: PROCEDURE\n'count bolt'\nRETURN")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "a command from the routine")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_environment_target(ctx, string.from_cstr(engine.rexxae_address(ctx)))), "Stockroom", "named")
+        }
+        spec.it("refuses a malformed form, naming what is missing") callback {
+            cases = ["ADDRESS \"x\" STOCK", "ADDRESS \"x\" AS", "ADDRESS \"x\" AUTH y AS z", "ADDRESS \"x\" AS z 'cmd'"]
+            wants = ["expected AS and an environment name after ADDRESS \"target\"", "expected an environment name after AS", "expected a quoted value after AUTH", "unexpected token or unsupported syntax"]
+            i = 0
+            while i < 4 {
+                c = engine.rexxae_create(cases[i])
+                spec.assert_eq(engine.rexxae_step(c, 10), -1, cases[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_error(c)), wants[i], "why")
+                engine.rexxae_destroy(c)
+                i = i + 1
+            }
+        }
+    }
     return spec.run_summary(fw)
 }

@@ -197,3 +197,12 @@ Pinned: `exit_unless_message_expression`.
   `WORDLENGTH`, `JUSTIFY`, `COMPARE`, `XRANGE`, `FORMAT`, `TRUNC`, `SIGN`,
   `QUEUED`, `DIGITS`, ...). `QUEUED()` would be `STACK_SIZE()` under its
   classic name.
+- `ADDRESS "target" AS name` with a target that is not an http(s) URL,
+  such as an application's name: RexxJS sends the clause to the default
+  environment. RexxAE records any quoted target and its host decides what it
+  means; RexxAE's examples/remote takes an application's name and finds the
+  application through its courier file (a port chosen at launch and a key
+  in a file only this user can read, as sae's control bus does), so the
+  script holds no secret and no port. RexxJS could do the same, and its
+  remote ADDRESS would then reach sae's sealed control bus directly, which
+  today needs `sae-bus` and spraedsheet's `spreadsheet-address.js`.

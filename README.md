@@ -74,23 +74,24 @@ Use `:begin` / `:run` for multiline Rexx, `:reset` to clear session state and
 application commands. [repl.md](docs/repl.md) describes ownership, error recovery,
 cancellation and session behavior.
 
-## Remote example: Rexx sent from one process to another
+## Remote example: Rexx from one process to another, applications found by name
 
-In [examples/remote](examples/remote/README.md) an Aether application embeds
-the compiled library and listens on the loopback address; a controller in a
-second process connects over TCP and sends it Rexx, as single lines that
-share a session or as whole scripts. The scripts change the application
-through `ADDRESS STOCK` and two mounted functions, and their `SAY` output
-and exit code come back on the connection. `make remote-test` runs its specs
-and then both processes.
-
+In [examples/remote](examples/remote/README.md) an Aether application (a
+stock room) embeds the compiled library and takes Rexx from controllers in
+other processes: single lines that share a session, values, and whole
+scripts. It is found the way sae's control bus finds a sae application: a
+port chosen at launch and a key fresh for each launch, in a courier file
+only this user can read, with every line each way sealed with the key.
 Several controllers may stay connected at once, each with its own session.
 
-The same example has `drive`, a controller that embeds RexxAE and whose
-scripts reach the stock room and also Spraedsheet in another process: `ADDRESS SPREADSHEET` sends one
-command to its RexxJS and brings back `RC` and `RESULT`, and `SHEET_RUN`
-sends a whole program (`make remote-sheet-test`, which needs sae and
-spraedsheet checkouts).
+Its controller `drive` embeds RexxAE, and its scripts name the applications
+they reach, by name: `ADDRESS "Stockroom" AS STOCK` and
+`ADDRESS "Spraedsheet" AS SHEET` (RexxJS's registration form, with an
+application's name as the target). Spraedsheet is a sae application whose
+interpreter is RexxJS; one script can read the stock room and write into
+Spraedsheet. `make remote-test` runs its specs and the processes;
+`make remote-sheet-test` adds Spraedsheet and needs sae and spraedsheet
+checkouts.
 
 ## TinyWeb calculator demo
 
@@ -232,6 +233,17 @@ Use `aether_rexxae_register_function`, `aether_rexxae_function`,
 `aether_rexxae_arguments_json` and `aether_rexxae_reply_value` for application
 functions. Names are case-insensitive; implemented builtins cannot be replaced.
 Host functions currently take positional arguments.
+
+A script may name an environment itself with RexxJS's form,
+`ADDRESS "target" [AUTH "secret"] AS name`, which records the target and
+secret and selects the name. Its commands then arrive as `REXXAE_COMMAND`
+with that name as the address, and `aether_rexxae_environment_target(ctx,
+name)` and `aether_rexxae_environment_auth(ctx, name)` read what was recorded
+(NULL for a name the script never gave). The engine reaches nothing: the host
+decides what a target means (RexxJS takes an http(s) URL; examples/remote
+takes an application's name) and whether this script may reach it. A host
+that never reads these sees only a command to an environment it does not
+have. Names carry to `rexxae_create_next` as the ADDRESS selection does.
 
 Typed arguments/replies use JSON numbers, strings, booleans, null, arrays and
 objects. Variable getters/setters use the same representation. Convenience

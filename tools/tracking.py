@@ -99,6 +99,10 @@ def engine_status(answer, feature):
     sent = answer.get('commands', [])
     if sent and 'ADDRESS' not in feature['probe'].upper():
         return 'absent', 'sent the clause to the default ADDRESS environment'
+    # A probe that is itself an ADDRESS clause, which an engine without the
+    # feature sends whole to the default environment instead.
+    if feature.get('absent_if_default') and any(c and c[0] == 'default' for c in sent):
+        return 'absent', 'sent the clause to the default ADDRESS environment'
     said = answer.get('output', [])
     if expect is None:
         return 'differs', 'no error; said ' + json.dumps(said)

@@ -1,15 +1,15 @@
 {
  "rexxjsRevision": "30fce5c60b9d6000e4a1b0892bc9bb1d25517f69",
- "parityPrograms": 587,
+ "parityPrograms": 588,
  "counts": {
-  "in both, tested equal by parity": 148,
+  "in both, tested equal by parity": 149,
   "RexxJS only": 181,
   "in both, known to differ": 23,
   "RexxAE-specific (embedding)": 17,
   "in both, not covered by a parity program": 13,
   "in neither (classic Rexx)": 18,
-  "RexxAE only": 3,
-  "host-specific to RexxJS, not tracked": 133
+  "RexxAE only": 4,
+  "host-specific to RexxJS, not tracked": 132
  },
  "functions": [
   {
@@ -2466,9 +2466,19 @@
   },
   {
    "area": "ADDRESS and environments",
-   "feature": "ADDRESS to a remote URL (RexxJS)",
-   "note": "HTTP transport to a remote ADDRESS endpoint; in RexxAE a host mounts environments and owns transport.",
-   "class": "host-specific to RexxJS, not tracked"
+   "feature": "ADDRESS \"url\" AUTH \"token\" AS name: a script names an environment",
+   "note": "Both record the name and select it. RexxJS then posts each command to the URL itself; RexxAE gives the command to its host, which reads the target and AUTH value (rexxae_environment_target, rexxae_environment_auth) and decides what to reach.",
+   "class": "in both, tested equal by parity",
+   "probe": "ADDRESS \"http://127.0.0.1:9/api/x\" AUTH \"t0k\" AS APP\nSAY 'named'",
+   "observed": ""
+  },
+  {
+   "area": "ADDRESS and environments",
+   "feature": "ADDRESS \"app name\" AS name: a target that is not a URL",
+   "note": "RexxAE accepts any quoted target and leaves its meaning to the host (examples/remote takes an application's name, found through that application's courier file). RexxJS takes only an http(s) URL here and sends this clause to the default ADDRESS environment; a suggested RexxJS addition (docs/rexxjs-suggestions.md).",
+   "class": "RexxAE only",
+   "probe": "ADDRESS \"Stockroom\" AS APP\nSAY 'named'",
+   "observed": "RexxJS sent the clause to the default ADDRESS environment"
   },
   {
    "area": "ADDRESS and environments",

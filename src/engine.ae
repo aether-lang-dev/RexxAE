@@ -24,7 +24,8 @@ exports(rexxae_create, rexxae_create_next, rexxae_destroy, rexxae_step, rexxae_r
     rexxae_reply_value, rexxae_get_variable_json, rexxae_set_variable_json,
     rexxae_argument_text, rexxae_argument_type, rexxae_cancel,
     rexxae_set_log_level, rexxae_log_level, rexxae_log_tags_json,
-    rexxae_set_log_name, rexxae_log_name, rexxae_call, rexxae_has_label, rexxae_result_json)
+    rexxae_set_log_name, rexxae_log_name, rexxae_call, rexxae_has_label, rexxae_result_json,
+    rexxae_environment_target, rexxae_environment_auth)
 
 // Borrow the map-owned payload for the C ABI through public stdlib APIs.
 // string.bytes has no view for an empty string; provide a pinned NUL byte.
@@ -401,6 +402,15 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
         return end
     }
     if op == "address" { state.write(ctx, "address", state.text(inst, "name")); return pc + 1 }
+    if op == "register" {
+        // A name for an environment, for this script; the host reads it
+        // through rexxae_environment_target and decides what it means.
+        name = state.text(inst, "name")
+        state.write(ctx, string.concat("env:", name), state.text(inst, "target"))
+        state.write(ctx, string.concat("env_auth:", name), state.text(inst, "auth"))
+        state.write(ctx, "address", name)
+        return pc + 1
+    }
     field = "value"
     if op == "branch" { field = "condition" }
     value = evaluate.run(ctx, state.field(inst, field), 0)
@@ -502,7 +512,11 @@ core_create_next(previous: ptr, source: string) -> ptr {
     i = 0
     while i < map.map_keys_size_raw(keys) {
         key = map.map_keys_get_raw(keys, i)
-        if string.starts_with(key, "v:") != 0 || string.starts_with(key, "h:") != 0 {
+        // Variables, and the environments ADDRESS "target" AS name named:
+        // like the ADDRESS selection, a name the next submission may use.
+        // What a target may reach is still the host's to decide.
+        if string.starts_with(key, "v:") != 0 || string.starts_with(key, "h:") != 0 ||
+        string.starts_with(key, "env:") != 0 || string.starts_with(key, "env_auth:") != 0 {
             state.write(ctx, key, state.read(previous, key))
         }
         i = i + 1
@@ -767,6 +781,16 @@ core_address(ctx: ptr) -> ptr { return borrow_text_(ctx, "address") }
 @pure
 core_error(ctx: ptr) -> ptr { return borrow_text_(ctx, "error") }
 @pure
+core_environment_target(ctx: ptr, name: string) -> ptr {
+    if ctx == null { return null }
+    return borrow_text_(ctx, string.concat("env:", string.to_lower(name)))
+}
+@pure
+core_environment_auth(ctx: ptr, name: string) -> ptr {
+    if ctx == null { return null }
+    return borrow_text_(ctx, string.concat("env_auth:", string.to_lower(name)))
+}
+@pure
 core_function(ctx: ptr) -> ptr { return borrow_text_(ctx, "function") }
 @pure
 core_arguments_json(ctx: ptr) -> ptr { return borrow_text_(ctx, "arguments") }
@@ -858,6 +882,10 @@ rexxae_text(handle: ptr) -> ptr { return core_text(inner_(handle)) }
 rexxae_address(handle: ptr) -> ptr { return core_address(inner_(handle)) }
 @pure
 rexxae_error(handle: ptr) -> ptr { return core_error(inner_(handle)) }
+@pure
+rexxae_environment_target(handle: ptr, name: string) -> ptr { return core_environment_target(inner_(handle), name) }
+@pure
+rexxae_environment_auth(handle: ptr, name: string) -> ptr { return core_environment_auth(inner_(handle), name) }
 @pure
 rexxae_function(handle: ptr) -> ptr { return core_function(inner_(handle)) }
 @pure

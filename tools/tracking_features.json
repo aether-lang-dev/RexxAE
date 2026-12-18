@@ -490,9 +490,24 @@
  },
  {
   "area": "ADDRESS and environments",
-  "feature": "ADDRESS to a remote URL (RexxJS)",
-  "scope": "rexxjs-host",
-  "reason": "HTTP transport to a remote ADDRESS endpoint; in RexxAE a host mounts environments and owns transport."
+  "feature": "ADDRESS \"url\" AUTH \"token\" AS name: a script names an environment",
+  "probe": "ADDRESS \"http://127.0.0.1:9/api/x\" AUTH \"t0k\" AS APP\nSAY 'named'",
+  "expect": [
+   "named"
+  ],
+  "corpus": "ADDRESS \"",
+  "note": "Both record the name and select it. RexxJS then posts each command to the URL itself; RexxAE gives the command to its host, which reads the target and AUTH value (rexxae_environment_target, rexxae_environment_auth) and decides what to reach.",
+  "absent_if_default": true
+ },
+ {
+  "area": "ADDRESS and environments",
+  "feature": "ADDRESS \"app name\" AS name: a target that is not a URL",
+  "probe": "ADDRESS \"Stockroom\" AS APP\nSAY 'named'",
+  "expect": [
+   "named"
+  ],
+  "note": "RexxAE accepts any quoted target and leaves its meaning to the host (examples/remote takes an application's name, found through that application's courier file). RexxJS takes only an http(s) URL here and sends this clause to the default ADDRESS environment; a suggested RexxJS addition (docs/rexxjs-suggestions.md).",
+  "absent_if_default": true
  },
  {
   "area": "ADDRESS and environments",

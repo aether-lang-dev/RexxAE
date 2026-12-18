@@ -51,6 +51,15 @@ main() {
             spec.assert_eq(commands, 2, "command count")
             spec.assert_eq(output, 2, "output count")
         }
+        spec.it("reads an environment a script named, through the binary") callback {
+            ctx = rexxae.rexxae_create("ADDRESS \"Stockroom\" AUTH \"k\" AS STOCK\n'count bolt'")
+            defer rexxae.rexxae_destroy(ctx)
+            spec.assert_eq(rexxae.rexxae_step(ctx, 100), 2, "command")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_address(ctx)), "stock", "the name")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_environment_target(ctx, "stock")), "Stockroom", "target")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_environment_auth(ctx, "stock")), "k", "auth")
+            spec.assert_true(rexxae.rexxae_environment_target(ctx, "other") == null, "unnamed")
+        }
         spec.it("preserves error status and source locations across the boundary") callback {
             ctx = rexxae.rexxae_create("\nLET n = TESTERROR()")
             defer rexxae.rexxae_destroy(ctx)

@@ -30,6 +30,7 @@ for name, parameters, result in [
     ('cancel', [P, S], I),
     ('set_log_level', [P, I], I), ('log_level', [P], I), ('log_tags_json', [P], S),
     ('set_log_name', [P, S], I), ('log_name', [P], S),
+    ('environment_target', [P, S], S), ('environment_auth', [P, S], S),
 ]:
     fn = getattr(lib, 'aether_rexxae_' + name)
     fn.argtypes, fn.restype = parameters, result
@@ -98,6 +99,7 @@ CASES = [
     ('unset', 'SAY UNSET RC RESULT', ['UNSET RC RESULT'], [], 0),
     ('case', "let name = 'Rexx'\nsay name NAME", ['Rexx NAME'], [], 0),
     ('unset_case', 'SAY unset', ['UNSET'], [], 0),
+    ('address_as_registers', "ADDRESS \"http://127.0.0.1:9/api/x\" AUTH \"t0k\" AS APP\nSAY 'named'", ['named'], [], 0),
     ('command', "ADDRESS COUNTER\n'VALUE'\nSAY RC RESULT", ['0 host-result'], [['counter', 'VALUE']], 0),
     ('inline_command', "ADDRESS COUNTER 'VALUE'\nSAY RC RESULT", ['0 host-result'], [['counter', 'VALUE']], 0),
     ('address_variable', "LET cmd = 'cell.get A1'\nADDRESS REC cmd", [], [['rec', 'cell.get A1']], 0),
@@ -301,6 +303,18 @@ class EngineTests(unittest.TestCase):
                                   functions=[['TESTHOST', 1, 1]], replies=[False, True]), budget)
                 self.assertEqual(answer['output'], ['1', '2'])
                 self.assertEqual(answer['calls'], [['TESTHOST', [1]], ['TESTHOST', [2]]])
+
+    def test_environment_a_script_names_through_the_c_abi(self):
+        ctx = create(b"ADDRESS \"Stockroom\" AUTH \"k\" AS STOCK\n'count bolt'")
+        try:
+            self.assertEqual(step(ctx, 10), 2)
+            self.assertEqual(address(ctx), b'stock')
+            self.assertEqual(environment_target(ctx, b'STOCK'), b'Stockroom')
+            self.assertEqual(environment_auth(ctx, b'stock'), b'k')
+            self.assertIsNone(environment_target(ctx, b'other'))
+            self.assertIsNone(environment_target(None, b'stock'))
+        finally:
+            destroy(ctx)
 
     def test_reply_and_pending_command(self):
         ctx = create(b"LET cmd = 'work'\nADDRESS APP cmd\nSAY RC RESULT ERRORTEXT")

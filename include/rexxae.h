@@ -86,6 +86,19 @@ const char *aether_rexxae_error(RexxAE ctx);
 int32_t aether_rexxae_line(RexxAE ctx);
 int32_t aether_rexxae_exit_code(RexxAE ctx);
 
+/* Environments a script names. `ADDRESS "target" [AUTH "secret"] AS name`
+ * (RexxJS's form) records target and secret under name and selects it; a
+ * command then arrives as REXXAE_COMMAND with that name as its address, as
+ * any other. These read what was recorded, for any name (case is ignored):
+ * the target and the AUTH value ("" without AUTH), or NULL when the script
+ * named no such environment. The engine never reaches a target: the host
+ * decides what one means (RexxJS takes an http(s) URL; a host may also take
+ * an application's name) and whether this script may reach it, and replies
+ * to the command as usual. Names carry to rexxae_create_next as the ADDRESS
+ * selection does. Borrowed until the next step/reply/destroy. */
+const char *aether_rexxae_environment_target(RexxAE ctx, const char *name);
+const char *aether_rexxae_environment_auth(RexxAE ctx, const char *name);
+
 /* Static logging (RexxAE extension; RexxJS has no equivalent). Scripts call
  * LOG_TRACE, LOG_DEBUG, LOG_INFO, LOG_WARN, LOG_ERROR or LOG_FATAL
  * (message [, tags]); each returns "". The host sets this context's

@@ -85,7 +85,9 @@ frames with recursion, loop unwinding, suspended host requests and both binary
 library variants whenever changing execution/cache ownership.
 
 The console session API rexxae_create_next accepts only terminal contexts and
-copies v:/h: entries plus ADDRESS selection. Never add pending requests, private
+copies v:/h: entries plus ADDRESS selection and the env:/env_auth: entries that
+`ADDRESS "target" [AUTH "secret"] AS name` records (names, not authority: the
+host decides at each command what a target may reach). Never add pending requests, private
 execution metadata or guest-controlled authority to that inheritance. Contexts
 are independently owned; test both binary consumers and denial after reentry.
 

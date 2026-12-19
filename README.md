@@ -470,8 +470,10 @@ Supported now:
     ([provenance](docs/provenance-toit.md)).
   - `PORT_FOR(name)`: a port number from a name, by the formula of
     [port-calculator](https://github.com/paul-hammant/port-calculator): the
-    CRC-16/ARC of the lower-cased name, plus 1024 when under 1024
-    (`PORT_FOR('servirtium')` is 61417). Printable ASCII names only.
+    CRC-16/ARC of the UTF-8 bytes of the name in Unicode NFC, with A-Z
+    lowered and every other character as typed, plus 1024 when under 1024
+    (`PORT_FOR('servirtium')` is 61417, `PORT_FOR('café')` 26027 however
+    the é was typed).
     The remote example takes `ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK`.
 - REQUIRE with a quoted reference and optional literal AS prefix, dispatched
   to an explicitly mounted resolver; the calculator supplies a relative HTTP resolver.

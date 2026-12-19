@@ -37,8 +37,9 @@ STOCKROOM_KEY=... ./build/remote/stockroom --port stockroom --auth stockroom
 
 - **The port** is a number, or a name made a number by the
   [port-calculator](https://github.com/paul-hammant/port-calculator) formula:
-  the CRC-16/ARC of the lower-cased name, plus 1024 when under 1024
-  ("stockroom" is 49411). Scripts have it as the RexxAE builtin `PORT_FOR`.
+  the CRC-16/ARC of the name's UTF-8 bytes in NFC, with A-Z lowered and
+  other characters as typed, plus 1024 when under 1024 ("stockroom" is
+  49411). Scripts have it as the RexxAE builtin `PORT_FOR`.
   Both ends work it out; neither asks anything where the other is.
 - **`AUTH` names a key; it is not the key.** Where a reference leads is the
   decision of whoever builds the application, not of RexxAE: an environment

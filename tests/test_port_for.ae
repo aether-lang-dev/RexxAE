@@ -1,7 +1,8 @@
 // PORT_FOR (a RexxAE extension; RexxJS has none) through the Rexx parser.
-// The expected ports are the port-calculator page's own (Servirtium 61417,
-// Sinatra 39192) and values worked out once with a bit-by-bit CRC-16/ARC
-// written apart from the engine (python, reflected poly 0xA001, init 0).
+// The expected ports are the port-calculator page's own test values, worked
+// out apart from the engine (python: unicodedata NFC, A-Z lowered, UTF-8,
+// a bit-by-bit CRC-16/ARC, reflected poly 0xA001, init 0) and by the page's
+// JavaScript.
 import std.spec
 import std.string
 import src.engine
@@ -48,9 +49,19 @@ main() {
             spec.assert_str_eq(said("SAY PORT_FOR('rexxae') + 1"), "55352", "arithmetic")
             spec.assert_str_eq(said("SAY 'port:' || PORT_FOR('stockroom')"), "port:49411", "concatenation")
         }
-        spec.it("refuses an empty name, text past ASCII and the wrong argument count") callback {
+        spec.it("hashes UTF-8, lowering A-Z only and leaving other letters as typed") callback {
+            port_("caf\u00e9", "26027")
+            port_("CAF\u00c9", "48554")
+            port_("caf\u00c9", "48554")
+            port_("stra\u00dfe", "25398")
+            port_("\u65e5\u672c", "40393")
+            port_("\u0130stanbul", "33031")
+        }
+        spec.it("takes the name in NFC first, so an accent typed either way gives one port") callback {
+            port_("cafe\u0301", "26027")
+        }
+        spec.it("refuses an empty name and the wrong argument count") callback {
             error_("SAY PORT_FOR('')", "PORT_FOR: the name is empty")
-            error_("SAY PORT_FOR('caf\u00e9')", "printable ASCII only")
             error_("SAY PORT_FOR('a', 'b')", "PORT_FOR takes one argument")
         }
     }

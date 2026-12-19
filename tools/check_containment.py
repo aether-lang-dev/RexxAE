@@ -22,7 +22,8 @@ expected_extensions = set(surface['rexxae_extensions'])
 functions = set()
 extensions = set()
 allowed_std = {'std.string', 'std.map', 'std.json', 'std.math', 'std.strbuilder', 'std.list',
-                'std.sync', 'std.mem', 'std.bytes'}  # last three: cancel flag only, no authority
+                'std.sync', 'std.mem', 'std.bytes',  # these three: cancel flag only, no authority
+                'std.unicode'}  # NFC for PORT_FOR: text in, text out (utf8proc), no authority
 for path in Path('src').glob('*.ae'):
     source = path.read_text()
     for names in re.findall(r'const (?:TEXT|MATH|VALUE|LIBRARY)_FUNCTIONS = "([^"]+)"', source):

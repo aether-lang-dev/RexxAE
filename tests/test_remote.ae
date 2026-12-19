@@ -259,7 +259,7 @@ main() {
     }
     spec.describe(fw, "reaching an application at a port, with a key reference") {
         spec.it("makes a name a port as the engine's PORT_FOR does") callback {
-            for name in ["servirtium", "Sinatra", "stockroom", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c"] {
+            for name in ["servirtium", "Sinatra", "stockroom", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c", "caf\u00e9", "cafe\u0301", "CAF\u00c9", "\u65e5\u672c"] {
                 spec.assert_str_eq(string.from_int(portname.port_for(name)), engine_says("PORT_FOR('${name}')"), name)
             }
         }
@@ -273,7 +273,7 @@ main() {
             port, err = portname.parse("65536")
             spec.assert_str_eq(err, "port 65536 is not between 1 and 65535", "past the top")
             port, err = portname.parse("")
-            spec.assert_str_eq(err, "'' is neither a port number nor a name of printable ASCII", "nothing")
+            spec.assert_str_eq(err, "port: needs a number or a name after it", "nothing")
         }
         spec.it("finds a key by its reference, never in the reference") callback {
             spec.assert_true(secrets.valid_ref("stockroom"), "a reference")

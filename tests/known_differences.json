@@ -302,6 +302,25 @@
     "reason": "RexxAE extension, not parity: RexxJS has no CRON_NEXT, so its LET sends the unknown call to the default ADDRESS environment as a command. Recorded until RexxJS gains the same function (TODO.md)."
   },
   {
+    "name": "extension_port_for",
+    "kind": "rexxae_extension",
+    "source": "LET x = PORT_FOR('servirtium')\nSAY x",
+    "native_output": [
+      "61417"
+    ],
+    "reference_output": [
+      "host-result"
+    ],
+    "native_commands": [],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
+    "reason": "RexxAE extension, not parity: RexxJS has no PORT_FOR, so its LET sends the unknown call to the default ADDRESS environment as a command. Recorded until RexxJS gains the same function (docs/rexxjs-suggestions.md)."
+  },
+  {
     "name": "extension_log_info",
     "kind": "rexxae_extension",
     "source": "LET r = LOG_INFO('hello')\nSAY 'after' r",

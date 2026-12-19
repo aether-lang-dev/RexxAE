@@ -1245,9 +1245,9 @@
  },
  {
   "area": "I/O and host",
-  "feature": "LOG_TRACE .. LOG_FATAL and CRON_VALID / CRON_NEXT",
+  "feature": "LOG_TRACE .. LOG_FATAL, CRON_VALID / CRON_NEXT and PORT_FOR",
   "scope": "rexxae-embedding",
-  "reason": "RexxAE extensions (docs/cron-and-logging.md); in RexxJS LOG is the logarithm."
+  "reason": "RexxAE extensions (docs/cron-and-logging.md; PORT_FOR in README.md); in RexxJS LOG is the logarithm."
  },
  {
   "area": "I/O and host",

@@ -74,20 +74,22 @@ Use `:begin` / `:run` for multiline Rexx, `:reset` to clear session state and
 application commands. [repl.md](docs/repl.md) describes ownership, error recovery,
 cancellation and session behavior.
 
-## Remote example: Rexx from one process to another, applications found by name
+## Remote example: Rexx from one process to another
 
 In [examples/remote](examples/remote/README.md) an Aether application (a
 stock room) embeds the compiled library and takes Rexx from controllers in
 other processes: single lines that share a session, values, and whole
-scripts. It is found the way sae's control bus finds a sae application: a
-port chosen at launch and a key fresh for each launch, in a courier file
-only this user can read, with every line each way sealed with the key.
-Several controllers may stay connected at once, each with its own session.
+scripts, every line each way sealed with a key. It is reached at a port
+(a number, or a name by the port-calculator formula, `PORT_FOR`) with a key
+that an `AUTH` reference leads to, by whatever means the application's
+developer chooses; or, as sae's control bus finds a sae application, by its
+name, through a courier file only this user can read. Several controllers
+may stay connected at once, each with its own session.
 
-Its controller `drive` embeds RexxAE, and its scripts name the applications
-they reach, by name: `ADDRESS "Stockroom" AS STOCK` and
-`ADDRESS "Spraedsheet" AS SHEET` (RexxJS's registration form, with an
-application's name as the target). Spraedsheet is a sae application whose
+Its controller `drive` embeds RexxAE, and its scripts name what they reach:
+`ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK` and
+`ADDRESS "Spraedsheet" AS SHEET` (RexxJS's registration form, with a port or
+an application's name as the target). Spraedsheet is a sae application whose
 interpreter is RexxJS; one script can read the stock room and write into
 Spraedsheet. `make remote-test` runs its specs and the processes;
 `make remote-sheet-test` adds Spraedsheet and needs sae and spraedsheet
@@ -236,13 +238,14 @@ Host functions currently take positional arguments.
 
 A script may name an environment itself with RexxJS's form,
 `ADDRESS "target" [AUTH "secret"] AS name`, which records the target and
-secret and selects the name. Its commands then arrive as `REXXAE_COMMAND`
-with that name as the address, and `aether_rexxae_environment_target(ctx,
+AUTH text and selects the name; whether the AUTH text is a secret or a
+reference to one is the host's to say. Its commands then arrive as
+`REXXAE_COMMAND` with that name as the address, and `aether_rexxae_environment_target(ctx,
 name)` and `aether_rexxae_environment_auth(ctx, name)` read what was recorded
 (NULL for a name the script never gave). The engine reaches nothing: the host
 decides what a target means (RexxJS takes an http(s) URL; examples/remote
-takes an application's name) and whether this script may reach it. A host
-that never reads these sees only a command to an environment it does not
+takes `port:` with AUTH naming a key, or an application's name) and whether
+this script may reach it. A host that never reads these sees only a command to an environment it does not
 have. Names carry to `rexxae_create_next` as the ADDRESS selection does.
 
 Typed arguments/replies use JSON numbers, strings, booleans, null, arrays and
@@ -465,6 +468,11 @@ Supported now:
     five years. UTC only: no time zones or daylight saving, and no clock in
     the engine (the host mounts one). Ported from Toit's cron
     ([provenance](docs/provenance-toit.md)).
+  - `PORT_FOR(name)`: a port number from a name, by the formula of
+    [port-calculator](https://github.com/paul-hammant/port-calculator): the
+    CRC-16/ARC of the lower-cased name, plus 1024 when under 1024
+    (`PORT_FOR('servirtium')` is 61417). Printable ASCII names only.
+    The remote example takes `ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK`.
 - REQUIRE with a quoted reference and optional literal AS prefix, dispatched
   to an explicitly mounted resolver; the calculator supplies a relative HTTP resolver.
 - SAY, ADDRESS/quoted commands, integer EXIT, clause separators, comments,

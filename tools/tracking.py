@@ -143,6 +143,7 @@ def build(library, rexxjs):
     for name in sorted(extensions | {'EXPORT'}):
         functions.append({'name': name, 'library': 'RexxAE' if name != 'EXPORT' else 'RexxAE worker', 'class': EMBED,
                           'note': 'the worker\'s own function: names a label the host may call' if name == 'EXPORT'
+                          else 'RexxAE extension (README.md: the port-calculator formula)' if name == 'PORT_FOR'
                           else 'RexxAE extension (docs/cron-and-logging.md)'})
     for name in sorted(native - rexxjs_names):
         functions.append({'name': name, 'library': 'RexxAE', 'class': AE, 'note': notes.get(name, '')})

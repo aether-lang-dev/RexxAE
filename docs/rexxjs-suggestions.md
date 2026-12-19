@@ -191,6 +191,9 @@ Pinned: `exit_unless_message_expression`.
 - The RexxAE extensions `LOG_TRACE` .. `LOG_FATAL`, `CRON_VALID` and
   `CRON_NEXT` (docs/cron-and-logging.md), if RexxJS wants the same static
   logging and cron (already recorded as `rexxae_extension` differences).
+- The RexxAE extension `PORT_FOR(name)` (README.md), the port-calculator
+  formula, if RexxJS wants it beside an app-name ADDRESS target (already
+  recorded as a `rexxae_extension` difference).
 - Classic builtins neither engine has yet, to add to both together: the
   tracking table's "Classic Rexx builtin functions" lists them (`LASTPOS`,
   `CHANGESTR`, `COUNTSTR`, `INSERT`, `OVERLAY`, `DELSTR`, `WORDINDEX`,

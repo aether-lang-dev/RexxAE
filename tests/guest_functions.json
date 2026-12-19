@@ -114,6 +114,7 @@
     "LOG_FATAL",
     "LOG_INFO",
     "LOG_TRACE",
-    "LOG_WARN"
+    "LOG_WARN",
+    "PORT_FOR"
   ]
 }

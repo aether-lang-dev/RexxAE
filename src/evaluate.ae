@@ -16,7 +16,7 @@ exports(run, known, cache_result)
 const VALUE_FUNCTIONS = " JSON_PARSE JSON_STRINGIFY ARRAY_GET ARRAY_LENGTH ARRAY_PUSH JOIN JSON_GET JSON_KEYS TYPEOF IF ARG "
 // RexxAE extensions: RexxJS has none of these (tests/guest_functions.json
 // lists them apart; they are not counted as parity).
-const EXTENSION_FUNCTIONS = " CRON_NEXT CRON_VALID LOG_TRACE LOG_DEBUG LOG_INFO LOG_WARN LOG_ERROR LOG_FATAL "
+const EXTENSION_FUNCTIONS = " CRON_NEXT CRON_VALID LOG_TRACE LOG_DEBUG LOG_INFO LOG_WARN LOG_ERROR LOG_FATAL PORT_FOR "
 
 known(name: string) -> bool {
     key = string.concat(string.concat(" ", name), " ")
@@ -285,6 +285,33 @@ cron_call(ctx: ptr, name: string, args: ptr) -> ptr {
     return values.string_value(result)
 }
 
+// PORT_FOR(name): a port number made from a name, by the formula of
+// https://github.com/paul-hammant/port-calculator: the CRC-16/ARC of the
+// name in lower case, plus 1024 when that is under 1024. "Servirtium" is
+// 61417. The formula is written over UTF-16 code units, so it is defined
+// here for printable ASCII only, and other text is refused.
+port_call(ctx: ptr, args: ptr) -> ptr {
+    if json.json_array_size(args) != 1 { state.fail(ctx, "PORT_FOR takes one argument: a name"); return null }
+    lower = string.to_lower(values.text(argument(args, 0)))
+    n = string.length(lower)
+    if n == 0 { state.fail(ctx, "PORT_FOR: the name is empty"); return null }
+    c = 0
+    i = 0
+    while i < n {
+        ch = string.char_at(lower, i)
+        if ch < 32 || ch > 126 { state.fail(ctx, "PORT_FOR: a name is printable ASCII only"); return null }
+        c = c ^ ch
+        b = 0
+        while b < 8 {
+            if (c & 1) == 1 { c = (c >> 1) ^ 40961 } else { c = c >> 1 }
+            b = b + 1
+        }
+        i = i + 1
+    }
+    if c < 1024 { c = c + 1024 }
+    return values.numeric(string.from_int(c))
+}
+
 call(ctx: ptr, expr: ptr, depth: int) -> ptr {
     name = state.text(expr, "name")
     dynamic = state.text(expr, "dynamic")
@@ -365,6 +392,7 @@ call(ctx: ptr, expr: ptr, depth: int) -> ptr {
     }
     if extension_(name) {
         if string.starts_with(name, "LOG_") != 0 { return log_call(ctx, name, args, string.from_int(state.index(expr, "id"))) }
+        if name == "PORT_FOR" { return port_call(ctx, args) }
         return cron_call(ctx, name, args)
     }
     if known(name) {

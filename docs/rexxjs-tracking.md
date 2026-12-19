@@ -17,10 +17,10 @@ An expected answer is the classic (ANSI) Rexx one, or RexxJS's where the dialect
 | RexxAE only | 4 |
 | in neither (classic Rexx) | 18 |
 | host-specific to RexxJS, not tracked | 132 |
-| RexxAE-specific (embedding) | 17 |
+| RexxAE-specific (embedding) | 18 |
 
 
-Functions: 269 rows, plus 126 host-specific RexxJS functions grouped below. Language features: 142 rows. Where both engines give the same answer and it is not the classic one, the row counts as equal and its note says how classic Rexx differs.
+Functions: 270 rows, plus 126 host-specific RexxJS functions grouped below. Language features: 142 rows. Where both engines give the same answer and it is not the classic one, the row counts as equal and its note says how classic Rexx differs.
 
 ## Builtin functions (RexxJS core library and RexxAE)
 
@@ -294,6 +294,7 @@ Functions: 269 rows, plus 126 host-specific RexxJS functions grouped below. Lang
 | LOG_INFO | RexxAE | RexxAE-specific (embedding) | RexxAE extension (docs/cron-and-logging.md) |
 | LOG_TRACE | RexxAE | RexxAE-specific (embedding) | RexxAE extension (docs/cron-and-logging.md) |
 | LOG_WARN | RexxAE | RexxAE-specific (embedding) | RexxAE extension (docs/cron-and-logging.md) |
+| PORT_FOR | RexxAE | RexxAE-specific (embedding) | RexxAE extension (README.md: the port-calculator formula) |
 | EXPORT | RexxAE worker | RexxAE-specific (embedding) | the worker's own function: names a label the host may call |
 
 
@@ -572,7 +573,7 @@ The ANSI builtins, and which engine has each. Most are not in RexxJS's registry 
 | Cancellation from another thread (rexxae_cancel) | RexxAE-specific (embedding) |  | The one thread-safe entry point; the script cannot catch it. |
 | Instruction budgets per step | RexxAE-specific (embedding) |  | aether_rexxae_step(ctx, budget) returns RUNNABLE when the budget is spent. |
 | Sandboxed worker process (worker/, std.guest) | RexxAE-specific (embedding) |  | A separate contained process for scripts; see README "Worker process". |
-| LOG_TRACE .. LOG_FATAL and CRON_VALID / CRON_NEXT | RexxAE-specific (embedding) |  | RexxAE extensions (docs/cron-and-logging.md); in RexxJS LOG is the logarithm. |
+| LOG_TRACE .. LOG_FATAL, CRON_VALID / CRON_NEXT and PORT_FOR | RexxAE-specific (embedding) |  | RexxAE extensions (docs/cron-and-logging.md; PORT_FOR in README.md); in RexxJS LOG is the logarithm. |
 | DOM, browser and Web workers (RexxJS) | host-specific to RexxJS, not tracked |  | Browser host features (dom-*.js, SHOW, JS_SHOW). |
 | REQUIRE of npm and JavaScript libraries (RexxJS) | host-specific to RexxJS, not tracked |  | Loads JavaScript modules into the interpreter; RexxAE's REQUIRE goes to a host resolver and loads Rexx only. |
 | INTERPRET_JS / JS_SHOW (RexxJS) | host-specific to RexxJS, not tracked |  | Runs JavaScript; RexxAE has no JavaScript runtime by design. |

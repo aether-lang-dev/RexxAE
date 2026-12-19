@@ -5,7 +5,7 @@
   "in both, tested equal by parity": 149,
   "RexxJS only": 181,
   "in both, known to differ": 23,
-  "RexxAE-specific (embedding)": 17,
+  "RexxAE-specific (embedding)": 18,
   "in both, not covered by a parity program": 13,
   "in neither (classic Rexx)": 18,
   "RexxAE only": 4,
@@ -1625,6 +1625,12 @@
    "library": "RexxAE",
    "class": "RexxAE-specific (embedding)",
    "note": "RexxAE extension (docs/cron-and-logging.md)"
+  },
+  {
+   "name": "PORT_FOR",
+   "library": "RexxAE",
+   "class": "RexxAE-specific (embedding)",
+   "note": "RexxAE extension (README.md: the port-calculator formula)"
   }
  ],
  "classicFunctions": [
@@ -3128,8 +3134,8 @@
   },
   {
    "area": "I/O and host",
-   "feature": "LOG_TRACE .. LOG_FATAL and CRON_VALID / CRON_NEXT",
-   "note": "RexxAE extensions (docs/cron-and-logging.md); in RexxJS LOG is the logarithm.",
+   "feature": "LOG_TRACE .. LOG_FATAL, CRON_VALID / CRON_NEXT and PORT_FOR",
+   "note": "RexxAE extensions (docs/cron-and-logging.md; PORT_FOR in README.md); in RexxJS LOG is the logarithm.",
    "class": "RexxAE-specific (embedding)"
   },
   {

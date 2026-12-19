@@ -1,0 +1,58 @@
+// PORT_FOR (a RexxAE extension; RexxJS has none) through the Rexx parser.
+// The expected ports are the port-calculator page's own (Servirtium 61417,
+// Sinatra 39192) and values worked out once with a bit-by-bit CRC-16/ARC
+// written apart from the engine (python, reflected poly 0xA001, init 0).
+import std.spec
+import std.string
+import src.engine
+
+said(source: string) -> string {
+    ctx = engine.rexxae_create(source)
+    defer engine.rexxae_destroy(ctx)
+    status = engine.rexxae_step(ctx, 1000)
+    if status == -1 { return string.concat("ERROR ", string.from_cstr(engine.rexxae_error(ctx))) }
+    if status != 1 { return "no SAY: status ${status}" }
+    text = string.from_cstr(engine.rexxae_text(ctx))
+    if engine.rexxae_step(ctx, 1000) != 0 { return "did not finish" }
+    return text
+}
+
+port_(name: string, expected: string) {
+    spec.assert_str_eq(said("SAY PORT_FOR('${name}')"), expected, "PORT_FOR('${name}')")
+}
+
+error_(source: string, fragment: string) {
+    got = said(source)
+    spec.assert_contains(got, "ERROR ", "script error: ${source}")
+    spec.assert_contains(got, fragment, "message: ${source}")
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "PORT_FOR: the port-calculator formula") {
+        spec.it("gives the page's own examples") callback {
+            port_("servirtium", "61417")
+            port_("sinatra", "39192")
+        }
+        spec.it("lowers the name first") callback {
+            port_("Servirtium", "61417")
+            port_("STOCKROOM", "49411")
+            port_("stockroom", "49411")
+        }
+        spec.it("adds 1024 when the CRC is under 1024") callback {
+            port_("spraedsheet", "2307")
+            port_("a", "59585")
+            port_("aci", "1209")
+        }
+        spec.it("is a number, for arithmetic and for building a target") callback {
+            spec.assert_str_eq(said("SAY PORT_FOR('rexxae') + 1"), "55352", "arithmetic")
+            spec.assert_str_eq(said("SAY 'port:' || PORT_FOR('stockroom')"), "port:49411", "concatenation")
+        }
+        spec.it("refuses an empty name, text past ASCII and the wrong argument count") callback {
+            error_("SAY PORT_FOR('')", "PORT_FOR: the name is empty")
+            error_("SAY PORT_FOR('caf\u00e9')", "printable ASCII only")
+            error_("SAY PORT_FOR('a', 'b')", "PORT_FOR takes one argument")
+        }
+    }
+    return spec.run_summary(fw)
+}

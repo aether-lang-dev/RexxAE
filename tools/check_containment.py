@@ -74,13 +74,7 @@ if locked < 0 or first_step < 0 or serving < 0 or not (locked < first_step and l
 if (worker_source.count('run_script(ctx, h,') != 2 or worker_source.count('serve_labels(ctx, h, exported)') != 1
         or worker_source.count('engine.rexxae_step(') != 1):
     raise SystemExit('The worker steps the engine from one place, reached only inside child.run')
-host_source = Path('worker/rexxworker/module.ae').read_text()
-host_imports = set(re.findall(r'^import\s+(\S+)', host_source, re.MULTILINE))
-if host_imports != {'std.guest', 'std.sandbox'}:
-    raise SystemExit(f'Worker host alias imports changed: {sorted(host_imports)}')
-if 'spawn_socket' in host_source:
-    raise SystemExit('The deprecated host alias forwards to std.guest; it spawns nothing itself')
-print('worker and its host alias match their reviewed imports; the worker runs its script inside child.run')
+print('the worker matches its reviewed imports and runs its script inside child.run')
 cases = [
     ('filesystem', 'import std.fs\nexports(probe)\nprobe() { fs.read("/etc/passwd") }', ['--emit=lib'], ('--emit=lib rejects',)),
     # Since Aether 0.859.0 --emit=lib refuses std.file (and std.dir) itself;

@@ -56,7 +56,7 @@ Retain the other complementary layers:
   `--lib build` or `--lib build/aether`.
 - Keep known compatibility differences in `tests/known_differences.json`, asserting
   both native and reference results. Do not count these cases as parity.
-- RexxAE extensions (builtins RexxJS lacks: `CRON_*`, `LOG_*`) live in
+- RexxAE extensions (builtins RexxJS lacks: `CRON_*`, `LOG_*`, `PORT_FOR`) live in
   `EXTENSION_FUNCTIONS` (`src/evaluate.ae`), under `rexxae_extensions` in
   `tests/guest_functions.json`, and as `kind: rexxae_extension` entries in
   `tests/known_differences.json`. They are never parity; see
@@ -125,8 +125,7 @@ grants, and runs its script inside `child.run`, which enters
 `sandbox.enforce` with no grants before the first step;
 `tools/check_containment.py` holds that and the worker's own import
 allowance, which is separate from the engine's and must not widen it.
-`worker/rexxworker` is a deprecated alias over `std.guest` for one release;
-add nothing to it. The host spawns with `sandbox.spawn_socket` (fail
+The host spawns with `sandbox.spawn_socket` (fail
 closed); `guest.launch_uncontained` stays the only uncontained path, by
 name. Every exchange has a host deadline, then CANCEL (the worker uses
 `rexxae_cancel`), then a kill after the grace. `make worker-test` needs an

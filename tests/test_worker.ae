@@ -12,7 +12,6 @@ import std.os
 import std.sandbox
 import std.string
 import std.guest
-import rexxworker
 
 const WORKER = "build/worker/rexxae-worker"
 const SILENT = "build/worker/silent"
@@ -85,22 +84,6 @@ main() {
     fs.write(LOG, "")
     fw = spec.init()
     spec.describe(fw, "RexxAE worker process") {
-        spec.it("still runs through the deprecated rexxworker alias") callback {
-            perms = sandbox.new("alias") {
-            }
-            w, err = rexxworker.launch_uncontained(perms, WORKER, "alias", LOG)
-            sandbox.free(perms)
-            spec.assert_str_eq(err, "", "started")
-            rexxworker.mount(&w, "GREET", 1, 1)
-            rexxworker.start(&w, "LET g = GREET('rexx')\nSAY g")
-            e = rexxworker.next(&w)
-            spec.assert_str_eq("${e.kind} ${e.name} ${e.text}", "CALL GREET [\"rexx\"]", "the call")
-            rexxworker.answer(&w, rexxworker.json_string("hi"))
-            e = rexxworker.next(&w)
-            spec.assert_str_eq("${e.kind} ${e.text}", "SAY hi", "the reply")
-            e = rexxworker.next(&w)
-            spec.assert_str_eq(e.kind, "DONE", "done")
-        }
         spec.it("spawn_socket fails closed where it cannot contain the child") callback {
             perms = sandbox.new("closed") {
             }

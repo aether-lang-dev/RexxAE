@@ -7,8 +7,8 @@ capability grants. Applications supply effects through explicit host requests;
 there is no JavaScript runtime dependency.
 
 This is a working implementation slice, not a complete port. It has typed
-values, 104 RexxJS builtins with limited profiles, eight RexxAE extensions
-(static logging and cron, not in RexxJS), registered application functions, labeled routines with CALL/RETURN,
+values, 104 RexxJS builtins with limited profiles, nine RexxAE extensions
+(static logging, cron and `PORT_FOR`, not in RexxJS), registered application functions, labeled routines with CALL/RETURN,
 comparisons, IF/ELSE, SELECT and DO loops that suspend and resume across host calls.
 
 Current references are RexxJS `30fce5c` and spreadsheet `9358453`
@@ -50,11 +50,11 @@ differ. Use `make -B` when switching compilers to rebuild libraries and
 consumers together. Make keeps its Aether cache under
 `build/cache`.
 
-[Validation results](#verification-and-references) cover Linux, both library
-variants and containment. [Aether integration status](docs/aether-issues.md)
+[Validation results](#verification-and-references) cover Linux and macOS, both
+library variants and containment. [Aether integration status](docs/aether-issues.md)
 records open transport concerns and resolved toolchain regressions.
-The Makefile has a macOS library/rpath branch; macOS and Windows remain
-untested. Static/object packaging is a follow-up.
+Tested on macOS (arm64) and Linux (x86_64, Ubuntu 22.04, with Valgrind);
+Windows remains untested. Static/object packaging is a follow-up.
 
 ## Console REPL
 
@@ -128,8 +128,8 @@ python3 tools/test_calculator_tls.py
 
 The terminal runner writes `build/calculator/tls-report.json` and logs. Offline
 specs cover protocol validation, endpoint policy, enclosing sandbox restrictions,
-native EOF/session behavior and TLS keypair validation. Live TLS checks require
-socket permission; this workspace cannot perform them. Deployment templates
+native EOF/session behavior and TLS keypair validation. Live TLS checks need
+sockets: run the integration runner above. Deployment templates
 under `deploy/calculator` are not installed or provisioned automatically.
 
 For local testing without SSL, start the Aether server in one terminal:
@@ -343,7 +343,7 @@ exchange.
 The protocol and both halves of it are Aether's: **`std.guest`** is the
 host's side and **`std.guest.child`** the worker's, documented once in
 Aether's `std/guest/README.md` (every message, both directions). Exported
-labels (`READY` and `INVOKE`, the host calling the guest) need Aether 0.935.0.
+labels (`READY` and `INVOKE`) let the host call the guest.
 
 - `worker/worker.ae` builds `build/worker/rexxae-worker`, one binary with the
   engine compiled in, so the process sandbox needs to grant it nothing. It is
@@ -357,10 +357,6 @@ labels (`READY` and `INVOKE`, the host calling the guest) need Aether 0.935.0.
   be contained (macOS, Windows; Linux without Landlock).
   `guest.launch_uncontained` is the explicit, by-name alternative for
   development.
-- `worker/rexxworker` is **deprecated**: a thin alias over `std.guest`, kept
-  for one release so a host built with `--lib path/to/RexxAE/worker` keeps
-  building. Replace `import rexxworker` with `import std.guest` and
-  `rexxworker.` with `guest.`; the handle type is `guest.Guest`.
 
 In short, over `std.ipc` frames (at most 64 KiB): the host sends `MOUNT NAME
 min max`, `PROBE`, `LOGLEVEL n` and `SCRIPT source`, then answers each
@@ -420,8 +416,7 @@ probes, a loop cancelled by the deadline, a script waiting on a reply
 cancelled, a silent guest killed, an oversize frame refused, exported labels
 served with the script's state (notify then fetch, ten typed arguments, a
 host refusal as `RAISE`, `END`), `DONE` unchanged with no exports, `EXPORT` of
-no label and inside an invocation refused, a loop in an export cancelled, and
-the deprecated `rexxworker` alias. `tests/test_call.ae` (`make spec`) holds
+no label and inside an invocation refused, a loop in an export cancelled. `tests/test_call.ae` (`make spec`) holds
 `rexxae_call` itself. `make worker-test` builds it with the release named
 above (`AE=` and `AETHER_HOME=` select another). On Linux the specs run contained; elsewhere
 they check that `launch` refuses and run the rest uncontained.
@@ -491,9 +486,9 @@ except UTF-16-aware LENGTH; numeric coercion/formatting has tested profiles,
 not full JS equivalence.
 
 Bare `null` resolves to the unset symbol `NULL`; typed null comes
-from JSON_PARSE or a host. Ten differences are pinned in
+from JSON_PARSE or a host. Twenty-four differences are pinned in
 [known_differences.json](tests/known_differences.json), not counted as parity:
-seven compatibility differences and three RexxAE extensions (`kind`
+twenty compatibility differences and four RexxAE extensions (`kind`
 `rexxae_extension`), which RexxJS sends to the default ADDRESS environment.
 For shared syntax, assign composite values to variables before function
 calls and use double-quoted JSON object keys. Copy RESULT into another variable before
@@ -522,19 +517,19 @@ and OS containment of a memory-safety failure.
 
 ## Verification and references
 
-On the supported core compiler, `make test` runs 527 native std.spec cases
-in `make spec` (including 26 in each binary variant, 23 cron and 20 logging
-specs) and 45 containment specs, ctypes protocol checks, twelve Python
+On the supported core compiler, `make test` runs 542 native std.spec cases
+in `make spec` (including 27 in each binary variant, 23 cron, 20 logging and
+9 PORT_FOR specs) and 45 containment specs, ctypes protocol checks, twelve Python
 session/console tests, both C examples (commands; logging with a host clock) and the Python host harness. `make parity`
-compares 587 programs, including host-call arguments/results, with RexxJS
+compares 588 programs, including host-call arguments/results, with RexxJS
 `30fce5c`, RexxJS's current `main`. RexxAE tracks RexxJS's current head:
 `make parity` prints the RexxJS commit it compared against, and the Makefile's
 `REXXJS_GREEN` records the commit it was last green against. To move it:
 `git -C ../RexxJS pull --ff-only && make parity`, then record the printed
 commit in `REXXJS_GREEN` and here. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Twenty-three documented differences (twenty compatibility differences, most
-of them suspected RexxJS bugs listed in docs/rexxjs-suggestions.md, and three
+Twenty-four documented differences (twenty compatibility differences, most
+of them suspected RexxJS bugs listed in docs/rexxjs-suggestions.md, and four
 RexxAE extensions) remain separately asserted and are not counted as parity. The same 183 function fixtures run natively, through ctypes and on RexxJS. Valgrind covers
 the C examples and the native spec executables. Twelve compiler
 rejection probes and the pinned guest/import surfaces protect the containment

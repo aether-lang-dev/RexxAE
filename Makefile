@@ -309,8 +309,8 @@ build/worker/rexxae-worker: worker/worker.ae $(wildcard src/*.ae) | build/worker
 build/worker/silent: tests/worker_silent.ae | build/worker
 	$(AE) build $< -o $@
 
-build/worker/test_worker: tests/test_worker.ae worker/rexxworker/module.ae | build/worker
-	$(AE) build $< --lib worker -o $@
+build/worker/test_worker: tests/test_worker.ae | build/worker
+	$(AE) build $< -o $@
 
 worker-test: build/worker/rexxae-worker build/worker/silent build/worker/test_worker
 	./build/worker/test_worker

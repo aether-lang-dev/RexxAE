@@ -1,8 +1,9 @@
 // A port as a script may give it after "port:": a number from 1 to 65535,
 // or a name, made a number by the port-calculator formula
 // (https://github.com/paul-hammant/port-calculator): the CRC-16/ARC of the
-// UTF-8 bytes of the name in Unicode NFC, with A-Z lowered and every other
-// character as typed, plus 1024 when that is under 1024. The same as the
+// UTF-8 bytes of nfc(lower(nfc(name))), lower being Unicode's simple
+// lowercase mapping one code point at a time, plus 1024 when that is under
+// 1024. The same as the
 // engine's PORT_FOR builtin; this host links the compiled engine, so it
 // keeps its own copy, and tests/test_remote.ae holds the two together.
 import std.string
@@ -13,14 +14,13 @@ exports(port_for, parse)
 // The formula. 0 for an empty name.
 port_for(name: string) -> int {
     if string.length(name) == 0 { return 0 }
-    composed = unicode.nfc(name)
+    composed = unicode.nfc(unicode.lower(unicode.nfc(name)))
     n = string.length(composed)
     c = 0
     i = 0
     while i < n {
         ch = string.char_at(composed, i)
         if ch < 0 { ch = ch + 256 }
-        if ch >= 65 && ch <= 90 { ch = ch + 32 }
         c = c ^ ch
         b = 0
         while b < 8 {

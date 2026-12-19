@@ -288,23 +288,24 @@ cron_call(ctx: ptr, name: string, args: ptr) -> ptr {
 
 // PORT_FOR(name): a port number made from a name, by the formula of
 // https://github.com/paul-hammant/port-calculator: the CRC-16/ARC of the
-// UTF-8 bytes of the name in Unicode NFC, with A-Z lowered and every other
-// character as typed, plus 1024 when that is under 1024. "Servirtium" is
-// 61417; "café" is 26027 however its é was typed.
+// UTF-8 bytes of nfc(lower(nfc(name))), plus 1024 when that is under 1024.
+// lower is Unicode's simple lowercase mapping, one code point at a time, so
+// "Servirtium" is 61417 and "café" and "CAFÉ" are both 26027 however the é
+// was typed. The second NFC composes what lowering can leave apart
+// ("T" + U+0308 lowers to "t" + U+0308, which is "ẗ").
 port_call(ctx: ptr, args: ptr) -> ptr {
     if json.json_array_size(args) != 1 { state.fail(ctx, "PORT_FOR takes one argument: a name"); return null }
     given = values.text(argument(args, 0))
     if string.length(given) == 0 { state.fail(ctx, "PORT_FOR: the name is empty"); return null }
     // A Rexx value is always valid UTF-8 (values are JSON strings), so the
     // name needs no check before NFC.
-    composed = unicode.nfc(given)
+    composed = unicode.nfc(unicode.lower(unicode.nfc(given)))
     c = 0
     i = 0
     n = string.length(composed)
     while i < n {
         ch = string.char_at(composed, i)
         if ch < 0 { ch = ch + 256 }
-        if ch >= 65 && ch <= 90 { ch = ch + 32 }
         c = c ^ ch
         b = 0
         while b < 8 {

@@ -1,8 +1,8 @@
 // PORT_FOR (a RexxAE extension; RexxJS has none) through the Rexx parser.
 // The expected ports are the port-calculator page's own test values, worked
-// out apart from the engine (python: unicodedata NFC, A-Z lowered, UTF-8,
-// a bit-by-bit CRC-16/ARC, reflected poly 0xA001, init 0) and by the page's
-// JavaScript.
+// out apart from the engine (python: unicodedata NFC, str.lower per
+// character with U+0130 as plain i, NFC again, UTF-8, a bit-by-bit
+// CRC-16/ARC, reflected poly 0xA001, init 0) and by the page's JavaScript.
 import std.spec
 import std.string
 import src.engine
@@ -49,13 +49,22 @@ main() {
             spec.assert_str_eq(said("SAY PORT_FOR('rexxae') + 1"), "55352", "arithmetic")
             spec.assert_str_eq(said("SAY 'port:' || PORT_FOR('stockroom')"), "port:49411", "concatenation")
         }
-        spec.it("hashes UTF-8, lowering A-Z only and leaving other letters as typed") callback {
+        spec.it("lowers every letter, one code point at a time, and hashes UTF-8") callback {
             port_("caf\u00e9", "26027")
-            port_("CAF\u00c9", "48554")
-            port_("caf\u00c9", "48554")
+            port_("CAF\u00c9", "26027")
             port_("stra\u00dfe", "25398")
+            port_("STRA\u1e9eE", "25398")
             port_("\u65e5\u672c", "40393")
-            port_("\u0130stanbul", "33031")
+        }
+        spec.it("has no context or one-to-many mapping: İ is i, a final Σ is σ") callback {
+            port_("\u0130stanbul", "29352")
+            port_("Istanbul", "29352")
+            port_("\u039f\u0394\u039f\u03a3", "32376")
+            port_("\u03bf\u03b4\u03bf\u03c3", "32376")
+        }
+        spec.it("puts the name in NFC again after lowering") callback {
+            port_("T\u0308", "63586")
+            port_("\u1e97", "63586")
         }
         spec.it("takes the name in NFC first, so an accent typed either way gives one port") callback {
             port_("cafe\u0301", "26027")

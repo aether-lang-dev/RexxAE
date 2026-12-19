@@ -259,7 +259,7 @@ main() {
     }
     spec.describe(fw, "reaching an application at a port, with a key reference") {
         spec.it("makes a name a port as the engine's PORT_FOR does") callback {
-            for name in ["servirtium", "Sinatra", "stockroom", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c", "caf\u00e9", "cafe\u0301", "CAF\u00c9", "\u65e5\u672c"] {
+            for name in ["servirtium", "Sinatra", "stockroom", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c", "caf\u00e9", "cafe\u0301", "CAF\u00c9", "\u65e5\u672c", "\u0130stanbul", "\u039f\u0394\u039f\u03a3", "T\u0308"] {
                 spec.assert_str_eq(string.from_int(portname.port_for(name)), engine_says("PORT_FOR('${name}')"), name)
             }
         }

@@ -21,7 +21,7 @@ unsupported boundary cases are not counted as passing parity. See
 
 ## Build and test
 
-Targets Aether **0.985.0**, which is also the floor (the current release; nothing older is supported); requires a C compiler and make. Tests require Python 3; differential
+Targets Aether **0.1002.0**, which is also the floor (the current release; nothing older is supported); requires a C compiler and make. Tests require Python 3; differential
 tests and inventory generation also need Node.js and a RexxJS checkout.
 No npm install is required.
 
@@ -38,10 +38,10 @@ make memcheck                   # requires Valgrind
 make inventory check-inventory  # function/dependency analysis
 ```
 
-Install and select the release with `ae version install 0.985.0` and
-`ae version use 0.985.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1002.0` and
+`ae version use 0.1002.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.985.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1002.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`.
@@ -470,10 +470,10 @@ Supported now:
     ([provenance](docs/provenance-toit.md)).
   - `PORT_FOR(name)`: a port number from a name, by the formula of
     [port-calculator](https://github.com/paul-hammant/port-calculator): the
-    CRC-16/ARC of the UTF-8 bytes of the name in Unicode NFC, with A-Z
-    lowered and every other character as typed, plus 1024 when under 1024
-    (`PORT_FOR('servirtium')` is 61417, `PORT_FOR('café')` 26027 however
-    the é was typed).
+    CRC-16/ARC of the UTF-8 bytes of the name in Unicode NFC, lowered one
+    code point at a time by Unicode's simple mapping, then NFC again, plus
+    1024 when under 1024 (`PORT_FOR('servirtium')` is 61417; `'café'` and
+    `'CAFÉ'` are both 26027, however the é was typed).
     The remote example takes `ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK`.
 - REQUIRE with a quoted reference and optional literal AS prefix, dispatched
   to an explicitly mounted resolver; the calculator supplies a relative HTTP resolver.

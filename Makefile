@@ -29,7 +29,9 @@
 # module-level slice var typed-declaration fix touches nothing here.
 # 0.984.0 (2026-12-12) is a tracking move again: no new primitive needed.
 # 0.985.0 (2026-12-13) is a tracking move again: no new primitive needed.
-AETHER_RELEASE := 0.985.0
+# 0.1002.0 (2026-12-19) moves the floor: PORT_FOR lowers with std.unicode.lower
+# (utf8proc 2.12.0, Unicode 18), first shipped in this release.
+AETHER_RELEASE := 0.1002.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.

@@ -1,15 +1,24 @@
 // Process 1, as an application of its own: it embeds RexxAE and runs Rexx
-// here, and the script names the applications it wants to reach, by their
-// names, as an ARexx script named a port:
+// here, and the script names the applications it wants to reach and gives
+// each a name of its own, as an ARexx script named a port. Two ways:
 //
-//   ADDRESS "Stockroom" AS STOCK       an Aether application embedding RexxAE
-//   ADDRESS "Spraedsheet" AS SHEET     a sae application embedding RexxJS
+//   ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK
+//   ADDRESS "port:49411" AUTH "stockroom" AS STOCK
+//        at a port on 127.0.0.1, given as a number or as a name made a
+//        number by the port-calculator formula (PORT_FOR), with the key that
+//        AUTH refers to. Nothing is looked up to find the application, and
+//        what AUTH refers to is this application's decision (secrets.ae).
+//   ADDRESS "Spraedsheet" AS SHEET
+//   ADDRESS "Stockroom" AS STOCK
+//        by an application's name, through the courier file it wrote in its
+//        own data folder (courier.ae), as sae applications are found: this
+//        user's applications only, but a lookup all the same. No AUTH: the
+//        key is in the file.
 //
-// RexxAE records each name and its target (rexxae_environment_target); this
-// host finds the application through its courier file (courier.ae), so the
-// script holds no port and no key. What the courier file names decides how
-// it is reached: the stock room's sealed wire, kept open for as long as this
-// program runs, or sae's sealed control bus, a request at a time.
+// RexxAE records each name, target and AUTH (rexxae_environment_target,
+// rexxae_environment_auth); this host decides what they reach. The stock
+// room's sealed wire is kept open for as long as this program runs; sae's
+// sealed control bus is a request at a time.
 //
 // In a script run here, for any name it gave:
 //   ADDRESS name 'text'     one request there; RC, RESULT and ERRORTEXT here
@@ -29,27 +38,39 @@ import std.os
 import std.string
 import examples.remote.client
 import examples.remote.courier
+import examples.remote.portname
+import examples.remote.secrets
 import examples.remote.sheetbus
 
-// The open connections to applications on the stock room's wire, by
-// application name. Passed to whatever needs them; nothing is global.
+// The open connections on the stock room's wire, by destination (an
+// application's name, or "port:N AUTH ref"). Passed to whatever needs them; nothing is global.
 struct Drive {
     links: ptr
 }
 
-// What a name in a script stands for. Returns (application, transport, rc,
-// error): transport "wire" or "bus"; rc and error say why not.
+// Where a name in a script leads. Returns (destination, transport, rc,
+// error): the destination is an application's name, or "port:N AUTH ref";
+// the transport "wire" (the stock room's) or "bus" (sae's). rc and error
+// say why not.
 resolve(ctx: ptr, env: string) -> (string, string, int, string) {
     t = rexxae.rexxae_environment_target(ctx, env)
-    if t == null { return "", "", 13, "no environment named '${env}' here; name one with ADDRESS \"application\" AS ${string.to_upper(env)}" }
-    app = string.from_cstr(t)
-    if string.starts_with(app, "http://") == 1 || string.starts_with(app, "https://") == 1 {
-        return "", "", 2, "this host reaches applications by name, not by URL"
+    if t == null { return "", "", 13, "no environment named '${env}' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS ${string.to_upper(env)}" }
+    target = string.from_cstr(t)
+    auth = string.from_cstr(rexxae.rexxae_environment_auth(ctx, env))
+    if string.starts_with(target, "port:") == 1 {
+        port, perr = portname.parse(string.substring(target, 5, string.length(target)))
+        if perr != "" { return "", "", 2, perr }
+        if auth == "" { return "", "", 2, "a port needs AUTH and a key reference: ADDRESS \"${target}\" AUTH \"ref\" AS ${string.to_upper(env)}" }
+        if !secrets.valid_ref(auth) { return "", "", 2, "'${auth}' is not a key reference (a letter, then letters, digits and '_')" }
+        return "port:${port} AUTH ${auth}", "wire", 0, ""
     }
-    if string.length(string.from_cstr(rexxae.rexxae_environment_auth(ctx, env))) > 0 {
+    if string.starts_with(target, "http://") == 1 || string.starts_with(target, "https://") == 1 {
+        return "", "", 2, "this host reaches applications at a port or by name, not by URL"
+    }
+    if auth != "" {
         return "", "", 2, "an application found by name needs no AUTH: its key is in its courier file"
     }
-    return transport_of(app)
+    return transport_of(target)
 }
 
 // How the application named `app` is reached. Returns as resolve.
@@ -62,13 +83,24 @@ transport_of(app: string) -> (string, string, int, string) {
     return "", "", 2, "${app}'s courier file names ${url}, which this host does not know how to reach"
 }
 
-// The open connection to `app`, opened on first use. Returns (link, error).
-link_to(d: *Drive, app: string) -> (ptr, string) {
-    link = map.lookup(d.links, app)
+// The open connection to `dest`, opened on first use. Returns (link, error).
+link_to(d: *Drive, dest: string) -> (ptr, string) {
+    link = map.lookup(d.links, dest)
     if link != null { return link, "" }
-    opened, err = client.open(app)
+    opened = null
+    err = ""
+    if string.starts_with(dest, "port:") == 1 {
+        // "port:N AUTH ref", as resolve made it.
+        space = string.index_of(dest, " ")
+        port, _pe = string.to_int(string.substring(dest, 5, space))
+        key, kerr = secrets.key_for(string.substring(dest, space + 6, string.length(dest)))
+        if kerr != "" { return null, kerr }
+        opened, err = client.open_port(port, key)
+    } else {
+        opened, err = client.open(dest)
+    }
     if err != "" { return null, err }
-    map.map_put(d.links, app, opened)
+    map.map_put(d.links, dest, opened)
     return opened, ""
 }
 

@@ -1,6 +1,7 @@
-// Process 1: a controller. It finds the stock room by its name, connects
-// and sends Rexx, one connection for all its operations, so `do` lines
-// share variables. It only passes text along: it does not link RexxAE.
+// Process 1: a controller. It finds the stock room by its name, or at a
+// port with a key reference, connects and sends Rexx, one connection for
+// all its operations, so `do` lines share variables. It only passes text
+// along: it does not link RexxAE.
 //
 //   send do 'x = 6 * 7' do 'SAY x'      lines into one session
 //   send run -                          a whole script from stdin, on its own
@@ -9,10 +10,16 @@
 //   send reset                          forget the session's variables
 //   send do 'x = 1' wait 2000 do 'SAY x'    stay connected, idle, 2 seconds
 //   send --app NAME ...                 another application (default Stockroom)
+//   send --port stockroom --auth stockroom ...
+//                                       at a port (a number, or a name by the
+//                                       port-calculator formula), with the
+//                                       key the reference names (secrets.ae)
 import std.io
 import std.os
 import std.string
 import examples.remote.client
+import examples.remote.portname
+import examples.remote.secrets
 
 extern aether_sleep_ms(ms: int)
 
@@ -34,20 +41,36 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: send [--app NAME] (do LINE | run FILE | load FILE | value EXPR | wait MS | reset)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | wait MS | reset)...   FILE may be - for stdin\n")
     return 2
 }
 
 main() {
     count = os.args_count()
     app = "Stockroom"
+    port_given = ""
+    ref = ""
     i = 1
-    if count > 2 && os.args_get(1) == "--app" {
-        app = os.args_get(2)
-        i = 3
+    while i + 1 < count && string.starts_with(os.args_get(i), "--") == 1 {
+        flag = os.args_get(i)
+        if flag == "--app" { app = os.args_get(i + 1) }
+        else if flag == "--port" { port_given = os.args_get(i + 1) }
+        else if flag == "--auth" { ref = os.args_get(i + 1) }
+        else { return usage() }
+        i = i + 2
     }
-    if i >= count { return usage() }
-    link, err = client.open(app)
+    if i >= count || (port_given == "") != (ref == "") { return usage() }
+    link = null
+    err = ""
+    if port_given != "" {
+        port, perr = portname.parse(port_given)
+        if perr != "" { io.stderr_write("${perr}\n"); return 2 }
+        key, kerr = secrets.key_for(ref)
+        if kerr != "" { io.stderr_write("${kerr}\n"); return 1 }
+        link, err = client.open_port(port, key)
+    } else {
+        link, err = client.open(app)
+    }
     if err != "" { io.stderr_write("${err}\n"); return 1 }
     defer client.close(link)
     print_line = | text: string | { println(text) }

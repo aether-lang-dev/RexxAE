@@ -1,0 +1,55 @@
+// A port as a script may give it after "port:": a number from 1 to 65535,
+// or a name, made a number by the port-calculator formula
+// (https://github.com/paul-hammant/port-calculator): the CRC-16/ARC of the
+// name in lower case, plus 1024 when that is under 1024. The same as the
+// engine's PORT_FOR builtin; this host links the compiled engine, so it
+// keeps its own copy, and tests/test_remote.ae holds the two together.
+import std.string
+
+exports(port_for, parse)
+
+// The formula, for a name of printable ASCII. 0 for any other name.
+port_for(name: string) -> int {
+    lower = string.to_lower(name)
+    n = string.length(lower)
+    if n == 0 { return 0 }
+    c = 0
+    i = 0
+    while i < n {
+        ch = string.char_at(lower, i)
+        if ch < 32 || ch > 126 { return 0 }
+        c = c ^ ch
+        b = 0
+        while b < 8 {
+            if (c & 1) == 1 { c = (c >> 1) ^ 40961 } else { c = c >> 1 }
+            b = b + 1
+        }
+        i = i + 1
+    }
+    if c < 1024 { c = c + 1024 }
+    return c
+}
+
+all_digits_(text: string) -> bool {
+    n = string.length(text)
+    if n == 0 || n > 5 { return false }
+    i = 0
+    while i < n {
+        c = string.char_at(text, i)
+        if c < 48 || c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// What follows "port:". Returns (port, "") or (0, why not).
+parse(given: string) -> (int, string) {
+    if all_digits_(given) {
+        port, _e = string.to_int(given)
+        if port < 1 || port > 65535 { return 0, "port ${given} is not between 1 and 65535" }
+        return port, ""
+    }
+    port = port_for(given)
+    if port == 0 { return 0, "'${given}' is neither a port number nor a name of printable ASCII" }
+    return port, ""
+}

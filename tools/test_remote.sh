@@ -1,9 +1,9 @@
 #!/bin/sh
 # The remote example as separate real processes: the stock room, and
-# controllers (send, drive) that find it by its name and send it Rexx over
-# its sealed wire. Needs the binaries `make remote` builds. HOME is a
+# controllers (send, drive) that find it by its name, or at a port with a
+# key reference, and send it Rexx over its sealed wire. Needs the binaries `make remote` builds. HOME is a
 # scratch folder for every process here, so the stock room's courier file
-# is written there and nowhere else. Exits non-zero on the first difference.
+# is written there and nowhere else. Exits non-zero if any check differs.
 set -u
 DIR="$(cd "${1:-build/remote}" && pwd)"
 APP="$DIR/stockroom"
@@ -85,7 +85,7 @@ check "a script cannot reach the system" 0 "13 no 'system' environment here; use
 
 # Without the key: a line in clear, and a courier file with another key.
 PORT="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['url'].rsplit(':',1)[1])" "$COURIER")"
-check "a line in clear is refused, in clear" 0 "REFUSED a frame that does not open with this launch's key (malformed)" -- \
+check "a line in clear is refused, in clear" 0 "REFUSED a frame that does not open with the stock room's key (malformed)" -- \
     python3 -c "
 import socket,sys
 s=socket.create_connection(('127.0.0.1',int(sys.argv[1])))
@@ -95,7 +95,7 @@ cp "$COURIER" "$WORK/courier.saved"
 python3 -c "
 import json,sys
 p=sys.argv[1]; d=json.load(open(p)); d['key']='not-this-launch-key00'; open(p,'w').write(json.dumps(d))" "$COURIER"
-check "a controller holding another key is refused" 1 "refused: a frame that does not open with this launch's key (bad_key)" -- \
+check "a controller holding another key is refused" 1 "refused: a frame that does not open with the stock room's key (bad_key)" -- \
     "$SEND" do 'SAY 1'
 cp "$WORK/courier.saved" "$COURIER"
 
@@ -126,13 +126,13 @@ check "drive at: a whole script from stdin, sent as it is" 1 "picked 12 bolt - 1
 picked 12 nut - 16 left
 cannot pick gasket - only 0 gasket left" -- \
     sh -c "\"$DRIVE\" at Stockroom - < \"$SCRIPTS/pick.rexx\""
-check "drive: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"application\" AS SHOP" -- \
+check "drive: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS SHOP" -- \
     "$DRIVE" do "ADDRESS SHOP 'count bolt'" do 'SAY RC ERRORTEXT'
 check "drive: an application that is not running is RC 2, and the script carries on" 0 "2 no courier file at $DATA/Elsewhere/.control-bus: is Elsewhere running?" -- \
     "$DRIVE" do 'ADDRESS "Elsewhere" AS E' do "'x'" do 'SAY RC ERRORTEXT'
 check "drive: a path is not an application name" 0 "2 '../Stockroom' is not an application name" -- \
     "$DRIVE" do 'ADDRESS "../Stockroom" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "drive: a URL or an AUTH value is refused: applications are found by name" 0 "2 this host reaches applications by name, not by URL
+check "drive: a URL, or AUTH with a name, is refused" 0 "2 this host reaches applications at a port or by name, not by URL
 2 an application found by name needs no AUTH: its key is in its courier file" -- \
     "$DRIVE" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT' do 'ADDRESS "Stockroom" AUTH "k" AS A' do "'x'" do 'SAY RC ERRORTEXT'
 
@@ -143,5 +143,87 @@ check "stopped, the stock room removes its courier file" 0 "gone" -- \
 check "and a controller is told it is not running" 1 "no courier file at $COURIER: is Stockroom running?" -- \
     "$SEND" do 'SAY 1'
 
+# At a port, with a key the reference names: nothing written, nothing looked
+# up. The port's name is this run's own, so two runs do not meet; its number
+# is the port-calculator formula's, worked out here apart from the engine.
+PNAME="rexxae-remote-test-$$"
+P="$(python3 -c "
+import sys
+c=0
+for b in sys.argv[1].lower().encode():
+    c^=b
+    for _ in range(8): c=(c>>1)^0xA001 if c&1 else c>>1
+print(c+1024 if c<1024 else c)" "$PNAME")"
+STOCKROOM_KEY="a-key-the-developer-chose-$$"
+OTHER_KEY="another-key-entirely-$$"
+SHORT_KEY="short"
+export STOCKROOM_KEY OTHER_KEY SHORT_KEY
+check "at a port: a key shorter than 16 characters is not taken" 1 "stockroom: the key in SHORT_KEY is shorter than 16 characters" -- \
+    "$APP" --port "$PNAME" --auth short
+check "at a port: an unset key is named, not guessed" 1 "stockroom: no key for 'unset': UNSET_KEY is not set" -- \
+    "$APP" --port "$PNAME" --auth unset
+"$APP" --port "$PNAME" --auth stockroom > "$WORK/port.log" 2>&1 &
+APP_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/port.log" 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -gt 50 ] && { echo "FAIL: the stock room did not start at a port"; cat "$WORK/port.log"; exit 1; }
+    sleep 0.1
+done
+check "at a port: it says where, and which reference its key came from" 0 "stockroom: listening on 127.0.0.1:$P, with the key 'stockroom' refers to" -- \
+    cat "$WORK/port.log"
+check "at a port: no courier file is written" 0 "none" -- \
+    sh -c "[ -e \"$COURIER\" ] && echo there || echo none"
+"$APP" --port "$PNAME" --auth stockroom > "$WORK/second.log" 2>&1
+second=$?
+check "at a port: a second one cannot take the same port" 1 "stockroom: cannot listen on 127.0.0.1:$P" -- \
+    sh -c "cut -d: -f1-3 \"$WORK/second.log\"; exit $second"
+check "send: at the port by its name, then by its number, with the key reference" 0 "x is 42
+5" -- \
+    sh -c "\"$SEND\" --port \"$PNAME\" --auth stockroom do 'x = 6 * 7' do \"SAY 'x is' x\" && \"$SEND\" --port $P --auth stockroom do \"ADDRESS STOCK 'add bolt 5'\" do \"SAY STOCK('bolt')\""
+check "drive: PORT_FOR gives the number the stock room is listening on" 0 "$P" -- \
+    "$DRIVE" do "SAY PORT_FOR('$PNAME')"
+check "drive: ADDRESS \"port:name\" AUTH \"ref\" AS STOCK reaches it; ASK and RUN_AT too" 0 "0 5
+6
+said: from the port" -- \
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"stockroom\" AS STOCK" do "'SAY STOCK(''bolt'')'" do 'SAY RC RESULT' \
+        do "SAY ASK('stock', 'STOCK(''bolt'')') + 1" \
+        do "LET a = RUN_AT('stock', 'SAY ''from the port''')" do "DO l OVER a.said; SAY 'said:' l; END"
+check "drive: the port as a number reaches the same room" 0 "5" -- \
+    "$DRIVE" do "ADDRESS \"port:$P\" AUTH \"stockroom\" AS STOCK" do "'SAY STOCK(''bolt'')'" do 'SAY RESULT'
+check "drive: another key is refused by the stock room" 0 "2 refused: a frame that does not open with the stock room's key (bad_key)" -- \
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS STOCK" do "'SAY 1'" do 'SAY RC ERRORTEXT'
+check "drive: a port without AUTH, a key not set, a bad reference and a bad port are RC 2" 0 "2 a port needs AUTH and a key reference: ADDRESS \"port:$PNAME\" AUTH \"ref\" AS S
+2 no key for 'nokey': NOKEY_KEY is not set
+2 'two words' is not a key reference (a letter, then letters, digits and '_')
+2 port 70000 is not between 1 and 65535" -- \
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AS S" do "'x'" do 'SAY RC ERRORTEXT' \
+        do 'ADDRESS "port:1" AUTH "nokey" AS S' do "'x'" do 'SAY RC ERRORTEXT' \
+        do 'ADDRESS "port:1" AUTH "two words" AS S' do "'x'" do 'SAY RC ERRORTEXT' \
+        do 'ADDRESS "port:70000" AUTH "stockroom" AS S' do "'x'" do 'SAY RC ERRORTEXT'
+kill "$APP_PID"; wait "$APP_PID" 2>/dev/null
+
+# Something else takes the port while the stock room is not running. It
+# cannot read the controller's frame, and its answer does not open with the
+# key, so the controller is told so rather than fooled.
+python3 -c '
+import socket,sys
+s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+s.bind(("127.0.0.1",int(sys.argv[1]))); s.listen(1)
+open(sys.argv[2],"w").write("up")
+s.settimeout(10)
+c,_=s.accept(); got=c.makefile().readline()
+open(sys.argv[3],"w").write("in clear: " + ("yes" if "secret" in got else "no"))
+c.sendall(b"AE1:00:00\n"); c.close()' "$P" "$WORK/squat.up" "$WORK/squat.saw" &
+SQUAT_PID=$!
+tries=0
+while [ ! -e "$WORK/squat.up" ]; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+check "a squatter on the port gets an answer to nothing: its own does not open with the key" 0 "2 an answer that does not open with the key (bad_key)" -- \
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"stockroom\" AS STOCK" do "'SAY ''secret plans'''" do 'SAY RC ERRORTEXT'
+wait "$SQUAT_PID" 2>/dev/null
+check "and the squatter saw no Rexx in clear" 0 "in clear: no" -- cat "$WORK/squat.saw"
+
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
-echo "all passed: separate processes, the stock room found by its name"
+echo "all passed: separate processes, the stock room found by its name and at a port"

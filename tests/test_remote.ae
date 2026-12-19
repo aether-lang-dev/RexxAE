@@ -2,13 +2,17 @@
 // socket: `emit` collects the answers a controller would be sent (the JSON
 // before sealing), and requests are sealed here with a key, as a
 // controller seals them. The live checks are tools/test_remote.sh.
+import rexxae
 import std.spec
 import std.json
+import std.os
 import std.map
 import std.string
 import examples.remote.courier
+import examples.remote.portname
 import examples.remote.protocol
 import examples.remote.sealed
+import examples.remote.secrets
 import examples.remote.session
 import examples.remote.sheetbus
 import examples.remote.stock
@@ -26,6 +30,15 @@ collector(log: @keep ptr) -> fn {
         if before == "" { map.map_put_string_owned(log, "lines", line) }
         else { map.map_put_string_owned(log, "lines", "${before}|${line}") }
     }
+}
+
+// What the compiled engine says for SAY `expr`.
+engine_says(expr: string) -> string {
+    ctx = rexxae.rexxae_create("SAY ${expr}")
+    if ctx == null { return "no context" }
+    defer rexxae.rexxae_destroy(ctx)
+    if rexxae.rexxae_step(ctx, 1000) != 1 { return "no SAY" }
+    return string.copy(string.from_cstr(rexxae.rexxae_text(ctx)))
 }
 
 // One request, sealed with `key`, as a line on the wire.
@@ -180,12 +193,12 @@ main() {
             c = protocol.open()
             keep, why = protocol.feed(room, c, guard, frame("another-key-000000000", "do", "SAY 1"), emit)
             spec.assert_false(keep, "another key")
-            spec.assert_str_eq(why, "a frame that does not open with this launch's key (bad_key)", "why")
+            spec.assert_str_eq(why, "a frame that does not open with the stock room's key (bad_key)", "why")
             spec.assert_false(protocol.opened(c), "nothing opened")
             protocol.close(c)
             c = protocol.open()
             keep, why = protocol.feed(room, c, guard, "{\"op\":\"do\",\"text\":\"SAY 1\"}\n", emit)
-            spec.assert_str_eq(why, "a frame that does not open with this launch's key (malformed)", "unsealed")
+            spec.assert_str_eq(why, "a frame that does not open with the stock room's key (malformed)", "unsealed")
             protocol.close(c)
             once = frame(KEY, "do", "ADDRESS STOCK 'add bolt 1'")
             c = protocol.open()
@@ -194,7 +207,7 @@ main() {
             protocol.close(c)
             c = protocol.open()
             keep, why = protocol.feed(room, c, guard, once, emit)
-            spec.assert_str_eq(why, "a frame that does not open with this launch's key (replay)", "the same frame again, on another connection")
+            spec.assert_str_eq(why, "a frame that does not open with the stock room's key (replay)", "the same frame again, on another connection")
             protocol.close(c)
             spec.assert_eq(stock.quantity(room, "bolt"), 1, "the command ran once")
             spec.assert_str_eq(sent(log), "{\"ok\":0}", "the only answer")
@@ -242,6 +255,43 @@ main() {
             spec.assert_str_eq(sheetbus.text_of("100"), "100", "a number")
             spec.assert_str_eq(sheetbus.text_of("null"), "", "null")
             spec.assert_str_eq(sheetbus.text_of("{\"a\":1}"), "{\"a\":1}", "an object stays JSON")
+        }
+    }
+    spec.describe(fw, "reaching an application at a port, with a key reference") {
+        spec.it("makes a name a port as the engine's PORT_FOR does") callback {
+            for name in ["servirtium", "Sinatra", "stockroom", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c"] {
+                spec.assert_str_eq(string.from_int(portname.port_for(name)), engine_says("PORT_FOR('${name}')"), name)
+            }
+        }
+        spec.it("takes a port number or a name after port:, and nothing else") callback {
+            port, err = portname.parse("stockroom")
+            spec.assert_eq(port, 49411, "a name")
+            port, err = portname.parse("8080")
+            spec.assert_eq(port, 8080, "a number")
+            port, err = portname.parse("0")
+            spec.assert_str_eq(err, "port 0 is not between 1 and 65535", "zero")
+            port, err = portname.parse("65536")
+            spec.assert_str_eq(err, "port 65536 is not between 1 and 65535", "past the top")
+            port, err = portname.parse("")
+            spec.assert_str_eq(err, "'' is neither a port number nor a name of printable ASCII", "nothing")
+        }
+        spec.it("finds a key by its reference, never in the reference") callback {
+            spec.assert_true(secrets.valid_ref("stockroom"), "a reference")
+            spec.assert_true(secrets.valid_ref("Stock_2"), "letters, digits and _")
+            spec.assert_false(secrets.valid_ref("2stock"), "a leading digit")
+            spec.assert_false(secrets.valid_ref("PATH=x"), "not a variable name")
+            spec.assert_false(secrets.valid_ref(""), "nothing")
+            os.unsetenv("REMOTESPEC_KEY")
+            key, err = secrets.key_for("remotespec")
+            spec.assert_str_eq(err, "no key for 'remotespec': REMOTESPEC_KEY is not set", "unset")
+            os.setenv("REMOTESPEC_KEY", "too-short")
+            key, err = secrets.key_for("remotespec")
+            spec.assert_str_eq(err, "the key in REMOTESPEC_KEY is shorter than 16 characters", "short")
+            os.setenv("REMOTESPEC_KEY", "sixteen-or-more-characters")
+            key, err = secrets.key_for("remotespec")
+            spec.assert_str_eq(err, "", "found")
+            spec.assert_str_eq(key, "sixteen-or-more-characters", "the key")
+            os.unsetenv("REMOTESPEC_KEY")
         }
     }
     return spec.run_summary(fw)

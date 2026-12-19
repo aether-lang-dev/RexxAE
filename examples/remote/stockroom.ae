@@ -1,13 +1,24 @@
 // Process 2: the application. It owns a stock room, embeds RexxAE (the
 // compiled library, `import rexxae`), and takes Rexx from controllers in
-// other processes, as sae's control bus does for a sae application:
-//   - it listens on 127.0.0.1 only, on a port the operating system picks;
-//   - a key is made fresh at each launch;
-//   - both go in its courier file, which only this user can read, in its
-//     data folder (STOCKROOM_APPDATA_DIR, or the usual place for an
-//     application named Stockroom), and the file is removed when it stops;
-//   - every line each way is sealed with the key, and a frame that does not
-//     open, is stale or is replayed ends the connection.
+// other processes. It listens on 127.0.0.1 only, and every line each way
+// is sealed with a key; a frame that does not open, is stale or is
+// replayed ends the connection. Where it listens and where the key comes
+// from, two ways:
+//
+//   stockroom --port stockroom --auth stockroom
+//        at a port given as a number, or as a name made a number by the
+//        port-calculator formula (49411 for "stockroom"), with the key the
+//        reference names (secrets.ae: STOCKROOM_KEY, in this example).
+//        Nothing is written anywhere. Port numbers are the whole machine's,
+//        not this user's: if something else got there first it will not
+//        start, and anything that takes the port when it is not running
+//        cannot open a controller's frames or seal an answer it would take.
+//   stockroom
+//        as sae's control bus does for a sae application: a port the
+//        operating system picks and a key made fresh at each launch, both
+//        in a courier file only this user can read, in its data folder
+//        (STOCKROOM_APPDATA_DIR, or the usual place for an application named
+//        Stockroom), removed when it stops.
 //
 // Several controllers may stay connected, each with a session of its own.
 // One thread serves them in turn, a whole request at a time, so the stock
@@ -21,8 +32,10 @@ import std.string
 import std.tcp
 import std.time
 import examples.remote.courier
+import examples.remote.portname
 import examples.remote.protocol
 import examples.remote.sealed
+import examples.remote.secrets
 import examples.remote.stock
 import examples.remote.wire
 
@@ -91,28 +104,64 @@ already_running(path: string) -> bool {
     return true
 }
 
+usage() -> int {
+    io.stderr_write("usage: stockroom [--port PORT_OR_NAME --auth KEY_REFERENCE]\n")
+    return 2
+}
+
 main() {
-    dir = os.getenv("STOCKROOM_APPDATA_DIR")
-    if dir == null || dir == "" { dir = courier.data_dir(NAME) }
-    fs.mkdir_p(dir)
-    path = "${dir}/.control-bus"
-    if already_running(path) {
-        io.stderr_write("stockroom: another stock room is running (${path})\n")
-        return 1
+    port_given = ""
+    ref = ""
+    i = 1
+    while i < os.args_count() {
+        if i + 1 >= os.args_count() { return usage() }
+        flag = os.args_get(i)
+        if flag == "--port" { port_given = os.args_get(i + 1) }
+        else if flag == "--auth" { ref = os.args_get(i + 1) }
+        else { return usage() }
+        i = i + 2
     }
-    key = courier.mint_key()
-    if key == "" { io.stderr_write("stockroom: no key could be made\n"); return 1 }
-    server, err = tcp.listen_on("127.0.0.1", 0)
-    if err != "" { io.stderr_write("stockroom: cannot listen: ${err}\n"); return 1 }
-    werr = courier.write_private(path, "tcp://127.0.0.1:${tcp.server_port(server)}", key)
-    if werr != "" {
-        tcp.tcp_server_close(server)
-        io.stderr_write("stockroom: the courier file: ${werr}\n")
-        return 1
+    if (port_given == "") != (ref == "") { return usage() }
+    path = ""
+    key = ""
+    server = null
+    if port_given != "" {
+        port, perr = portname.parse(port_given)
+        if perr != "" { io.stderr_write("stockroom: ${perr}\n"); return 2 }
+        found, kerr = secrets.key_for(ref)
+        if kerr != "" { io.stderr_write("stockroom: ${kerr}\n"); return 1 }
+        key = found
+        listening, lerr = tcp.listen_on("127.0.0.1", port)
+        if lerr != "" {
+            io.stderr_write("stockroom: cannot listen on 127.0.0.1:${port}: ${lerr} (is something else there first?)\n")
+            return 1
+        }
+        server = listening
+        io.stdout_write("stockroom: listening on 127.0.0.1:${port}, with the key '${ref}' refers to\n")
+    } else {
+        dir = os.getenv("STOCKROOM_APPDATA_DIR")
+        if dir == null || dir == "" { dir = courier.data_dir(NAME) }
+        fs.mkdir_p(dir)
+        path = "${dir}/.control-bus"
+        if already_running(path) {
+            io.stderr_write("stockroom: another stock room is running (${path})\n")
+            return 1
+        }
+        key = courier.mint_key()
+        if key == "" { io.stderr_write("stockroom: no key could be made\n"); return 1 }
+        listening, err = tcp.listen_on("127.0.0.1", 0)
+        if err != "" { io.stderr_write("stockroom: cannot listen: ${err}\n"); return 1 }
+        server = listening
+        werr = courier.write_private(path, "tcp://127.0.0.1:${tcp.server_port(server)}", key)
+        if werr != "" {
+            tcp.tcp_server_close(server)
+            io.stderr_write("stockroom: the courier file: ${werr}\n")
+            return 1
+        }
+        io.stdout_write("stockroom: listening; the courier file is ${path}\n")
     }
     signals, serr = os.signal_watch([signal.SIGINT(), signal.SIGTERM()])
     if serr != "" { io.stderr_write("stockroom: ${serr}\n") }
-    io.stdout_write("stockroom: listening; the courier file is ${path}\n")
     room = stock.new()
     guard = sealed.new(key)
     clients = list.list_new()
@@ -142,8 +191,8 @@ main() {
         if list.list_size(clients) > 0 { wait = 10 }
         if busy { wait = 0 }
     }
-    // Stopped: the key goes with the file.
-    fs.delete(path)
+    // Stopped: a courier file's key goes with the file.
+    if path != "" { fs.delete(path) }
     while list.list_size(clients) > 0 { drop(clients, 0) }
     list.list_free(clients)
     sealed.free(guard)

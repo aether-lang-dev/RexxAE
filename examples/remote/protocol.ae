@@ -4,7 +4,7 @@
 // controllers can stay connected, each with its own session, while one
 // thread serves them all.
 //
-// Each line a controller sends is a frame sealed with this launch's key,
+// Each line a controller sends is a frame sealed with the stock room's key,
 // whose plaintext is {"op": ..., "text": ...}:
 //   do     one line, run in the session
 //   load   a whole script, run in the session (its variables stay)
@@ -77,7 +77,7 @@ feed(room: ptr, conn: ptr, guard: ptr, data: string, emit: fn) -> (bool, string)
         }
         c.pending = rest
         plain, why = sealed.open(guard, line)
-        if why != "ok" { return false, "a frame that does not open with this launch's key (${why})" }
+        if why != "ok" { return false, "a frame that does not open with the stock room's key (${why})" }
         op, text, rerr = request_of(plain)
         if rerr != "" { return false, rerr }
         if c.current == null {

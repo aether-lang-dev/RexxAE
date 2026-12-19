@@ -1,31 +1,79 @@
-# Remote: Rexx from one process to another, applications found by name
+# Remote: Rexx from one process to another
 
 An Aether application in one process takes Rexx from controllers in other
 processes: single lines, values, and whole scripts. A controller that is
-itself a Rexx application names the applications it wants, as an ARexx
-script named a port, and reaches each by that name. No script and no secret
-passes through a file the script can see; the Rexx travels on a connection
-whose every line is sealed.
+itself a Rexx application says in its script which applications it wants and
+gives each a name of its own, as an ARexx script named a port. No script and
+no secret passes through a file the script can see; the Rexx travels on a
+connection whose every line is sealed.
 
 ```
- process 1                                  process 2
- drive: RexxAE runs the script     --->     stockroom: RexxAE, embedded
-   ADDRESS "Stockroom" AS STOCK               the stock room's state
-   ADDRESS "Spraedsheet" AS SHEET  --->     process 3
-                                            Spraedsheet: RexxJS, embedded
+ process 1                                            process 2
+ drive: RexxAE runs the script               --->     stockroom: RexxAE, embedded
+   ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK    the stock room's state
+   ADDRESS "Spraedsheet" AS SHEET            --->     process 3
+                                                      Spraedsheet: RexxJS, embedded
 ```
 
-## How an application is found, and who may reach it
+## Two ways to reach an application
+
+Both listen on 127.0.0.1 only, and both seal every line each way: one frame
+a line, Ascon-AEAD128 under a key derived from the application's key, with
+the time it was sealed inside ([secure_channel.ae](secure_channel.ae),
+copied from sae, which copied it from aeo). A frame that does not open, was
+sealed more than 30 seconds away from now, or has been seen before ends the
+connection. What differs is how a controller learns the port and the key.
+
+### At a port, with a key reference: nothing looked up
+
+```rexx
+ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK
+ADDRESS "port:49411" AUTH "stockroom" AS STOCK      /* the same */
+```
+
+```sh
+STOCKROOM_KEY=... ./build/remote/stockroom --port stockroom --auth stockroom
+```
+
+- **The port** is a number, or a name made a number by the
+  [port-calculator](https://github.com/paul-hammant/port-calculator) formula:
+  the CRC-16/ARC of the lower-cased name, plus 1024 when under 1024
+  ("stockroom" is 49411). Scripts have it as the RexxAE builtin `PORT_FOR`.
+  Both ends work it out; neither asks anything where the other is.
+- **`AUTH` names a key; it is not the key.** Where a reference leads is the
+  decision of whoever builds the application, not of RexxAE: an environment
+  variable, the login keychain, Azure Key Vault, whatever the security team
+  has chosen. It is all in one function, [secrets.ae](secrets.ae)'s
+  `key_for`, for a developer to replace. This example's choice is the
+  simplest that keeps the secret out of the script: `AUTH "stockroom"` reads
+  `STOCKROOM_KEY` (16 characters at least), for the stock room and its
+  controllers alike. A host may as well take the AUTH text as the key itself,
+  as RexxJS does; then the key is in the script.
+- **Port numbers belong to the whole machine**, not to this user. If
+  something else is on the port first the stock room will not start. If
+  something else takes it while the stock room is not running, it cannot
+  open a controller's frames, and its answers do not open with the key, so
+  the controller says so (`an answer that does not open with the key`)
+  rather than believing them. The key is the whole of the check, both ways.
+  Two names can also land on one port; the formula has 64k values.
+
+### By an application's name: sae's control bus scheme
+
+```rexx
+ADDRESS "Spraedsheet" AS SHEET
+ADDRESS "Stockroom" AS STOCK
+```
+
+```sh
+./build/remote/stockroom
+```
 
 Each application, when it starts, writes a **courier file**: where it is
 listening and a key made fresh for this launch. This is sae's control-bus
 scheme ([sae docs/control-bus.md](https://github.com/aether-lang-dev/sae-it-aint-so/blob/main/docs/control-bus.md)),
-which Spraedsheet already uses, applied to the stock room too:
+and the only way to reach Spraedsheet, whose port the operating system
+picks at each launch:
 
-- **Loopback only.** It listens on 127.0.0.1, on a port the operating system
-  picks at launch. Nothing announces the port; the courier file says.
-- **A key per launch.** Made from the operating system's random source and
-  never printed. It lasts until the application stops.
 - **The courier file**, `<the application's data folder>/.control-bus`, JSON
   with `url` and `key`, readable by this user only (written empty, made
   0600, filled, then moved into place). The data folder is the usual place
@@ -34,18 +82,13 @@ which Spraedsheet already uses, applied to the stock room too:
   the application stops. `STOCKROOM_APPDATA_DIR` and `SAE_APPDATA_DIR` move
   where an application writes it, but a controller looks only in the usual
   place, so a moved one is found by nobody.
-- **Every line sealed.** Each line each way is one frame: Ascon-AEAD128 under
-  a key derived from the courier key, with the time it was sealed inside
-  ([secure_channel.ae](secure_channel.ae), copied from sae, which copied it
-  from aeo). A frame that does not open, was sealed more than 30 seconds
-  away from now, or has been seen before ends the connection.
+- **A key per launch**, from the operating system's random source and never
+  printed. No `AUTH`: the key is in the file.
 
-So whoever can read this user's files can drive the application, and nobody
-else; a script names an application and holds neither port nor key. A
-second stock room will not start while one is answering.
-
-This is ARexx's `ADDRESS 'PAGESTREAM'` with the global port list taken
-away: a name is looked up only in this user's own courier files.
+This is a service locator, kept to one user: whoever can read this user's
+files can drive the application, and a process running as this user could
+write a courier file of its own where an application's would be. ARexx's
+`ADDRESS 'PAGESTREAM'` looked a name up in a list the whole machine shared.
 
 ## Run it
 
@@ -53,6 +96,10 @@ away: a name is looked up only in this user's own courier files.
 make remote
 ./build/remote/stockroom
 ```
+
+(or `STOCKROOM_KEY=$(openssl rand -hex 16) ./build/remote/stockroom --port
+stockroom --auth stockroom`, and the same `STOCKROOM_KEY` with
+`send --port stockroom --auth stockroom ...` below.)
 
 In a second terminal:
 
@@ -82,8 +129,8 @@ the room holds ["bolt","nut","washer"]
 
 `make remote-test` builds everything, runs the specs
 ([tests/test_remote.ae](../../tests/test_remote.ae), no sockets), then starts
-the processes with a scratch `HOME` and checks the conversation, the courier
-file and the refusals ([tools/test_remote.sh](../../tools/test_remote.sh)).
+the processes with a scratch `HOME` and checks the conversation, both ways of
+reaching the stock room, the refusals and a squatter on its port ([tools/test_remote.sh](../../tools/test_remote.sh)).
 
 ## What a script sent to the stock room can do
 
@@ -104,19 +151,21 @@ outside only through the two functions and the one environment above.
 ## `drive`: a controller whose scripts name what they reach
 
 [drive.ae](drive.ae) embeds RexxAE and runs Rexx itself. Its scripts name
-applications with RexxJS's registration form, `ADDRESS "target" AS name`,
-the target being an application's name:
+applications with RexxJS's registration form, `ADDRESS "target" [AUTH
+"..."] AS name`, the target being a port or an application's name:
 
 ```rexx
-ADDRESS "Stockroom" AS STOCK          /* an Aether application, RexxAE inside */
-ADDRESS "Spraedsheet" AS SHEET        /* a sae application, RexxJS inside */
+ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK  /* an Aether application, RexxAE inside */
+ADDRESS "Spraedsheet" AS SHEET                      /* a sae application, RexxJS inside */
 ```
 
-RexxAE records the name and its target and leaves their meaning to the host
-(`rexxae_environment_target`). `drive` reads the application's courier file
-and goes by what it names: the stock room's sealed wire (`tcp://`), kept open
-for as long as `drive` runs, or sae's sealed control bus (`http://`), a
-request at a time. `drive` reaches sae's bus itself ([sheetbus.ae](sheetbus.ae),
+RexxAE records the name, its target and its AUTH and leaves their meaning to
+the host (`rexxae_environment_target`, `rexxae_environment_auth`). `drive`
+connects to the port with the key the reference leads to, or reads the
+application's courier file and goes by what it names: the stock room's
+sealed wire (`tcp://`), or sae's sealed control bus (`http://`). A wire
+connection is kept open for as long as `drive` runs; the bus is a request
+at a time. `drive` reaches sae's bus itself ([sheetbus.ae](sheetbus.ae),
 the steps of sae's `sae-bus`); nothing else needs to be installed.
 
 | In a script run by `drive` | What happens |
@@ -125,10 +174,11 @@ the steps of sae's `sae-bus`); nothing else needs to be installed.
 | `ASK('stock', 'n + 1')` | An expression worked out there. The answer keeps its type, so a number goes straight into arithmetic here. A failure is an error at that line. |
 | `RUN_AT('sheet', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
 | `ADDRESS SHOP 'x'` with no `ADDRESS "..." AS SHOP` | `RC` 13: no environment of that name. |
-| `ADDRESS "http://..." AS U`, or `AUTH "..."` | `RC` 2: this host finds applications by name, and their keys are in their courier files. |
+| `ADDRESS "port:..." AS P` with no `AUTH`, a reference with no key behind it, another key | `RC` 2, and `ERRORTEXT` says which. |
+| `ADDRESS "http://..." AS U`, or a name with `AUTH "..."` | `RC` 2: this host reaches applications at a port or by name, and a name's key is in its courier file. |
 
 ```sh
-./build/remote/drive do 'ADDRESS "Stockroom" AS STOCK' do "SAY ASK('stock', 'ITEMS()')"
+./build/remote/drive do 'ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK' do "SAY ASK('stock', 'ITEMS()')"
 ./build/remote/drive run examples/remote/scripts/stocktake.rexx
 ./build/remote/drive at Spraedsheet - < examples/remote/scripts/fill.rexx
 ```
@@ -188,11 +238,13 @@ name as the target is a RexxAE addition, suggested for RexxJS in
 
 | File | What it is |
 |---|---|
-| [stockroom.ae](stockroom.ae) | Process 2: writes the courier file, gives each connected controller its turn, owns the room. |
+| [stockroom.ae](stockroom.ae) | Process 2: listens at its port or writes its courier file, gives each connected controller its turn, owns the room. |
 | [protocol.ae](protocol.ae) | One controller's conversation, without a socket: frames in, answers out. |
 | [session.ae](session.ae) | Runs submitted Rexx on RexxAE: the step loop, the mounted functions, the limits. |
 | [stock.ae](stock.ae) | The application's state and its three commands. Knows nothing of Rexx or sockets. |
 | [courier.ae](courier.ae) | The courier file: where it lives, writing it privately, reading it. |
+| [portname.ae](portname.ae) | `port:` targets: a number, or a name by the port-calculator formula (as `PORT_FOR`). |
+| [secrets.ae](secrets.ae) | Where an `AUTH` reference leads: the one function a developer replaces. |
 | [sealed.ae](sealed.ae), [secure_channel.ae](secure_channel.ae) | Sealing and opening frames; refusing stale and replayed ones. |
 | [wire.ae](wire.ae) | Lines on a TCP connection, for both ends. |
 | [client.ae](client.ae) | A controller's connection to the stock room, for any Aether program. |
@@ -226,13 +278,13 @@ session's variables are as they were before that submission.
 
 ## Limits, and what this does not protect against
 
-- **Anyone who can read this user's files can drive the stock room.** The
-  courier file is the whole of the access check, as it is for sae's bus.
-  Another user on the machine cannot read it; a process running as this
-  user can.
+- **Whoever holds the key can drive the stock room.** At a port, that is
+  whoever can read where the developer keeps it (here, the environment of
+  the processes given it). By name, it is whoever can read this user's
+  files, as for sae's bus.
 - **There are no per-controller or per-script grants.** Every controller
-  holding the key has the same authority, and `drive` reaches any
-  application whose courier file it finds.
+  holding the key has the same authority, and `drive` reaches any port whose
+  key it can find and any application whose courier file it finds.
 - **Replies are sealed but not checked for replay by the controller.** On
   loopback no other process can write into an established connection.
 - **Several controllers, one at a time.** Up to 16 may stay connected, each
@@ -254,4 +306,4 @@ session's variables are as they were before that submission.
 Why its own wire and not sae's HTTP bus: a connection is a session without
 any session id, each `SAY` can be sent as the script produces it, and one
 thread taking the connections in turn keeps the application's state free of
-locks. The key, the courier file and the frames are sae's.
+locks. The courier file and the frames are sae's.

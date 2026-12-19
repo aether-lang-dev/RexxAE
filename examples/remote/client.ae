@@ -1,7 +1,8 @@
 // A controller's connection to the stock room, for any Aether program:
-// found by the application's name through its courier file, opened once,
-// then used for as long as the controller likes. The session's variables
-// live in the stock room for the connection's life.
+// found by the application's name through its courier file (open), or at a
+// port the controller already knows with a key it already holds
+// (open_port); opened once, then used for as long as the controller likes.
+// The session's variables live in the stock room for the connection's life.
 import std.json
 import std.string
 import std.tcp
@@ -10,7 +11,7 @@ import examples.remote.sealed
 import examples.remote.secure_channel
 import examples.remote.wire
 
-exports(open, close, exchange, OK, FAILED, LOST)
+exports(open, open_port, close, exchange, OK, FAILED, LOST)
 
 // How an exchange ended.
 const OK = 0 // it ran to its end
@@ -32,8 +33,17 @@ open(app: string) -> (ptr, string) {
     if string.starts_with(url, "tcp://127.0.0.1:") != 1 { return null, "${app}'s courier file names ${url}, not a stock room's wire" }
     port, perr = string.to_int(string.substring(url, 16, string.length(url)))
     if perr != "" { return null, "${app}'s courier file names ${url}" }
+    link, cerr = open_port(port, key)
+    if cerr != "" { return null, "${cerr}, where ${app}'s courier file says: has it stopped?" }
+    return link, ""
+}
+
+// Connect to 127.0.0.1:`port`, sealing with `key`. Nothing here proves who
+// is listening: the first answer that opens with the key does. Returns
+// (link, "") or (null, why).
+open_port(port: int, key: string) -> (ptr, string) {
     sock, cerr = tcp.connect_timeout("127.0.0.1", port, 5000)
-    if cerr != "" { return null, "nothing listening where ${app}'s courier file says (${cerr}): has it stopped?" }
+    if cerr != "" { return null, "nothing listening on 127.0.0.1:${port} (${cerr})" }
     tcp.set_nodelay(sock, true)
     l = heap.new(Link)
     l.sock = sock

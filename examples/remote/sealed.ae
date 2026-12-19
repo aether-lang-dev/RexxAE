@@ -1,8 +1,8 @@
 // Frames sealed with a courier key, and the stock room's memory of the
 // ones it has opened. A frame is one text line (secure_channel's AE1:
-// envelope: Ascon-AEAD128 under a key derived from the courier key, with
+// envelope: Ascon-AEAD128 under a key derived from the stock room's key, with
 // the time it was sealed inside). The stock room refuses a frame that does
-// not open with this launch's key, one sealed more than 30 seconds away
+// not open with the stock room's key, one sealed more than 30 seconds away
 // from now, and one it has opened before. This is sae's control bus's rule
 // (sae services/bus), applied to each line of a longer conversation.
 import std.strarr

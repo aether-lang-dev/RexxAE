@@ -222,21 +222,17 @@ clean:
 # The drawing example (examples/draw): an aether-ui window that Rexx scripts,
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
-# Makefile does. It builds from examples/draw so that its aether.toml supplies
-# the platform's link flags. AETHER_UI_WITH_DRIVER=1 links aether-ui's test
-# driver (an HTTP control server on AETHER_UI_TEST_PORT) instead of none.
+# Makefile does. aether-ui's tools/ui-flags names the backend sources for this
+# OS and the flags to compile and link them with; the build runs from
+# examples/draw so that its aether.toml passes those flags on.
+# AETHER_UI_WITH_DRIVER=1 links aether-ui's test driver (an HTTP control
+# server on AETHER_UI_TEST_PORT) instead of none. ui-flags runs inside the
+# recipe, so no other target needs aether-ui, and a ui-flags failure stops it.
 .PHONY: draw
 UI_DIR ?= $(abspath ../aether-ui)
-DRAW_CONTROL := $(if $(AETHER_UI_WITH_DRIVER),aether_ui_test_server.c,aether_ui_no_control.c)
-ifeq ($(UNAME_S),Darwin)
-DRAW_BACKEND := aether_ui_macos.m $(DRAW_CONTROL) aether_ui_system_extras.c
-export AETHER_DRAW_CFLAGS := -fobjc-arc
-export AETHER_DRAW_LINK_FLAGS := -framework AppKit -framework Foundation -framework QuartzCore -framework CoreText -framework ImageIO -framework OpenGL
-else
-DRAW_BACKEND := aether_ui_gtk4.c $(DRAW_CONTROL) aether_ui_system_extras.c aether_ui_sni.c
-export AETHER_DRAW_CFLAGS := $(shell pkg-config --cflags gtk4 epoxy 2>/dev/null)
-export AETHER_DRAW_LINK_FLAGS := $(shell pkg-config --libs gtk4 epoxy 2>/dev/null)
-endif
+UI_ROOT = $(abspath $(UI_DIR))
+UI_FLAGS = $(UI_ROOT)/tools/ui-flags
+DRAW_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),--driver)
 DRAW_SRC := $(wildcard examples/draw/*.ae) $(wildcard examples/remote/*.ae)
 draw: build/draw/draw
 
@@ -244,9 +240,11 @@ build/draw:
 	mkdir -p $@
 
 build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
-	@test -f $(UI_DIR)/ui/module.ae || { echo "no aether-ui checkout at $(UI_DIR); set UI_DIR"; exit 2; }
-	cd examples/draw && $(AE) build draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_DIR) \
-		$(foreach f,$(DRAW_BACKEND),--extra $(UI_DIR)/backend/$(f)) -o $(abspath $@)
+	@test -x $(UI_FLAGS) || { echo "no aether-ui checkout with tools/ui-flags at $(UI_ROOT); set UI_DIR"; exit 2; }
+	sources=$$($(UI_FLAGS) --sources $(DRAW_DRIVER)) && cflags=$$($(UI_FLAGS) --cflags) && libs=$$($(UI_FLAGS) --libs) && \
+	cd examples/draw && AETHER_DRAW_CFLAGS="$$cflags" AETHER_DRAW_LINK_FLAGS="$$libs" \
+		$(AE) build draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
+		$$(for f in $$sources; do printf -- '--extra %s ' "$$f"; done) -o $(abspath $@)
 
 
 # The remote example: Draw (examples/draw), an aether-ui application

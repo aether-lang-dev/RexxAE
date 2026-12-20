@@ -92,9 +92,11 @@ triangle 300 100 50
 
 `make draw` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
-that does. The build runs from this folder so that its
-[aether.toml](aether.toml) supplies the platform's link flags; the Makefile
-passes aether-ui's backend sources to `ae build` with `--extra`.
+that does, and the checkout must have `tools/ui-flags` (aether-ui 2fc71537
+or later). The Makefile asks `ui-flags` for this OS's backend sources and
+passes them to `ae build` with `--extra`. It also asks for the compile and
+link flags, which reach the compiler through [aether.toml](aether.toml); the
+build runs from this folder so that the file is read.
 
 - [tests/test_draw_doc.ae](../../tests/test_draw_doc.ae): the drawing
   itself, its commands, its file and hit-testing, with no window or Rexx.
@@ -111,4 +113,4 @@ passes aether-ui's backend sources to `ae build` with `--extra`.
 |---|---|
 | [draw.ae](draw.ae) | The application: the window, the pointer, Save, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: shapes, commands, the saved text. Knows nothing of windows, sockets or Rexx. |
-| [aether.toml](aether.toml) | Link flags for the platform, from the Makefile. |
+| [aether.toml](aether.toml) | Passes on the compile and link flags that aether-ui's `ui-flags` gives the Makefile. |

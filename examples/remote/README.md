@@ -8,12 +8,22 @@ no secret passes through a file the script can see; the Rexx travels on a
 connection whose every line is sealed.
 
 ```
- process 1                                            process 2
- drive: RexxAE runs the script               --->     stockroom: RexxAE, embedded
-   ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK    the stock room's state
-   ADDRESS "Spraedsheet" AS SHEET            --->     process 3
-                                                      Spraedsheet: RexxJS, embedded
+ process 1                           process 2, started as
+ drive: RexxAE runs the script         stockroom --port stockroom --auth stockroom
+                                     stockroom: RexxAE embedded, the stock room,
+   ADDRESS "port:stockroom" ------>  listening on 127.0.0.1:49411
+     AUTH "stockroom" AS STOCK       (PORT_FOR('stockroom'); both ends work it out)
+
+   ADDRESS "Spraedsheet" --------->  process 3
+     AS SHEET                        Spraedsheet: RexxJS embedded, listening on
+                                     a port the OS picked, which its courier
+                                     file names, with a key
 ```
+
+The stock room listens only where it is told to: `--port stockroom` makes it
+listen on 49411, `--port 49411` does the same, and with no flags it listens on
+a port the operating system picks and writes a courier file instead (both
+below).
 
 ## Two ways to reach an application
 

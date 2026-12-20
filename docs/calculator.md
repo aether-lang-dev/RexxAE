@@ -301,8 +301,22 @@ that existing HTTPS service; they do not start a local server. The native
 Aether console loads the compiled RexxAE library, runs a Rexx startup script
 and then accepts further Rexx input. This client workflow uses no Python.
 
-The README's [GCP REPL commands](../README.md#always-on-gcp-calculator-through-the-native-repl)
-prepare `build/calculator/gcp-calculator.rexx` from the checked-in
+Once the URL is announced, build the console and prepare the script:
+
+```sh
+make build/calculator/calculator-console
+calc_endpoint='https://calculator.example.com:8443/calculate'
+
+# Give the test script the exact endpoint the host will approve.
+printf '/* @seeks http.post %s */\n' "$calc_endpoint" > build/calculator/gcp-calculator.rexx
+tail -n +2 examples/calculator/calculator.rexx >> build/calculator/gcp-calculator.rexx
+
+CALC_ENDPOINT="$calc_endpoint" \
+CALC_CA=/etc/ssl/certs/ca-certificates.crt \
+CALC_PROGRAM=build/calculator/gcp-calculator.rexx ./build/calculator/calculator-console
+```
+
+These commands prepare `build/calculator/gcp-calculator.rexx` from the checked-in
 `examples/calculator/calculator.rexx`, replacing its localhost declaration with
 the announced endpoint. Set `CALC_ENDPOINT` to exactly that same URL, including
 the explicit port and `/calculate` path, and set `CALC_CA` to an absolute path

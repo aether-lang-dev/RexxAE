@@ -21,6 +21,8 @@ supported toolchains and validation status.
 
 - [Design](design.md): execution, ownership and both binary-library consumers.
 - [Containment](containment.md): authority boundaries, escape probes and limits.
+- [Worker process](worker.md): a script in a sandboxed child process over
+  Aether's std.guest; exported labels, deadlines and cancellation.
 - [Compatibility baseline](compatibility-baseline.md) and
   [current gaps](reference-update.md): references and supported behavior.
 - [RexxJS tracking](rexxjs-tracking.md) (generated): every function and

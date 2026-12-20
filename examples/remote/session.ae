@@ -1,16 +1,18 @@
 // One controller's session: Rexx submitted from outside runs here, against
-// the stock room. No sockets: the host passes `emit`, called with each
+// the drawing (examples/draw/doc.ae). No sockets: the host passes `emit`, called with each
 // answer as a line of JSON, so this is tested without a second process.
 //
 // The answers to one submission: any number of {"say": text}, then one of
-// {"ok": exit_code}, {"value": json} or {"err": message, "line": n}.
+// {"ok": exit_code}, {"value": json} or {"err": message, "line": n}. A
+// command (no Rexx run at all) is answered with {"rc": n, "result": text,
+// "error": text}, what the application's ADDRESS environment replied.
 import rexxae
 import std.json
 import std.string
 import std.time
-import examples.remote.stock
+import examples.draw.doc
 
-exports(open, close, submit, fresh, value, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
+exports(open, close, submit, fresh, value, command, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
 
 // What one submission may use before the host cancels it.
 const STEP_LIMIT = 200000
@@ -56,29 +58,34 @@ close(ctx: ptr) { rexxae.rexxae_destroy(ctx) }
 // The functions a script may call. Everything else it can reach is a
 // RexxAE builtin, which computes and touches nothing outside the engine.
 mount(ctx: ptr) {
-    rexxae.rexxae_register_function(ctx, "STOCK", 1, 1)
-    rexxae.rexxae_register_function(ctx, "ITEMS", 0, 0)
+    rexxae.rexxae_register_function(ctx, "SHAPES", 0, 0)
+    rexxae.rexxae_register_function(ctx, "SHAPE", 1, 1)
 }
 
-function_call(room: ptr, ctx: ptr) {
+function_call(drawing: ptr, ctx: ptr) {
     name = string.from_cstr(rexxae.rexxae_function(ctx))
-    if name == "ITEMS" {
-        rexxae.rexxae_reply_value(ctx, stock.names_json(room), "")
+    if name == "SHAPES" {
+        rexxae.rexxae_reply_value(ctx, doc.shapes_json(drawing), "")
         return
     }
-    // A string only: an object or array is not coerced into an item name.
-    if rexxae.rexxae_argument_type(ctx, 0) != 3 {
-        rexxae.rexxae_reply_value(ctx, "null", "STOCK takes an item name")
+    // A number, or text that is one (RESULT is text): never an object.
+    kind = rexxae.rexxae_argument_type(ctx, 0)
+    if kind != 2 && kind != 3 {
+        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
         return
     }
-    item = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
-    rexxae.rexxae_reply_value(ctx, string.from_int(stock.quantity(room, item)), "")
+    id, err = string.to_int(string.from_cstr(rexxae.rexxae_argument_text(ctx, 0)))
+    if err != "" {
+        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
+        return
+    }
+    rexxae.rexxae_reply_value(ctx, doc.shape_json(drawing, id), "")
 }
 
 // Run `ctx` to its end. Each SAY is emitted as it happens (or kept in
 // `cap`), then {"ok": code} or {"err": ...}; with `cap` on, the ok is left
 // to the caller. Returns true when the script ended normally.
-drive(room: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
+drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
     started = time.now_ms()
     steps = 0
     while true {
@@ -97,14 +104,14 @@ drive(room: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
         }
         if status == 2 {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
-            if address == "stock" {
-                rc, result, error = stock.command(room, string.from_cstr(rexxae.rexxae_text(ctx)))
+            if address == "canvas" {
+                rc, result, error = doc.command(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
-                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS STOCK")
+                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS CANVAS")
             }
         }
-        if status == 4 { function_call(room, ctx) }
+        if status == 4 { function_call(drawing, ctx) }
         steps = steps + 1
         if steps == STEP_LIMIT { rexxae.rexxae_cancel(ctx, "more than ${STEP_LIMIT} steps") }
         if steps % 256 == 0 && time.now_ms() - started > TIME_LIMIT_MS {
@@ -116,14 +123,14 @@ drive(room: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
 // Run `source` in the session. The session moves on to the new context
 // when the script ends normally, and stays as it was when it fails, so a
 // mistyped line costs nothing. Returns the session to keep.
-submit(room: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
+submit(drawing: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
     next = rexxae.rexxae_create_next(session, source)
     if next == null {
         call(emit, err_json(0, "cannot start the submission"))
         return session
     }
     cap = Capture { on: false, last: "" }
-    if drive(room, next, emit, &cap) {
+    if drive(drawing, next, emit, &cap) {
         rexxae.rexxae_destroy(session)
         return next
     }
@@ -132,7 +139,7 @@ submit(room: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
 }
 
 // Run `source` on its own: no variables in, none kept.
-fresh(room: ptr, source: string, emit: fn) {
+fresh(drawing: ptr, source: string, emit: fn) {
     ctx = rexxae.rexxae_create(source)
     if ctx == null {
         call(emit, err_json(0, "cannot start the script"))
@@ -140,13 +147,13 @@ fresh(room: ptr, source: string, emit: fn) {
     }
     mount(ctx)
     cap = Capture { on: false, last: "" }
-    drive(room, ctx, emit, &cap)
+    drive(drawing, ctx, emit, &cap)
     rexxae.rexxae_destroy(ctx)
 }
 
 // Work out one expression with the session's variables, and answer
 // {"value": its JSON}. The session is left exactly as it was.
-value(room: ptr, session: ptr, expr: string, emit: fn) {
+value(drawing: ptr, session: ptr, expr: string, emit: fn) {
     if string.index_of(expr, "\n") >= 0 {
         call(emit, err_json(0, "a value is one expression, on one line"))
         return
@@ -157,7 +164,7 @@ value(room: ptr, session: ptr, expr: string, emit: fn) {
         return
     }
     cap = Capture { on: true, last: "" }
-    if drive(room, next, emit, &cap) {
+    if drive(drawing, next, emit, &cap) {
         parsed, err = json.parse(cap.last)
         if err != "" || parsed == null {
             call(emit, err_json(1, "the expression's value is not JSON"))
@@ -167,4 +174,18 @@ value(room: ptr, session: ptr, expr: string, emit: fn) {
         }
     }
     rexxae.rexxae_destroy(next)
+}
+
+// One command to the application's own environment, as a script's
+// ADDRESS CANVAS 'text' would send it, from a controller whose own script
+// named this application: ARexx's command to a port. No Rexx runs here.
+command(drawing: ptr, text: string, emit: fn) {
+    rc, result, error = doc.command(drawing, text)
+    o = json.obj()
+    defer json.json_free(o)
+    json.set(o, "rc", json.from_int(rc))
+    json.set(o, "result", json.str(result))
+    json.set(o, "error", json.str(error))
+    out, _e = json.encode(o)
+    call(emit, out)
 }

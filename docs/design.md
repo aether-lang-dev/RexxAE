@@ -111,11 +111,10 @@ discard an interrupted candidate and retain the previous state. See
 [REPL sessions](repl.md) for error and cancellation behavior.
 
 REQUIRE emits a function request to an explicitly mounted application resolver.
-It grants no filesystem or network authority. The
-[calculator resolver](calculator.md#importing-the-calculator-api) downloads one
-separately approved Rexx module and executes its CALC export in a child context
-with only an endpoint-bound HTTP_POST function. General module discovery and
-resolution remain application responsibilities.
+It grants no filesystem or network authority. No example mounts a resolver
+now; `tests/test_require.ae` covers the request and RexxJS's AS naming rules
+(`examples/require/modules.ae`). Module discovery, approval and resolution
+remain application responsibilities.
 
 ## Authority and remaining work
 

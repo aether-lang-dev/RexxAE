@@ -1,4 +1,4 @@
-// Process 1: a controller. It finds the stock room by its name, or at a
+// A controller. It finds an application (Draw, by default) by its name, or at a
 // port with a key reference, connects and sends Rexx, one connection for
 // all its operations, so `do` lines share variables. It only passes text
 // along: it does not link RexxAE.
@@ -6,11 +6,14 @@
 //   send do 'x = 6 * 7' do 'SAY x'      lines into one session
 //   send run -                          a whole script from stdin, on its own
 //   send load FILE do 'SAY total'       a whole script into the session
-//   send value "STOCK('bolt')"          an expression's value, as JSON
+//   send value 'SHAPES()'               an expression's value, as JSON
+//   send command 'add square 50 50 40'  one command to the application:
+//                                       RESULT printed, or ERRORTEXT on
+//                                       stderr and RC as the exit code
 //   send reset                          forget the session's variables
 //   send do 'x = 1' wait 2000 do 'SAY x'    stay connected, idle, 2 seconds
-//   send --app NAME ...                 another application (default Stockroom)
-//   send --port stockroom --auth stockroom ...
+//   send --app NAME ...                 another application (default Draw)
+//   send --port draw --auth draw ...
 //                                       at a port (a number, or a name by the
 //                                       port-calculator formula), with the
 //                                       key the reference names (secrets.ae)
@@ -41,13 +44,13 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | wait MS | reset)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | command TEXT | wait MS | reset)...   FILE may be - for stdin\n")
     return 2
 }
 
 main() {
     count = os.args_count()
-    app = "Stockroom"
+    app = "Draw"
     port_given = ""
     ref = ""
     i = 1
@@ -93,7 +96,7 @@ main() {
                 script, terr = script_text(arg)
                 if terr != "" { io.stderr_write("${terr}\n"); return 1 }
                 text = script
-            } else if op == "do" || op == "value" {
+            } else if op == "do" || op == "value" || op == "command" {
                 text = arg
             } else {
                 return usage()
@@ -103,6 +106,9 @@ main() {
             how, exit_code, reason, value = client.exchange(link, op, text, print_line)
             if how != client.OK { io.stderr_write("${reason}\n"); return 1 }
             if op == "value" { println(value) }
+            if op == "command" {
+                if exit_code == 0 { println(value) } else { io.stderr_write("${reason}\n") }
+            }
             code = exit_code
         }
     }

@@ -1,7 +1,7 @@
 // COPIED from sae (aether-lang-dev/sae-it-aint-so) services/secure_channel/module.ae
 // at 2751f2d, unchanged below this note. sae's copy came from aeo
 // (aether-lang-dev/aeo) lib/secure_channel/module.ae at 4c01bb7, with to_hex
-// rebuilt to fill one buffer. The stock room seals its wire with it so that it
+// rebuilt to fill one buffer. The remote wire is sealed with it so that it
 // uses the same courier key and envelope as sae's control bus. sae's note says
 // aeo and sae are to share one module; this is a third copy until they do.
 //

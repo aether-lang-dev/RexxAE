@@ -4,11 +4,11 @@
 # verb first released in 0.935.0 (aether PR #3802), which stays the floor.
 # 0.936.0 is a tracking move, no new primitive needed and no source change.
 # 0.939.0 is a tracking move again: nothing here uses the std.http.client
-# process-wide pool that 0.939.0 removed (the calculator's one request per call
-# keeps a plain request), and no source changed.
+# process-wide pool that 0.939.0 removed (the calculator example, since
+# removed, kept a plain request per call), and no source changed.
 # 0.941.0 (2026-11-24) is a tracking move again: no new primitive needed and no
-# source change; the 0.940.0 client retry and error-wording changes touch the
-# calculator only through its loopback requests, which its tests cover.
+# source change; the 0.940.0 client retry and error-wording changes touched
+# the calculator example only through its loopback requests.
 # 0.944.0 (2026-11-25) is a tracking move again: no new primitive needed and no
 # source change; 0.942.0 to 0.944.0 are performance only (actor batching,
 # inline std.math scalars, inline slice-view release), none of which changes
@@ -60,7 +60,6 @@ ifneq ($(wildcard $(AE_LIBDIR)/libaether_sandbox.so),)
 export AETHER_SANDBOX_PRELOAD := $(AE_LIBDIR)/libaether_sandbox.so
 endif
 endif
-CALC_AE ?= $(AE)
 CC ?= cc
 REXXJS ?= ../RexxJS
 # The RexxJS commit `make parity` was last green against (RexxJS's main is the
@@ -220,52 +219,50 @@ memcheck: all spec build/test_containment build/test_containment_shared build/te
 clean:
 	rm -rf build
 
-.PHONY: calculator calculator-test calculator-integration
-calculator: build/calculator/calculator-service build/calculator/calculator-console build/calculator/test_protocol build/calculator/test_service build/calculator/test_downloaded
+# The drawing example (examples/draw): an aether-ui window that Rexx scripts,
+# in-app and from other processes over the remote wire. It needs an
+# aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
+# Makefile does. It builds from examples/draw so that its aether.toml supplies
+# the platform's link flags. AETHER_UI_WITH_DRIVER=1 links aether-ui's test
+# driver (an HTTP control server on AETHER_UI_TEST_PORT) instead of none.
+.PHONY: draw
+UI_DIR ?= $(abspath ../aether-ui)
+DRAW_CONTROL := $(if $(AETHER_UI_WITH_DRIVER),aether_ui_test_server.c,aether_ui_no_control.c)
+ifeq ($(UNAME_S),Darwin)
+DRAW_BACKEND := aether_ui_macos.m $(DRAW_CONTROL) aether_ui_system_extras.c
+export AETHER_DRAW_CFLAGS := -fobjc-arc
+export AETHER_DRAW_LINK_FLAGS := -framework AppKit -framework Foundation -framework QuartzCore -framework CoreText -framework ImageIO -framework OpenGL
+else
+DRAW_BACKEND := aether_ui_gtk4.c $(DRAW_CONTROL) aether_ui_system_extras.c aether_ui_sni.c
+export AETHER_DRAW_CFLAGS := $(shell pkg-config --cflags gtk4 epoxy 2>/dev/null)
+export AETHER_DRAW_LINK_FLAGS := $(shell pkg-config --libs gtk4 epoxy 2>/dev/null)
+endif
+DRAW_SRC := $(wildcard examples/draw/*.ae) $(wildcard examples/remote/*.ae)
+draw: build/draw/draw
 
-build/calculator:
+build/draw:
 	mkdir -p $@
 
-build/calculator/librexxae.$(LIBEXT): $(wildcard src/*.ae) | build/calculator
-	$(CALC_AE) build --emit=lib src/engine.ae -o $@
+build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
+	@test -f $(UI_DIR)/ui/module.ae || { echo "no aether-ui checkout at $(UI_DIR); set UI_DIR"; exit 2; }
+	cd examples/draw && $(AE) build draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_DIR) \
+		$(foreach f,$(DRAW_BACKEND),--extra $(UI_DIR)/backend/$(f)) -o $(abspath $@)
 
-build/calculator/calculator-service: examples/calculator/calculator-service.ae examples/calculator/protocol.ae examples/calculator/policy.ae examples/calculator/tls_config.ae | build/calculator
-	$(CALC_AE) build $< -o $@
 
-build/calculator/calculator-console: examples/calculator/calculator-console.ae examples/calculator/consent.ae examples/calculator/downloaded.ae examples/calculator/modules.ae examples/calculator/service.ae examples/calculator/policy.ae examples/calculator/protocol.ae build/calculator/librexxae.$(LIBEXT)
-	$(CALC_AE) build $< --lib $(abspath build/calculator) -o $@
-
-build/calculator/test_protocol: tests/test_calculator.ae examples/calculator/protocol.ae examples/calculator/policy.ae | build/calculator
-	$(CALC_AE) build $< -o $@
-
-build/calculator/test_service: tests/test_calculator_service.ae examples/calculator/service.ae examples/calculator/protocol.ae examples/calculator/policy.ae | build/calculator
-	$(CALC_AE) build $< -o $@
-
-calculator-test: calculator
-	./build/calculator/test_protocol
-	./build/calculator/test_service
-	./build/calculator/test_downloaded
-	python3 tests/test_calculator_console.py
-
-calculator-integration:
-	python3 tools/test_calculator_tls.py --ae $(CALC_AE)
-
-# The remote example: an Aether application (the stock room) embedding the
-# compiled library, and controllers in other processes that find it by its
-# name through its courier file and send it Rexx over a sealed wire. `drive`
-# is a controller that embeds RexxAE itself; its scripts name the
-# applications they reach (ADDRESS "Stockroom" AS STOCK). Not part of
-# `make test`; `make remote-test` runs the specs and then the processes
-# (tools/test_remote.sh).
+# The remote example: Draw (examples/draw), an aether-ui application
+# embedding the compiled library, and controllers in other processes that
+# find it by its name through its courier file, or at a port with a key
+# reference, and send it Rexx over a sealed wire. `drive` is a controller
+# that embeds RexxAE itself; its scripts name the applications they reach
+# (ADDRESS "Draw" AS CANVAS). Not part of `make test`; `make remote-test`
+# runs the specs, which need no aether-ui, and then the processes
+# (tools/test_remote.sh), with Draw headless.
 .PHONY: remote remote-test remote-sheet-test
-REMOTE_SRC := $(wildcard examples/remote/*.ae)
-remote: build/remote/stockroom build/remote/send build/remote/drive build/remote/test_remote
+REMOTE_SRC := $(wildcard examples/remote/*.ae) examples/draw/doc.ae
+remote: build/draw/draw build/remote/send build/remote/drive build/remote/test_remote build/remote/test_draw_doc
 
 build/remote:
 	mkdir -p $@
-
-build/remote/stockroom: examples/remote/stockroom.ae $(REMOTE_SRC) $(LIB) | build/remote
-	$(AE) build $< --lib $(abspath build) -o $@
 
 build/remote/send: examples/remote/send.ae $(REMOTE_SRC) | build/remote
 	$(AE) build $< -o $@
@@ -276,21 +273,22 @@ build/remote/drive: examples/remote/drive.ae $(REMOTE_SRC) $(LIB) | build/remote
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
-remote-test: remote
-	./build/remote/test_remote
-	sh tools/test_remote.sh build/remote
+build/remote/test_draw_doc: tests/test_draw_doc.ae examples/draw/doc.ae | build/remote
+	$(AE) build $< -o $@
 
-# drive reaching Spraedsheet, a sae application, by its name, and the stock
-# room beside it. Needs a built sae and a spraedsheet checkout (SAE_DIR,
+remote-test: remote
+	./build/remote/test_draw_doc
+	./build/remote/test_remote
+	sh tools/test_remote.sh build/remote build/draw/draw
+
+# drive reaching Spraedsheet, a sae application, by its name, and Draw
+# beside it. Needs a built sae and a spraedsheet checkout (SAE_DIR,
 # SPRAEDSHEET_DIR; default beside this one). Exits 3, not 0, when they are
 # missing.
 remote-sheet-test: remote
-	sh tools/test_remote_sheet.sh build/remote
+	sh tools/test_remote_sheet.sh build/remote build/draw/draw
 
-build/test_require: examples/calculator/modules.ae
-
-build/calculator/test_downloaded: tests/test_downloaded_calculator.ae examples/calculator/downloaded.ae examples/calculator/policy.ae examples/calculator/service.ae examples/calculator/protocol.ae build/calculator/librexxae.$(LIBEXT)
-	$(CALC_AE) build $< --lib $(abspath build/calculator) -o $@
+build/test_require: examples/require/modules.ae
 
 # The worker process (worker/, README "Worker process"): a separate
 # component with its own build directory. It is built on Aether's std.guest

@@ -1,8 +1,9 @@
-// A controller's connection to the stock room, for any Aether program:
+// A controller's connection to an application on the remote wire (Draw,
+// in this example), for any Aether program:
 // found by the application's name through its courier file (open), or at a
 // port the controller already knows with a key it already holds
 // (open_port); opened once, then used for as long as the controller likes.
-// The session's variables live in the stock room for the connection's life.
+// The session's variables live in the application for the connection's life.
 import std.json
 import std.string
 import std.tcp
@@ -15,7 +16,7 @@ exports(open, open_port, close, exchange, OK, FAILED, LOST)
 
 // How an exchange ended.
 const OK = 0 // it ran to its end
-const FAILED = 1 // the stock room reported an error in it
+const FAILED = 1 // the application reported an error in it
 const LOST = 2 // no answer: not running, refused, or cut off
 
 struct Link {
@@ -30,7 +31,7 @@ open(app: string) -> (ptr, string) {
     path = courier.path_for(app)
     url, key, err = courier.read(path)
     if err != "" { return null, "${err}: is ${app} running?" }
-    if string.starts_with(url, "tcp://127.0.0.1:") != 1 { return null, "${app}'s courier file names ${url}, not a stock room's wire" }
+    if string.starts_with(url, "tcp://127.0.0.1:") != 1 { return null, "${app}'s courier file names ${url}, not a remote wire" }
     port, perr = string.to_int(string.substring(url, 16, string.length(url)))
     if perr != "" { return null, "${app}'s courier file names ${url}" }
     link, cerr = open_port(port, key)
@@ -59,11 +60,12 @@ close(link: ptr) {
     heap.free(l)
 }
 
-// Send one request and read its answers: `op` is do, load, run, value or
-// reset, `text` its line, script or expression. Each line the script says
-// goes to `said` as it arrives. Returns (how, exit_code, error, value):
-// OK with the exit code (and for value, the value as JSON); FAILED with the
-// error and its line; LOST with why.
+// Send one request and read its answers: `op` is do, load, run, value,
+// command or reset, `text` its line, script, expression or command. Each
+// line the script says goes to `said` as it arrives. Returns (how,
+// exit_code, error, value): OK with the exit code (for value, the value as
+// JSON; for command, the RC, ERRORTEXT and RESULT); FAILED with the error
+// and its line; LOST with why.
 exchange(link: ptr, op: string, text: string, said: fn) -> (int, int, string, string) {
     l = link as *Link
     o = json.obj()
@@ -71,7 +73,7 @@ exchange(link: ptr, op: string, text: string, said: fn) -> (int, int, string, st
     json.set(o, "text", json.str(text))
     plain, _e = json.encode(o)
     json.json_free(o)
-    if wire.send_line(l.sock, sealed.sealed_line(l.key, plain)) != "" { return LOST, 0, "the stock room closed the connection", "" }
+    if wire.send_line(l.sock, sealed.sealed_line(l.key, plain)) != "" { return LOST, 0, "the application closed the connection", "" }
     while true {
         line, rest, err = wire.read_line(l.sock, l.pending)
         if err != "" { return LOST, 0, err, "" }
@@ -95,6 +97,12 @@ exchange(link: ptr, op: string, text: string, said: fn) -> (int, int, string, st
             encoded, _ve = json.encode(json.json_object_get_raw(v, "value"))
             json.json_free(v)
             return OK, 0, "", encoded
+        } else if json.json_object_has(v, "rc") == 1 {
+            rc = json.json_get_int(json.json_object_get_raw(v, "rc"))
+            result, _r = json.get_string(json.json_object_get_raw(v, "result"))
+            error, _x = json.get_string(json.json_object_get_raw(v, "error"))
+            json.json_free(v)
+            return OK, rc, error, result
         } else if json.json_object_has(v, "err") == 1 {
             reason, _re = json.get_string(json.json_object_get_raw(v, "err"))
             at = json.json_get_int(json.json_object_get_raw(v, "line"))

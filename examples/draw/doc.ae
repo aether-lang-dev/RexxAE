@@ -1,0 +1,363 @@
+// The drawing: squares, circles and triangles on a canvas. Its state is one
+// value the host owns and passes in; nothing here knows about windows,
+// sockets or Rexx. The window (draw.ae) and Rexx (examples/remote's session)
+// both change it only through these functions.
+//
+// Saved as plain text, one shape a line, in drawing order:
+//
+//   square 120 80 40
+//   circle 200 150 30
+//   triangle 300 100 50
+//
+// KIND X Y SIZE: the centre, then the size (a square's side, a circle's
+// diameter, a triangle's base and height). Blank lines and lines starting
+// with # are ignored. Shapes are numbered 1, 2, 3 ... in that order; a
+// number stays with its shape until the shape is deleted, and a drawing
+// read from a file is numbered afresh.
+import std.list
+import std.string
+
+exports(new, free, load_text, save_text, command, shapes_json, shape_json,
+    count, shape_at, place, move_to, version, take_save, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
+    shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
+
+const WIDTH = 640
+const HEIGHT = 420
+const MIN_SIZE = 4
+const MAX_SIZE = 400
+
+struct Shape {
+    id: int
+    kind: string
+    x: int
+    y: int
+    size: int
+}
+
+struct Doc {
+    shapes: ptr    // std.list of *Shape, in drawing order
+    next_id: int
+    changes: int   // bumped on every change, so a window knows to repaint
+    save_asked: bool // a script said save; the application writes the file
+}
+
+new() -> ptr {
+    d = heap.new(Doc)
+    d.shapes = list.list_new()
+    d.next_id = 1
+    d.changes = 0
+    d.save_asked = false
+    return d
+}
+
+clear(d: *Doc) {
+    while list.list_size(d.shapes) > 0 {
+        s = list.list_get_raw(d.shapes, 0) as *Shape
+        heap.free(s)
+        list.list_remove(d.shapes, 0)
+    }
+    d.next_id = 1
+    d.changes = d.changes + 1
+}
+
+free(doc: ptr) {
+    d = doc as *Doc
+    clear(d)
+    list.list_free(d.shapes)
+    heap.free(d)
+}
+
+version(doc: ptr) -> int {
+    d = doc as *Doc
+    return d.changes
+}
+
+// Whether a script asked for the drawing to be saved since the last call.
+// The file is the application's: it reads this and writes it.
+take_save(doc: ptr) -> bool {
+    d = doc as *Doc
+    asked = d.save_asked
+    d.save_asked = false
+    return asked
+}
+
+count(doc: ptr) -> int {
+    d = doc as *Doc
+    return list.list_size(d.shapes)
+}
+
+// The shape at a position in drawing order (0-based), for painting.
+nth(doc: ptr, i: int) -> ptr {
+    d = doc as *Doc
+    return list.list_get_raw(d.shapes, i)
+}
+
+shape_id(s: ptr) -> int { return (s as *Shape).id }
+shape_kind(s: ptr) -> string { return (s as *Shape).kind }
+shape_x(s: ptr) -> int { return (s as *Shape).x }
+shape_y(s: ptr) -> int { return (s as *Shape).y }
+shape_size(s: ptr) -> int { return (s as *Shape).size }
+
+kind_ok(kind: string) -> bool {
+    return kind == "square" || kind == "circle" || kind == "triangle"
+}
+
+// Where a shape may go: its centre on the canvas, its size within limits.
+fits(x: int, y: int, size: int) -> string {
+    if x < 0 || x > WIDTH || y < 0 || y > HEIGHT {
+        return "the centre must be on the canvas, 0..${WIDTH} by 0..${HEIGHT}"
+    }
+    if size < MIN_SIZE || size > MAX_SIZE { return "the size must be ${MIN_SIZE}..${MAX_SIZE}" }
+    return ""
+}
+
+// Add a shape. Returns (its number, error).
+place(doc: ptr, kind: string, x: int, y: int, size: int) -> (int, string) {
+    d = doc as *Doc
+    if !kind_ok(kind) { return 0, "the kinds are square, circle and triangle" }
+    why = fits(x, y, size)
+    if why != "" { return 0, why }
+    s = heap.new(Shape)
+    s.id = d.next_id
+    s.kind = string.copy(kind)
+    s.x = x
+    s.y = y
+    s.size = size
+    d.next_id = d.next_id + 1
+    list.list_add(d.shapes, s)
+    d.changes = d.changes + 1
+    return s.id, ""
+}
+
+index_of(d: *Doc, id: int) -> int {
+    i = 0
+    while i < list.list_size(d.shapes) {
+        s = list.list_get_raw(d.shapes, i) as *Shape
+        if s.id == id { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+find(d: *Doc, id: int) -> *Shape {
+    i = index_of(d, id)
+    if i < 0 { return null }
+    return list.list_get_raw(d.shapes, i) as *Shape
+}
+
+move_to(doc: ptr, id: int, x: int, y: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "no shape ${id}" }
+    why = fits(x, y, s.size)
+    if why != "" { return why }
+    s.x = x
+    s.y = y
+    d.changes = d.changes + 1
+    return ""
+}
+
+// The topmost shape under a point, 0 when there is none. Hit-tests the
+// shape's bounding square: close enough for a pointer.
+shape_at(doc: ptr, x: int, y: int) -> int {
+    d = doc as *Doc
+    i = list.list_size(d.shapes) - 1
+    while i >= 0 {
+        s = list.list_get_raw(d.shapes, i) as *Shape
+        half = s.size / 2
+        if x >= s.x - half && x <= s.x + half && y >= s.y - half && y <= s.y + half { return s.id }
+        i = i - 1
+    }
+    return 0
+}
+
+// The nth space-separated word of `text` (0-based), "" past the end.
+word(text: string, n: int) -> string {
+    len = string.length(text)
+    i = 0
+    seen = 0
+    while i < len {
+        while i < len && (string.char_at(text, i) == 32 || string.char_at(text, i) == 9) { i = i + 1 }
+        start = i
+        while i < len && string.char_at(text, i) != 32 && string.char_at(text, i) != 9 { i = i + 1 }
+        if i > start {
+            if seen == n { return string.substring(text, start, i) }
+            seen = seen + 1
+        }
+    }
+    return ""
+}
+
+words(text: string) -> int {
+    n = 0
+    while word(text, n) != "" { n = n + 1 }
+    return n
+}
+
+// A whole number from a word. Returns (n, ok).
+number(text: string) -> (int, bool) {
+    if text == "" { return 0, false }
+    n, err = string.to_int(text)
+    if err != "" { return 0, false }
+    return n, true
+}
+
+shape_line(s: *Shape) -> string {
+    return "${s.kind} ${s.x} ${s.y} ${s.size}"
+}
+
+shape_obj(s: *Shape) -> string {
+    return "{\"id\":${s.id},\"kind\":\"${s.kind}\",\"x\":${s.x},\"y\":${s.y},\"size\":${s.size}}"
+}
+
+// Every shape, in drawing order, as a JSON array of objects
+// {"id", "kind", "x", "y", "size"}.
+shapes_json(doc: ptr) -> string {
+    d = doc as *Doc
+    out = "["
+    i = 0
+    while i < list.list_size(d.shapes) {
+        if i > 0 { out = "${out}," }
+        out = "${out}${shape_obj(list.list_get_raw(d.shapes, i) as *Shape)}"
+        i = i + 1
+    }
+    return "${out}]"
+}
+
+// One shape as a JSON object, "null" when there is no such shape.
+shape_json(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "null" }
+    return shape_obj(s)
+}
+
+// The drawing as the text it is saved as.
+save_text(doc: ptr) -> string {
+    d = doc as *Doc
+    out = ""
+    i = 0
+    while i < list.list_size(d.shapes) {
+        out = "${out}${shape_line(list.list_get_raw(d.shapes, i) as *Shape)}\n"
+        i = i + 1
+    }
+    return out
+}
+
+// Replace the drawing with the shapes in `text`. Returns "" or what is
+// wrong, naming the line; on an error the drawing is left empty.
+load_text(doc: ptr, text: string) -> string {
+    d = doc as *Doc
+    clear(d)
+    lines = string.split(text, "\n")
+    n = string.string_array_size(lines)
+    i = 0
+    while i < n {
+        raw = string.string_array_get(lines, i)
+        line = string.trim(raw)
+        if line != "" && string.starts_with(line, "#") != 1 {
+            kind = word(line, 0)
+            x, xok = number(word(line, 1))
+            y, yok = number(word(line, 2))
+            size, sok = number(word(line, 3))
+            if words(line) != 4 || !xok || !yok || !sok {
+                string.string_array_free(lines)
+                clear(d)
+                return "line ${i + 1}: expected KIND X Y SIZE"
+            }
+            _id, why = place(d, kind, x, y, size)
+            if why != "" {
+                string.string_array_free(lines)
+                clear(d)
+                return "line ${i + 1}: ${why}"
+            }
+        }
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return ""
+}
+
+// One command sent to the drawing with ADDRESS:
+//   add KIND X Y SIZE   a new shape; RESULT is its number
+//   move N X Y          move shape N's centre
+//   resize N SIZE       change shape N's size
+//   delete N            remove shape N
+//   get N               RESULT is "KIND X Y SIZE"
+//   count [KIND]        RESULT is how many shapes (of that kind)
+//   clear               remove every shape
+//   save                the application writes the drawing to its file
+//                       once this request is done
+// Returns (rc, result, error_text) as a Rexx host replies to ADDRESS:
+// rc 0 done, rc 4 the drawing said no (no such shape, off the canvas),
+// rc 8 the command was not understood.
+command(doc: ptr, text: string) -> (int, string, string) {
+    d = doc as *Doc
+    verb = string.to_lower(word(text, 0))
+    argc = words(text) - 1
+    if verb == "add" {
+        x, xok = number(word(text, 2))
+        y, yok = number(word(text, 3))
+        size, sok = number(word(text, 4))
+        if argc != 4 || !xok || !yok || !sok { return 8, "", "add takes KIND X Y SIZE" }
+        kind = string.to_lower(word(text, 1))
+        if !kind_ok(kind) { return 8, "", "the kinds are square, circle and triangle" }
+        id, why = place(d, kind, x, y, size)
+        if why != "" { return 4, "", why }
+        return 0, string.from_int(id), ""
+    }
+    if verb == "clear" {
+        if argc != 0 { return 8, "", "clear takes nothing" }
+        clear(d)
+        return 0, "", ""
+    }
+    if verb == "save" {
+        if argc != 0 { return 8, "", "save takes nothing" }
+        d.save_asked = true
+        return 0, "", ""
+    }
+    if verb == "count" {
+        if argc == 0 { return 0, string.from_int(list.list_size(d.shapes)), "" }
+        kind = string.to_lower(word(text, 1))
+        if argc != 1 || !kind_ok(kind) { return 8, "", "count takes nothing, or square, circle or triangle" }
+        n = 0
+        i = 0
+        while i < list.list_size(d.shapes) {
+            s = list.list_get_raw(d.shapes, i) as *Shape
+            if s.kind == kind { n = n + 1 }
+            i = i + 1
+        }
+        return 0, string.from_int(n), ""
+    }
+    if verb != "move" && verb != "resize" && verb != "delete" && verb != "get" {
+        return 8, "", "unknown command '${verb}' (add, move, resize, delete, get, count, clear, save)"
+    }
+    id, idok = number(word(text, 1))
+    if !idok { return 8, "", "${verb} takes a shape number first" }
+    s = find(d, id)
+    if verb == "move" {
+        x, xok = number(word(text, 2))
+        y, yok = number(word(text, 3))
+        if argc != 3 || !xok || !yok { return 8, "", "move takes N X Y" }
+        why = move_to(d, id, x, y)
+        if why != "" { return 4, "", why }
+        return 0, "", ""
+    }
+    if verb == "resize" {
+        size, sok = number(word(text, 2))
+        if argc != 2 || !sok { return 8, "", "resize takes N SIZE" }
+        if s == null { return 4, "", "no shape ${id}" }
+        why = fits(s.x, s.y, size)
+        if why != "" { return 4, "", why }
+        s.size = size
+        d.changes = d.changes + 1
+        return 0, "", ""
+    }
+    if argc != 1 { return 8, "", "${verb} takes N" }
+    if s == null { return 4, "", "no shape ${id}" }
+    if verb == "get" { return 0, shape_line(s), "" }
+    list.list_remove(d.shapes, index_of(d, id))
+    heap.free(s)
+    d.changes = d.changes + 1
+    return 0, "", ""
+}

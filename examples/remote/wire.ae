@@ -9,7 +9,7 @@ exports(split_line, read_line, send_line, FRAME_LIMIT, SCRIPT_LIMIT, ANSWER_MS)
 // hex, is at most FRAME_LIMIT.
 const SCRIPT_LIMIT = 65536
 const FRAME_LIMIT = 1048576
-// How long a controller waits for the stock room's next line.
+// How long a controller waits for the application's next line.
 const ANSWER_MS = 30000
 
 // The first whole line of `buffer`, without its line end.

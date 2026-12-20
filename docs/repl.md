@@ -1,4 +1,4 @@
-# Console REPL and the calculator demo
+# Console REPL
 
 Select the [supported compiler](../README.md#build-and-test), then run from the
 repository root:
@@ -73,25 +73,3 @@ from native calls. Resets and teardown release owned contexts.
 The public API permits the host to preserve or branch terminal session state;
 it does not give guest Rexx a context handle or registry access. Script data
 named `h.EXEC`, `permissions.net`, etc. remains data in later entries.
-
-## Native declared-endpoint calculator
-
-The separate [calculator demo](calculator.md) uses a native Aether console
-and the compiled RexxAE library. Its startup script explicitly imports the
-function it calls:
-
-```rexx
-REQUIRE "/static/calculator.rexx"
-SAY CALC('add', '0.1', '0.2')
-```
-
-The complete [startup script](../examples/calculator/calculator.rexx) also
-declares calculator POST and module GET requests. The console asks separately
-for both permissions before executing Rexx or downloading code. The relative
-reference resolves against the configured calculator origin, and the
-[served Rexx source](../examples/calculator/static/calculator.rexx) defines CALC.
-It executes with only the approved calculator POST adapter.
-
-The calculator guide covers local HTTP, HTTPS with Aether TLS 1.3, deployment
-and the terminal integration runner. The Python console above mounts no effect
-services by default and does not provide this network resolver.

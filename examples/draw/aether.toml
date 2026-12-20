@@ -1,0 +1,3 @@
+[build]
+cflags = "${AETHER_DRAW_CFLAGS}"
+link_flags = "${AETHER_DRAW_LINK_FLAGS}"

@@ -18,18 +18,14 @@ language and builtins in `.ae` files.
   `build/ae` may differ from the installed `ae`; check the executable version.
   README.md is authoritative for supported toolchain versions and validation totals.
 - Keep reference checkouts unchanged unless the user asks otherwise.
-- The calculator uses the same released compiler as the engine; see README.md.
-  `CALC_AE` defaults to `AE`. Keep the isolated
-  `build/calculator` targets. Run `make calculator-test`; the terminal runner
-  `tools/test_calculator_tls.py` performs required live TLS checks and records
-  failure when sockets are unavailable. Never count those checks as passed
-  from successful compilation or offline tests alone.
-- Calculator permission prompts must precede script execution. CALC_ENDPOINT
-  bounds the endpoint; only explicit terminal consent or an exact trusted
-  CALC_APPROVE_ENDPOINT preapproval grants it for the session. Keep piped-input
-  denial, pseudoterminal tests, escaped untrusted metadata, self-claimed purpose
-  labelling, and exact subdomain/port/path/scheme matching. Never inherit trust
-  from parent or sibling domains or let consent widen an enclosing sandbox.
+- The worked example is Draw (`examples/draw`): an aether-ui drawing
+  application that Rexx scripts in-app and, over `examples/remote`'s sealed
+  wire, from other processes. It is the only part of this repo that needs an
+  aether-ui checkout (`UI_DIR`, a sibling by default); `make remote-test`
+  runs its specs and the process tests with Draw headless. Check its window
+  through aether-ui's test driver (`AETHER_UI_WITH_DRIVER=1`), not by
+  compiling alone. Spraedsheet is a compatible sibling (RexxJS), reached by
+  `make remote-sheet-test`, not a RexxAE example.
 - Preserve RexxJS compatibility where tested. Record unsupported features,
   semantic restrictions and proposed omissions explicitly. npm dependence
   alone does not decide whether a feature belongs in RexxAE.
@@ -185,12 +181,10 @@ REQUIRE has a capability-empty parser profile: a quoted module reference and
 an optional literal AS alias are passed to an explicitly mounted REQUIRE
 resolver as FUNCTION arguments. Preserve RexxJS prefix semantics and the
 function/ADDRESS distinction. Relative references are not automatic network
-grants. The calculator console resolves /static/calculator.rexx against the
-configured calculator origin only after separate exact GET and POST consent.
-The downloaded CALC routine executes in an independent binary-engine context
-with only an endpoint-bound HTTP_POST service. Retain download size/step bounds,
-redirect/proxy refusal, enclosing-sandbox denial and changed-source execution
-proofs. Test both binary consumers and unmounted-loader denial.
+grants. No example mounts a resolver now (the calculator's went with it on
+2026-12-20); a future one must bound what it downloads and runs, refuse
+redirects and proxies, and never widen an enclosing sandbox. Test both
+binary consumers and unmounted-loader denial.
 
 ## Documentation maintenance
 

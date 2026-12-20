@@ -16,7 +16,7 @@ between programs; RexxAE is the language a user writes the script in.
 It is written in Aether and ships as a **C library and an Aether binary
 library**. The default library has no fs/net/os/extern capability grants:
 applications supply effects through explicit host requests. RexxJS is the
-dialect reference; spraedsheet and sae supply integration examples.
+dialect reference.
 
 **Status:** a working slice of the language, not a complete port: 104 RexxJS
 builtins with limited profiles, nine RexxAE extensions, routines, SELECT and
@@ -26,28 +26,31 @@ Tested on macOS (arm64) and Linux (x86_64); Windows is untested. MIT licensed
 
 ## What it looks like
 
-A script drives the application it runs in by sending it commands. This one
-picks an order from a stock room ([pick.rexx](examples/remote/scripts/pick.rexx)):
+A script drives an application by sending it commands. This one lays out
+every shape in [Draw](examples/draw/README.md), the example application, on
+a grid and saves the drawing ([tidy.rexx](examples/draw/scripts/tidy.rexx)):
 
 ```rexx
-order = ['bolt 12', 'nut 12', 'gasket 3']
-missed = 0
-ADDRESS STOCK
-DO line OVER order
-  name = WORD(line, 1)
-  'take' name WORD(line, 2)
-  IF RC = 0 THEN SAY 'picked' WORD(line, 2) name '-' RESULT 'left'
-  ELSE DO
-    SAY 'cannot pick' name '-' ERRORTEXT
-    missed = missed + 1
+ADDRESS CANVAS
+col = 0
+row = 0
+DO s OVER SHAPES()
+  'move' s.id 80 + col * 120 70 + row * 100
+  IF RC <> 0 THEN SAY 'shape' s.id 'stays:' ERRORTEXT
+  col = col + 1
+  IF col = 5 THEN DO
+    col = 0
+    row = row + 1
   END
 END
-EXIT missed
+'save'
 ```
 
-Each quoted line goes to the host as a command. The host answers with RC,
-RESULT and ERRORTEXT, and the script carries on. The engine performs no
-effect of its own.
+Each quoted line goes to the host as a command, and `SHAPES()` is a
+function the host mounted. The host answers with RC, RESULT and ERRORTEXT,
+and the script carries on. The engine performs no effect of its own: Draw
+owns the drawing, its file and its window, and the same script runs inside
+Draw or is sent to it from another process.
 
 The host steps the engine and answers what it asks for. In C
 (abridged from [examples/counter.c](examples/counter.c)):
@@ -79,7 +82,7 @@ main() {
     defer rexxae.rexxae_destroy(ctx)
     status = rexxae.rexxae_step(ctx, 100)
     if status == 1 {
-        println(string.copy(rexxae.rexxae_text(ctx)))
+        println(string.from_cstr(rexxae.rexxae_text(ctx)))
     }
 }
 ```
@@ -131,26 +134,22 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   20
   ```
 
-- **Remote: Rexx from one process to another.** In
-  [examples/remote](examples/remote/README.md) an Aether application (a stock
-  room) embeds the compiled library and takes Rexx from controllers in other
-  processes: lines that share a session, values and whole scripts, every line
-  each way sealed with a key. A controller's script names what it reaches,
-  `ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK` (at a port, with a key
-  reference) or `ADDRESS "Spraedsheet" AS SHEET` (by an application's name,
-  as sae's control bus finds a sae application). One script can read the
-  stock room and write into Spraedsheet, which runs RexxJS. `make remote-test`
-  runs its specs and processes; `make remote-sheet-test` adds Spraedsheet and
-  needs sae and spraedsheet checkouts.
+- **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
+  is a small structured-drawing application (squares, circles and
+  triangles on a canvas, saved as a text file), built with aether-ui, that
+  embeds the compiled library. `draw shapes.txt` opens it; `draw shapes.txt
+  row.rexx` also runs a script in it. `make draw` needs an aether-ui
+  checkout beside this one.
 
-- **TinyWeb calculator.** [calculator.md](docs/calculator.md) adds a native
-  Aether console, a Rexx `CALC` function imported with
-  `REQUIRE "/static/calculator.rexx"`, and a TinyWeb endpoint over pure-Aether
-  TLS 1.3 or local plain HTTP. The script declares the endpoint it seeks, and
-  the console asks for consent to the exact POST and module GET before the
-  script runs. `make calculator-test` runs its offline specs;
-  `python3 tools/test_calculator_tls.py` (`make calculator-integration`) runs
-  the live TLS checks, which need sockets.
+- **Remote: Rexx from one process to another.** While Draw runs, scripts in
+  other processes reach it, as ARexx scripts reached an application's port
+  ([examples/remote](examples/remote/README.md)): by its name, through a
+  courier file only this user can read (`ADDRESS "Draw" AS CANVAS`), or at a
+  port with a key reference (`ADDRESS "port:draw" AUTH "draw" AS CANVAS`),
+  every line each way sealed with a key. `send` passes commands, lines and
+  scripts along; `drive` embeds RexxAE and runs scripts that name the
+  applications they reach. `make remote-test` runs the specs and the
+  processes, with Draw headless.
 
 - **C and Python hosts.** [examples/counter.c](examples/counter.c) handles
   ADDRESS commands; [examples/logging.c](examples/logging.c) handles log
@@ -158,6 +157,12 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   ctypes harness that registers functions, passes arrays and objects and runs
   nested CALL/RETURN and SELECT/DO
   (`python3 examples/host.py build/librexxae.<ext>`).
+
+**See also.** [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet),
+a compatible sibling: a sae application whose interpreter is RexxJS. `drive`
+reaches it by its name over sae's control bus, so one RexxAE script can read
+Draw and write into Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
+`make remote-sheet-test`, which needs sae and spraedsheet checkouts).
 
 ## Worker process
 
@@ -331,8 +336,7 @@ Supported now:
   repeat, WHILE, UNTIL, FOREVER and array/object OVER;
   innermost LEAVE/ITERATE, with existing loop variables restored as in RexxJS.
 - REQUIRE with a quoted reference and optional literal AS prefix, dispatched
-  to an explicitly mounted resolver; the calculator supplies a relative HTTP
-  resolver.
+  to an explicitly mounted resolver (none of the examples mounts one).
 - SAY, ADDRESS and quoted commands (combined ADDRESS clauses take quoted and
   variable-led commands), integer EXIT, clause separators, comments, CRLF and
   doubled quotes. Keywords/functions ignore case; variables retain it.
@@ -355,7 +359,7 @@ RexxAE extensions, not in RexxJS and not counted as parity
   code point at a time by Unicode's simple mapping, then NFC again, plus
   1024 when under 1024 (`PORT_FOR('servirtium')` is 61417; `'café'` and
   `'CAFÉ'` are both 26027, however the é was typed).
-  The remote example takes `ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK`.
+  The remote example takes `ADDRESS "port:draw" AUTH "draw" AS CANVAS`.
 
 Still needed: positional PARSE templates, classic stem defaults, interpolation,
 double-quoted escapes, INTERPRET, language error handlers, general module
@@ -409,13 +413,15 @@ extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
 ADDRESS environment. The same 183 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
-surfaces protect the containment contract. The optional calculator's 29
-native specs and 30 Python console tests also pass using the same release;
-module execution passes Valgrind. Live HTTP/TLS verification needs sockets:
-run `make calculator-integration`, which needs a python3 with TLS 1.3 and
-hands over to a python3.N on PATH when the default one (Xcode's, LibreSSL)
-has none. All 17 live checks passed on 0.923.0, macOS. Linux validation is on
-x86_64 Ubuntu 22.04, with Valgrind.
+surfaces protect the containment contract. Linux validation is on x86_64
+Ubuntu 22.04, with Valgrind.
+
+**Examples.** `make remote-test` runs Draw's 7 drawing specs, 18 remote
+session and protocol specs, and 46 process checks with Draw headless; with
+sae and spraedsheet built beside this checkout, `make remote-sheet-test`
+adds 11. All pass on 0.1002.0, macOS arm64. Draw's window has been checked
+through aether-ui's test driver (clicks, a drag, a script run in it, a
+remote command and Save); that check is not automated.
 
 **Documents.** [design.md](docs/design.md),
 [compatibility-baseline.md](docs/compatibility-baseline.md),

@@ -1,6 +1,7 @@
 # Aether stdlib requests
 
-These requests arise from the engine and calculator adapters. They concern
+These requests arise from the engine and its example adapters (the HTTP and
+URL ones from the calculator example, removed on 2026-12-20). They concern
 public APIs; Rexx parsing, declarations and approval policy remain RexxAE's
 responsibility. Source observations refer to Aether commit `7b48889a`.
 
@@ -32,8 +33,8 @@ HTTP implementation's parsing rather than build independent grammars.
 Expose scheme, normalized host, effective port, userinfo presence and path.
 Cover default ports, bracketed IPv6, mixed-case hosts, malformed authorities
 and relative references. Parsing supplies facts; application policy decides
-which destinations are approved. The calculator currently uses a deliberately
-restricted endpoint grammar and refuses redirects.
+which destinations are approved. The calculator example used a deliberately
+restricted endpoint grammar and refused redirects.
 
 ## Optional terminal line editing
 
@@ -44,8 +45,8 @@ This is an ergonomics request, not a blocker.
 
 ## Already supplied
 
-EOF-aware `io.fd_read_line_status(fd)` is used by the calculator console.
-HTTP deadlines, explicit CA files, proxy/redirect controls, streaming reads,
-exact TCP grants and strict JSON parsing already support the demo. See the
-[calculator guide](calculator.md) for usage and the
+EOF-aware `io.fd_read_line_status(fd)` reads scripts from stdin in
+`examples/remote/send.ae`. HTTP deadlines, explicit CA files, proxy/redirect
+controls, streaming reads, exact TCP grants and strict JSON parsing supported
+the calculator example while it existed. See the
 [archived review](archive/2026-10-19-stdlib-review.md) for the original EOF probe.

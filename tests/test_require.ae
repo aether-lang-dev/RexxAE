@@ -1,7 +1,7 @@
 import std.spec
 import std.string
 import src.engine
-import examples.calculator.modules
+import examples.require.modules
 
 request(source: string, expected: string) {
     ctx = engine.rexxae_create(source)

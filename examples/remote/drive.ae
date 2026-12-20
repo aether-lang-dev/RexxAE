@@ -2,22 +2,22 @@
 // here, and the script names the applications it wants to reach and gives
 // each a name of its own, as an ARexx script named a port. Two ways:
 //
-//   ADDRESS "port:stockroom" AUTH "stockroom" AS STOCK
-//   ADDRESS "port:49411" AUTH "stockroom" AS STOCK
+//   ADDRESS "port:draw" AUTH "draw" AS CANVAS
+//   ADDRESS "port:40406" AUTH "draw" AS CANVAS
 //        at a port on 127.0.0.1, given as a number or as a name made a
 //        number by the port-calculator formula (PORT_FOR), with the key that
 //        AUTH refers to. Nothing is looked up to find the application, and
 //        what AUTH refers to is this application's decision (secrets.ae).
 //   ADDRESS "Spraedsheet" AS SHEET
-//   ADDRESS "Stockroom" AS STOCK
+//   ADDRESS "Draw" AS CANVAS
 //        by an application's name, through the courier file it wrote in its
 //        own data folder (courier.ae), as sae applications are found: this
 //        user's applications only, but a lookup all the same. No AUTH: the
 //        key is in the file.
 //
 // RexxAE records each name, target and AUTH (rexxae_environment_target,
-// rexxae_environment_auth); this host decides what they reach. The stock
-// room's sealed wire is kept open for as long as this program runs; sae's
+// rexxae_environment_auth); this host decides what they reach. The remote
+// wire (Draw's) is kept open for as long as this program runs; sae's
 // sealed control bus is a request at a time.
 //
 // In a script run here, for any name it gave:
@@ -42,7 +42,7 @@ import examples.remote.portname
 import examples.remote.secrets
 import examples.remote.sheetbus
 
-// The open connections on the stock room's wire, by destination (an
+// The open connections on the remote wire, by destination (an
 // application's name, or "port:N AUTH ref"). Passed to whatever needs them; nothing is global.
 struct Drive {
     links: ptr
@@ -50,7 +50,7 @@ struct Drive {
 
 // Where a name in a script leads. Returns (destination, transport, rc,
 // error): the destination is an application's name, or "port:N AUTH ref";
-// the transport "wire" (the stock room's) or "bus" (sae's). rc and error
+// the transport "wire" (examples/remote's, as Draw serves it) or "bus" (sae's). rc and error
 // say why not.
 resolve(ctx: ptr, env: string) -> (string, string, int, string) {
     t = rexxae.rexxae_environment_target(ctx, env)
@@ -104,7 +104,7 @@ link_to(d: *Drive, dest: string) -> (ptr, string) {
     return opened, ""
 }
 
-// One exchange on the stock room's wire. Lines said there are added to the
+// One exchange on the remote wire. Lines said there are added to the
 // JSON array `said`. Returns (how, exit_code, error, value) as client.exchange.
 over_wire(d: *Drive, app: string, op: string, text: string, said: ptr) -> (int, int, string, string) {
     link, err = link_to(d, app)
@@ -116,14 +116,6 @@ over_wire(d: *Drive, app: string, op: string, text: string, said: ptr) -> (int, 
         map.map_remove(d.links, app)
     }
     return how, code, reason, value
-}
-
-// The last element of a JSON array of strings, "" when it is empty.
-last_said(said: ptr) -> string {
-    n = json.json_array_size(said)
-    if n == 0 { return "" }
-    text, _e = json.get_string(json.json_array_get_raw(said, n - 1))
-    return text
 }
 
 // A program argument: text, or an array of lines joined with line ends.
@@ -152,7 +144,7 @@ program_answer(said: ptr, result: string, code: int) -> string {
 }
 
 // Spraedsheet's RUN_PROGRAM answer, {"said": {"0": n, "1": line, ...},
-// "result": v}, in the same shape as the stock room's.
+// "result": v}, in the same shape as the remote wire's.
 bus_program_answer(result: string) -> string {
     value, err = json.parse(result)
     if err != "" || value == null { return "null" }
@@ -244,8 +236,9 @@ command(d: *Drive, ctx: ptr) {
     }
     said = json.arr()
     defer json.json_free(said)
-    how, _code, reason, _value = over_wire(d, app, "do", text, said)
-    rexxae.rexxae_reply(ctx, how, last_said(said), reason)
+    how, rc_there, reason, result = over_wire(d, app, "command", text, said)
+    if how == client.OK { rexxae.rexxae_reply(ctx, rc_there, result, reason) }
+    else { rexxae.rexxae_reply(ctx, how, "", reason) }
 }
 
 // Run one submission in the local session. Returns the session to keep

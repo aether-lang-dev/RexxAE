@@ -92,18 +92,17 @@ triangle 300 100 50
 
 `make draw` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
-that does, and the checkout must have `tools/ui-flags` (aether-ui 2fc71537
-or later). The Makefile asks `ui-flags` for this OS's backend sources and
-passes them to `ae build` with `--extra`. It also asks for the compile and
-link flags, which reach the compiler through [aether.toml](aether.toml); the
-build runs from this folder so that the file is read.
+that does. `import ui` brings aether-ui's native backend for this OS with
+it (aether-ui fa1223f9 or later, on Aether 0.1007.0 or later), so the build
+is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 
 - [tests/test_draw_doc.ae](../../tests/test_draw_doc.ae): the drawing
   itself, its commands, its file and hit-testing, with no window or Rexx.
 - `make remote-test`: those specs, the remote session specs, and the
   process tests with Draw headless
   ([tools/test_remote.sh](../../tools/test_remote.sh)).
-- The window: build with `AETHER_UI_WITH_DRIVER=1 make -B draw` and run with
+- The window: build with `AETHER_UI_WITH_DRIVER=1 make -B draw` (the
+  Makefile turns that into `-DAETHER_UI_WITH_DRIVER`) and run with
   `AETHER_UI_TEST_PORT=9222`; aether-ui's test driver then clicks the
   buttons and canvas (`POST /widget/{id}/click`,
   `POST /canvas/1/click?x=&y=`), reads widgets (`GET /widgets`) and takes
@@ -113,4 +112,3 @@ build runs from this folder so that the file is read.
 |---|---|
 | [draw.ae](draw.ae) | The application: the window, the pointer, Save, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: shapes, commands, the saved text. Knows nothing of windows, sockets or Rexx. |
-| [aether.toml](aether.toml) | Passes on the compile and link flags that aether-ui's `ui-flags` gives the Makefile. |

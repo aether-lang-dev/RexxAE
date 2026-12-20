@@ -31,7 +31,10 @@
 # 0.985.0 (2026-12-13) is a tracking move again: no new primitive needed.
 # 0.1002.0 (2026-12-19) moves the floor: PORT_FOR lowers with std.unicode.lower
 # (utf8proc 2.12.0, Unicode 18), first shipped in this release.
-AETHER_RELEASE := 0.1002.0
+# 0.1007.0 (2026-12-20) moves the floor for Draw alone: aether-ui fa1223f9's
+# `import ui` declares its backend per `when target.platform`, first in this
+# release, and aether-ui now refuses anything older. The engine needs nothing new.
+AETHER_RELEASE := 0.1007.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.
@@ -222,17 +225,15 @@ clean:
 # The drawing example (examples/draw): an aether-ui window that Rexx scripts,
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
-# Makefile does. aether-ui's tools/ui-flags names the backend sources for this
-# OS and the flags to compile and link them with; the build runs from
-# examples/draw so that its aether.toml passes those flags on.
-# AETHER_UI_WITH_DRIVER=1 links aether-ui's test driver (an HTTP control
-# server on AETHER_UI_TEST_PORT) instead of none. ui-flags runs inside the
-# recipe, so no other target needs aether-ui, and a ui-flags failure stops it.
+# Makefile does. `import ui` brings aether-ui's native backend for this OS
+# with it (aether-ui fa1223f9, Aether 0.1007.0), so the build names no backend
+# files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
+# (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
+# takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
 .PHONY: draw
 UI_DIR ?= $(abspath ../aether-ui)
 UI_ROOT = $(abspath $(UI_DIR))
-UI_FLAGS = $(UI_ROOT)/tools/ui-flags
-DRAW_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),--driver)
+DRAW_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
 DRAW_SRC := $(wildcard examples/draw/*.ae) $(wildcard examples/remote/*.ae)
 draw: build/draw/draw
 
@@ -240,11 +241,9 @@ build/draw:
 	mkdir -p $@
 
 build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
-	@test -x $(UI_FLAGS) || { echo "no aether-ui checkout with tools/ui-flags at $(UI_ROOT); set UI_DIR"; exit 2; }
-	sources=$$($(UI_FLAGS) --sources $(DRAW_DRIVER)) && cflags=$$($(UI_FLAGS) --cflags) && libs=$$($(UI_FLAGS) --libs) && \
-	cd examples/draw && AETHER_DRAW_CFLAGS="$$cflags" AETHER_DRAW_LINK_FLAGS="$$libs" \
-		$(AE) build draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
-		$$(for f in $$sources; do printf -- '--extra %s ' "$$f"; done) -o $(abspath $@)
+	@test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
+	$(AE) build examples/draw/draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
+		$(DRAW_DRIVER) -o $(abspath $@)
 
 
 # The remote example: Draw (examples/draw), an aether-ui application

@@ -89,7 +89,7 @@ main() {
 
 ## Build and test
 
-Targets Aether **0.1002.0**, which is also the floor (the current release;
+Targets Aether **0.1007.0**, which is also the floor (the current release;
 nothing older is supported). Requires a C compiler and make. Tests require
 Python 3; differential tests and inventory generation also need Node.js and a
 RexxJS checkout. No npm install is required.
@@ -110,10 +110,10 @@ make inventory check-inventory  # function/dependency analysis
 The library is `build/librexxae.dylib` on macOS and `build/librexxae.so` on
 Linux; below, `librexxae.<ext>` means whichever your platform builds.
 
-Install and select the release with `ae version install 0.1002.0` and
-`ae version use 0.1002.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1007.0` and
+`ae version use 0.1007.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.1002.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1007.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
@@ -413,13 +413,15 @@ extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
 ADDRESS environment. The same 183 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
-surfaces protect the containment contract. Linux validation is on x86_64
-Ubuntu 22.04, with Valgrind.
+surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
+22.04, with Valgrind) was last run on 0.1002.0; on 0.1007.0 `make test`
+and `make parity` pass on macOS arm64, where there is no Valgrind.
 
 **Examples.** `make remote-test` runs Draw's 7 drawing specs, 18 remote
-session and protocol specs, and 46 process checks with Draw headless; with
+session and protocol specs, and 45 process checks with Draw headless; with
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
-adds 11. All pass on 0.1002.0, macOS arm64. Draw's window has been checked
+adds 11. All pass on 0.1007.0, macOS arm64; `make remote-test` also passes
+on Linux GTK4 (CachyOS, under Xvfb). Draw's window has been checked
 through aether-ui's test driver (clicks, a drag, a script run in it, a
 remote command and Save); that check is not automated.
 

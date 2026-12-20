@@ -3,10 +3,15 @@
 RexxAE is a Rexx interpreter for applications to embed. It is a scripting and
 macro language an application offers its own users, and a way for one
 application's scripts to drive another. ARexx played that part on the Amiga:
-applications opened a port, and any script could `ADDRESS` them. RexxAE gives
-native applications the same thing without a JavaScript runtime. Scripts name
-the applications they reach, and the host application decides what each
-command does and whether it may run.
+applications opened a port, and a script could `ADDRESS` them, so that a
+PageStream user could place, move and query frames in a document from a
+script. The script acted on the document through the application's commands;
+it was not stored in the document and did no rendering. RexxAE keeps that
+division. The host application owns the state and every effect, scripts name
+the applications they reach, and the host decides what each command does and
+whether it may run. It does so for native applications, without a JavaScript
+runtime. Today's nearest relative is an MCP server, but MCP is a protocol
+between programs; RexxAE is the language a user writes the script in.
 
 It is written in Aether and ships as a **C library and an Aether binary
 library**. The default library has no fs/net/os/extern capability grants:

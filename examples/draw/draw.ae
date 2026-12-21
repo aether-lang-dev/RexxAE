@@ -44,6 +44,7 @@ struct App {
     status: ui.Widget // the status line's widget
     script_view: ui.Widget // the side panel's Script tab: each script as it arrives
     trace_view: ui.Widget  // and its Trace tab: each script as it runs (TRACE R)
+    tabs: ui.Widget        // the two tabs, to know which is showing
     kind: string    // what a click places
     dragging: int   // the shape being dragged, 0 when none
     drag_dx: int
@@ -124,6 +125,18 @@ refresh(app: *App) {
 
 const CONSOLE_LINES = 500
 
+// Put the showing tab's selection on the clipboard, or all of it when
+// nothing is selected. (aether-ui's macOS menu bar has no Edit menu, so
+// Command-C does not reach a text box.)
+copy_panel(app: *App) {
+    view = app.script_view
+    if ui.tab_selected(app.tabs) == 1 { view = app.trace_view }
+    text = ui.textarea_get_text(view)
+    from, to = ui.textarea_selection(view)
+    if from >= 0 && to > from && to <= string.length(text) { text = string.substring(text, from, to) }
+    ui.clipboard_write(text)
+}
+
 // Append `lines` to one of the side panel's tabs, keep its last
 // CONSOLE_LINES, and show the newest.
 append_lines(c: ui.Widget, lines: string) {
@@ -203,6 +216,7 @@ main() {
     app.status = ui.NO_WIDGET
     app.script_view = ui.NO_WIDGET
     app.trace_view = ui.NO_WIDGET
+    app.tabs = ui.NO_WIDGET
     app.kind = "square"
     app.dragging = 0
     app.painted = -1
@@ -256,20 +270,25 @@ main() {
         }
         split = ui.splitview("h") {
             app.canvas = ui.canvas_create(doc.WIDTH, doc.HEIGHT)
-            _tabs = ui.tabs() {
-                ui.tab("Script") {
-                    app.script_view = ui.text_editor("") {
-                        ui.read_only()
-                        ui.nowrap()
-                        ui.monospace(11.0)
+            ui.vstack(4) {
+                app.tabs = ui.tabs() {
+                    ui.tab("Script") {
+                        app.script_view = ui.text_editor("") {
+                            ui.read_only()
+                            ui.nowrap()
+                            ui.monospace(11.0)
+                        }
+                    }
+                    ui.tab("Trace") {
+                        app.trace_view = ui.text_editor("") {
+                            ui.read_only()
+                            ui.nowrap()
+                            ui.monospace(11.0)
+                        }
                     }
                 }
-                ui.tab("Trace") {
-                    app.trace_view = ui.text_editor("") {
-                        ui.read_only()
-                        ui.nowrap()
-                        ui.monospace(11.0)
-                    }
+                ui.hstack(6) {
+                    ui.btn("Copy") callback { copy_panel(app) }
                 }
             }
         }

@@ -43,7 +43,10 @@ Both tabs number a script's lines only as wide as its longest line number
 needs; RexxAE's own trace lines pad them to six places, as classic Rexx does.
 
 A command sent with `send command`, which runs no Rexx, shows as `---`.
-Each tab keeps its last 500 lines, and the divider can be dragged. Clicks
+Each tab keeps its last 500 lines, and the divider can be dragged. **Copy**
+puts the showing tab's selection on the clipboard, or the whole tab when
+nothing is selected (on macOS, aether-ui gives Draw no Edit menu, so
+Command-C does not reach the tabs). Clicks
 and drags in the window are not listed: they are not Rexx. A script's own
 `TRACE` changes what the Trace tab shows from there on (`TRACE A` clauses
 only, `TRACE OFF` nothing). The engine side is in the top-level README's Tracing section.

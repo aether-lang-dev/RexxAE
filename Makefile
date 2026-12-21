@@ -277,8 +277,8 @@ remote-test: remote
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/draw/draw
 
-# rexx reaching Spraedsheet, a sae application, by its name, and Draw
-# beside it at a port. Needs a built sae and a spraedsheet checkout (SAE_DIR,
+# rexx reaching Spraedsheet, a sae application, at its port with the key
+# from its courier file, and Draw beside it at its port. Needs a built sae and a spraedsheet checkout (SAE_DIR,
 # SPRAEDSHEET_DIR; default beside this one). Exits 3, not 0, when they are
 # missing.
 remote-sheet-test: remote

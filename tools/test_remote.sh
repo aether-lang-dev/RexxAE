@@ -191,6 +191,11 @@ check "rexx: PORT_FOR gives the number Draw is listening on" 0 "$P" -- \
     "$REXX" do "SAY PORT_FOR('$PNAME')"
 check "rexx: the port as a number reaches the same drawing" 0 "4" -- \
     "$REXX" do "ADDRESS \"port:$P\" AUTH \"draw\" AS DRAW" do "'count'" do 'SAY RESULT'
+check "rexx repl: lines typed here keep their variables here; each command's RC and RESULT come back" 0 "0 4
+5" -- \
+    sh -c "printf '%s\\n' '$AT_DRAW' \"ADDRESS DRAW 'count'\" 'SAY RC RESULT' 'n = RESULT + 1' '= n' | \"$REXX\" repl"
+check "rexx repl: after do steps, in their session" 0 "4 shapes there" -- \
+    sh -c "printf '%s\\n' \"ADDRESS DRAW 'count'\" \"SAY RESULT what\" | \"$REXX\" do '$AT_DRAW' do \"what = 'shapes there'\" repl"
 check "rexx: another key is refused by Draw" 0 "2 refused: a frame that does not open with the application's key (bad_key)" -- \
     "$REXX" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS DRAW" do "'count'" do 'SAY RC ERRORTEXT'
 check "rexx: a port without AUTH, a key not set, a bad reference and a bad port are RC 2" 0 "2 a port needs AUTH and a key reference: ADDRESS \"port:$PNAME\" AUTH \"ref\" AS S
@@ -203,13 +208,14 @@ check "rexx: a port without AUTH, a key not set, a bad reference and a bad port 
         do 'ADDRESS "port:70000" AUTH "draw" AS S' do "'x'" do 'SAY RC ERRORTEXT'
 check "rexx: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS SHOP" -- \
     "$REXX" do "ADDRESS SHOP 'count'" do 'SAY RC ERRORTEXT'
-check "rexx: Draw is not found by its name; the script carries on" 0 "2 no courier file at $DATA/Draw/.control-bus: is Draw running?" -- \
+check "rexx: an application is not found by its name; the script carries on" 0 "2 'Draw' is not a port: name an application at its port, ADDRESS \"port:name\" AUTH \"ref\" AS E (a sae application: AUTH \"courier:<its name>\")" -- \
     "$REXX" do 'ADDRESS "Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "rexx: a path is not an application name" 0 "2 '../Draw' is not an application name" -- \
-    "$REXX" do 'ADDRESS "../Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "rexx: a URL, or AUTH with a name, is refused" 0 "2 this host reaches applications at a port or by name, not by URL
-2 an application found by name needs no AUTH: its key is in its courier file" -- \
-    "$REXX" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT' do 'ADDRESS "Spraedsheet" AUTH "k" AS A' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a courier key from a path is refused" 0 "2 '../Draw' is not an application name" -- \
+    "$REXX" do 'ADDRESS "port:draw" AUTH "courier:../Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a key from a courier file that is not there" 0 "2 no courier file at $DATA/Spraedsheet/.control-bus: is Spraedsheet running with --control-bus?" -- \
+    "$REXX" do 'ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS A' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a URL is refused" 0 "2 this host reaches applications at a port, not by URL" -- \
+    "$REXX" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT'
 
 # Stopped: nothing listens at the port any more.
 kill "$APP_PID"; wait "$APP_PID" 2>/dev/null

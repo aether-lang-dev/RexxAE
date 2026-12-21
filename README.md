@@ -160,8 +160,9 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 
 **See also.** [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet),
 a compatible sibling: a sae application whose interpreter is RexxJS. `rexx`
-reaches it by its name over sae's control bus, so one RexxAE script can read
-Draw and write into Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
+reaches it at its port over sae's control bus, so one RexxAE script, or a
+`rexx repl` keeping its variables locally, can read Draw and write into
+Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
 `make remote-sheet-test`, which needs sae and spraedsheet checkouts).
 
 ## Worker process

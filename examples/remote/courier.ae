@@ -1,9 +1,11 @@
 // The courier file: how a sae application on this machine says where its
 // control bus listens and what key opens it (sae docs/control-bus.md):
 // `<the application's data folder>/.control-bus`, JSON with "url" and
-// "key", readable by this user only, the port chosen and the key made
-// fresh at each launch. `rexx` reads it to find Spraedsheet by its name.
-// Draw writes none: it listens at a port it is given (--port:draw).
+// "key", readable by this user only, the key made fresh at each launch.
+// sae listens at the port its bus's name stands for; `rexx` reads the file
+// for the key (AUTH "courier:Spraedsheet") and checks it names that port.
+// `rexx at NAME FILE` still finds an application by its name here. Draw
+// writes none: it listens at a port it is given (--port:draw).
 import std.fs
 import std.json
 import std.os

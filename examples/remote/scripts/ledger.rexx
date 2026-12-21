@@ -1,7 +1,8 @@
-/* Runs on RexxAE, in the controller. It names Spraedsheet, by its name;
+/* Runs on RexxAE, in the controller. It names Spraedsheet at the port its
+   control bus's name stands for, its key in Spraedsheet's courier file;
    each quoted line and each ASK is then run by Spraedsheet, in another
    process, on its RexxJS. */
-ADDRESS "Spraedsheet" AS SHEET
+ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
 'SETCELL("A1", "Widgets")'
 'SETCELL("B1", "12")'
 'SETCELL("A2", "Gadgets")'

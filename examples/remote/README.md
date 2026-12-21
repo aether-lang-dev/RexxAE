@@ -145,6 +145,7 @@ does not run any here.
 ```sh
 ./build/rexx SCRIPT                           # a script, run here (- for stdin)
 ./build/rexx do LINE run FILE ...             # lines and scripts, run here, one session
+./build/rexx repl                             # type Rexx at a prompt, run here, line by line
 ./build/rexx at Spraedsheet FILE              # a whole script sent to a sae application by name
 ./build/rexx send [--port:PORT] [--auth:REF] SCRIPT      # a script, run there
 ./build/rexx send [--port:PORT] [--auth:REF] OPERATION...
@@ -156,20 +157,45 @@ into the session), `value EXPR`, `command TEXT`, `reset`, `wait MS` and
 RexxAE session, so a long-running controller alternates between single
 commands and whole scripts.
 
+`rexx repl` is the other way round from `rexx send ... repl`: each line is
+run **here**, so its variables stay here for as long as the prompt does, and
+each `ADDRESS` command is one request to the application, whose `RC`,
+`RESULT` and `ERRORTEXT` come back here, as an ARexx script's did. Neither
+Draw nor a sae application keeps anything between the requests, so the same
+lines work against both. It may follow `do` and `run` steps, in their
+session (`rexx do 'ADDRESS "port:draw" AUTH "draw" AS DRAW' repl`);
+`:begin ... :run`, `:load FILE`, `= EXPR`, `:reset`, `:help` and `:quit` as
+in `rexx send`'s.
+
+```
+$ ./build/rexx repl
+rexx> ADDRESS "port:draw" AUTH "draw" AS DRAW
+rexx> ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
+rexx> ADDRESS DRAW 'count'
+rexx> n = RESULT                        /* Draw's answer, kept here */
+rexx> ADDRESS SHEET 'SETCELL("A1", "' || n || '")'
+rexx> SAY RC RESULT
+0 4
+rexx> = ASK('sheet', 'GETCELL("A1")') * 10
+40
+```
+
 A script run by `rexx` names applications with RexxJS's registration form,
-`ADDRESS "target" [AUTH "..."] AS name`, the target being a port or a sae
-application's name:
+`ADDRESS "port:..." AUTH "..." AS name`, every application at its port:
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS DRAW   /* Draw, at a port, with a key reference */
-ADDRESS "Spraedsheet" AS SHEET            /* a sae application, by its name */
+ADDRESS "port:draw" AUTH "draw" AS DRAW                           /* Draw, its key in DRAW_KEY */
+ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET    /* a sae application, its key in its courier file */
 ```
 
 RexxAE records the name, its target and its AUTH and leaves their meaning to
 the host (`rexxae_environment_target`, `rexxae_environment_auth`). `rexx`
 connects to the port with the key the reference leads to, kept open for as
-long as it runs, or reads a sae application's courier file and uses its
-sealed control bus ([below](#see-also-spraedsheet)).
+long as it runs; or, for `AUTH "courier:<application>"`, takes the key from
+that sae application's courier file, checks the file names the same port,
+and uses sae's sealed control bus, a request at a time
+([below](#see-also-spraedsheet)). Where the key comes from says which wire:
+a reference, the remote wire; a courier file, sae's bus.
 
 | In a script run by `rexx` | What happens |
 |---|---|
@@ -178,25 +204,30 @@ sealed control bus ([below](#see-also-spraedsheet)).
 | `RUN_AT('draw', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
 | `ADDRESS SHOP 'x'` with no `ADDRESS "..." AS SHOP` | `RC` 13: no environment of that name. |
 | `ADDRESS "port:..." AS P` with no `AUTH`, a reference with no key behind it, another key | `RC` 2, and `ERRORTEXT` says which. |
-| `ADDRESS "http://..." AS U`, or a name with `AUTH "..."` | `RC` 2: this host reaches applications at a port or by name, and a name's key is in its courier file. |
+| `ADDRESS "Spraedsheet" AS S`, a name and no port | `RC` 2: an application is reached at its port; the message says how. |
+| `AUTH "courier:Spraedsheet"` at another port than its courier file names | `RC` 2, naming both. |
+| `ADDRESS "http://..." AS U` | `RC` 2: this host reaches applications at a port, not by URL. |
 
 ## See also: Spraedsheet
 
 [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet) is a compatible
 sibling, not a RexxAE example: a sae application whose interpreter is
-RexxJS. `rexx` reaches it by its name over sae's sealed control bus
+RexxJS. `rexx` reaches it at the port its control bus's name stands for
+(`spreadsheet`: 14919; sae listens there since 2026-12-21) over sae's sealed
+control bus
 ([sheetbus.ae](sheetbus.ae), the steps of sae's `sae-bus`; nothing else needs
 to be installed), so one RexxAE script can read Draw and write into
 Spraedsheet.
 
 A sae application, when it starts, writes a **courier file**: where its
-control bus listens and a key made fresh for this launch
+control bus listens and a key made fresh for this launch; `rexx` reads it for
+the key (`AUTH "courier:Spraedsheet"`), the port it works out from the name
 ([sae docs/control-bus.md](https://github.com/aether-lang-dev/sae-it-aint-so/blob/main/docs/control-bus.md)).
 It is `<the application's data folder>/.control-bus`
 (`~/Library/Application Support/<name>` on macOS, `~/.local/share/<name>`
 elsewhere), JSON with `url` and `key`, readable by this user only, and
-removed when the application stops. No `AUTH`: the key is in the file. This
-is a service locator kept to one user: whoever can read this user's files
+removed when the application stops. The key is never in a script or the
+environment. The file is a key courier kept to one user: whoever can read this user's files
 can drive the application. Draw writes none; it is reached at its port.
 
 [scripts/tosheet.rexx](scripts/tosheet.rexx) writes each shape's

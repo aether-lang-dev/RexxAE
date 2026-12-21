@@ -1,9 +1,9 @@
 /* Runs on RexxAE, here (rexx tosheet.rexx). It names two applications:
-   Draw (RexxAE, in a second process) at its port, and Spraedsheet (RexxJS,
-   in a third) by its name. It reads the one, writes into the other, and
+   Draw (RexxAE, in a second process) and Spraedsheet (RexxJS, in a third),
+   each at its port. It reads the one, writes into the other, and
    checks Spraedsheet's total area against its own. */
 ADDRESS "port:draw" AUTH "draw" AS DRAW
-ADDRESS "Spraedsheet" AS SHEET
+ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
 shapes = ASK('draw', 'SHAPES()')
 row = 0
 mine = 0

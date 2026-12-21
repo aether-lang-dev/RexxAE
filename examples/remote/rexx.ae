@@ -8,10 +8,12 @@
 //        number by the port-calculator formula (PORT_FOR), with the key that
 //        AUTH refers to (secrets.ae). Nothing is looked up to find the
 //        application. This is how Draw is reached.
-//   ADDRESS "Spraedsheet" AS SHEET
-//        a sae application by its name, through the courier file it writes
-//        in its own data folder (courier.ae): this user's applications
-//        only, but a lookup all the same. No AUTH: the key is in the file.
+//   ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
+//        a sae application, at the port its control bus's name stands for
+//        (sae listens there since 2026-12-21), its key in the courier file
+//        sae writes in the application's own data folder (courier.ae), fresh
+//        at each launch: this user's applications only. A key from a courier
+//        file means sae's bus; a key reference, the remote wire.
 //
 // RexxAE records each name, target and AUTH (rexxae_environment_target,
 // rexxae_environment_auth); this host decides what they reach. The remote
@@ -28,6 +30,11 @@
 //   rexx do LINE            a line of Rexx, run here
 //   rexx run FILE           a script, run here; do and run may follow each
 //                           other, sharing variables
+//   rexx repl               type Rexx at a prompt, run here, line by line:
+//                           variables stay here, and each ADDRESS command
+//                           is one request whose RC and RESULT come back
+//                           (after do and run steps, it carries on their
+//                           session)
 //   rexx at NAME FILE       a whole script sent as it is to a sae
 //                           application by its name, and run there
 //   rexx send ...           Rexx sent to an application at a port and run
@@ -64,16 +71,32 @@ resolve(ctx: ptr, env: string) -> (string, string, int, string) {
         port, perr = portname.parse(string.substring(target, 5, string.length(target)))
         if perr != "" { return "", "", 2, perr }
         if auth == "" { return "", "", 2, "a port needs AUTH and a key reference: ADDRESS \"${target}\" AUTH \"ref\" AS ${string.to_upper(env)}" }
+        if string.starts_with(auth, "courier:") == 1 {
+            return bus_at(port, string.substring(auth, 8, string.length(auth)))
+        }
         if !secrets.valid_ref(auth) { return "", "", 2, "'${auth}' is not a key reference (a letter, then letters, digits and '_')" }
         return "port:${port} AUTH ${auth}", "wire", 0, ""
     }
     if string.starts_with(target, "http://") == 1 || string.starts_with(target, "https://") == 1 {
-        return "", "", 2, "this host reaches applications at a port or by name, not by URL"
+        return "", "", 2, "this host reaches applications at a port, not by URL"
     }
-    if auth != "" {
-        return "", "", 2, "an application found by name needs no AUTH: its key is in its courier file"
+    return "", "", 2, "'${target}' is not a port: name an application at its port, ADDRESS \"port:name\" AUTH \"ref\" AS ${string.to_upper(env)} (a sae application: AUTH \"courier:<its name>\")"
+}
+
+// A sae application at `port`, its key in the courier file of the
+// application named `app` (AUTH "courier:Spraedsheet"). sae's bus listens
+// at the port its name stands for, and writes this launch's key to the
+// courier file in the application's own data folder; the file's address
+// must be the port the script named. Returns as resolve; the destination
+// is the application's name, which sheetbus reads the key by.
+bus_at(port: int, app: string) -> (string, string, int, string) {
+    if !courier.valid_name(app) { return "", "", 2, "'${app}' is not an application name" }
+    url, _key, err = courier.read(courier.path_for(app))
+    if err != "" { return "", "", 2, "${err}: is ${app} running with --control-bus?" }
+    if string.starts_with(url, "http://127.0.0.1:${port}/") != 1 {
+        return "", "", 2, "${app}'s control bus is at ${url}, not port ${port}"
     }
-    return transport_of(target)
+    return app, "bus", 0, ""
 }
 
 // How the application named `app` is reached. Returns as resolve.
@@ -331,8 +354,86 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: rexx SCRIPT | rexx (do LINE | run FILE | at NAME FILE)... | rexx send ...   FILE and SCRIPT may be - for stdin\n")
+    io.stderr_write("usage: rexx SCRIPT | rexx (do LINE | run FILE | at NAME FILE | repl)... | rexx send ...   FILE and SCRIPT may be - for stdin\n")
     return 2
+}
+
+// A session of our own, with ASK and RUN_AT. null when RexxAE cannot make one.
+new_session() -> ptr {
+    session = rexxae.rexxae_create("")
+    if session == null { return null }
+    rexxae.rexxae_register_function(session, "ASK", 2, 2)
+    rexxae.rexxae_register_function(session, "RUN_AT", 2, 2)
+    rexxae.rexxae_step(session, 1)
+    return session
+}
+
+const LOCAL_HELP = "Each line is Rexx, run here: variables stay here until :reset or :quit.\nAn application is reached by its name, each command one request whose RC and\nRESULT come back here:\n  ADDRESS \"port:draw\" AUTH \"draw\" AS DRAW                   Draw, its key in DRAW_KEY\n  ADDRESS \"port:spreadsheet\" AUTH \"courier:Spraedsheet\" AS SHEET\n                                                            a sae app, its key in its courier file\n  ADDRESS DRAW 'add circle 320 200 30'; SAY RC RESULT\n  n = ASK('draw', 'SHAPES()')                              a value worked out there\n  = EXPR           SAY EXPR\n  :load FILE       a whole script, run here\n  :begin ... :run  several lines as one script (:cancel drops them)\n  :reset           forget this session's variables\n  :help, :quit"
+
+// Rexx typed at a prompt (or piped in), each line or block run here, in
+// `session`, so its variables last from line to line; a command to an
+// application named with ADDRESS is one request there, and RC, RESULT and
+// ERRORTEXT come back to this session. A line that fails is reported and
+// the session carries on. Returns the session to keep and 0, or 1 when
+// stdin fails.
+local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
+    prompt = io.is_terminal(0) && io.is_terminal(1)
+    if prompt { println("Rexx, run here, line by line; :help for more") }
+    block = ""
+    in_block = false
+    while true {
+        if prompt {
+            if in_block { io.stdout_write("... ") } else { io.stdout_write("rexx> ") }
+        }
+        line, eof, err = io.fd_read_line_status(0)
+        if err != "" {
+            io.stderr_write("${err}\n")
+            return session, 1
+        }
+        if eof && line == "" {
+            if in_block { io.stderr_write("error: unfinished block discarded; use :run to run it\n") }
+            if prompt { println("") }
+            return session, 0
+        }
+        command = string.trim(line)
+        text = ""
+        if command == ":quit" || command == ":q" { return session, 0 }
+        if in_block && command != ":run" && command != ":cancel" {
+            block = "${block}${line}\n"
+        } else if command == ":cancel" {
+            in_block = false
+            block = ""
+        } else if command == ":begin" {
+            in_block = true
+            block = ""
+        } else if command == ":run" {
+            if !in_block { io.stderr_write("error: no block; use :begin first\n") }
+            else { text = block; in_block = false; block = "" }
+        } else if command == ":help" {
+            println(LOCAL_HELP)
+        } else if command == ":reset" {
+            fresh = new_session()
+            if fresh == null { io.stderr_write("error: no new session could be made\n") }
+            else {
+                rexxae.rexxae_destroy(session)
+                session = fresh
+            }
+        } else if string.starts_with(command, ":load ") == 1 {
+            script, terr = script_text(string.trim(string.substring(command, 6, string.length(command))))
+            if terr != "" { io.stderr_write("error: ${terr}\n") } else { text = script }
+        } else if string.starts_with(command, ":") == 1 {
+            io.stderr_write("error: unknown command; use :help\n")
+        } else if string.starts_with(command, "=") == 1 {
+            text = "SAY ${string.trim(string.substring(command, 1, string.length(command)))}"
+        } else if command != "" {
+            text = line
+        }
+        if text != "" {
+            code = 0
+            session, code = submit(d, session, text)
+            if code != 0 && code != 1 { println("EXIT ${code}") }
+        }
+    }
 }
 
 main() {
@@ -340,13 +441,10 @@ main() {
     if count >= 2 && os.args_get(1) == "send" { return sender.main_from(2) }
     if count < 2 { return usage() }
     first = os.args_get(1)
-    lone = count == 2 && first != "do" && first != "run" && first != "at" && string.starts_with(first, "--") != 1
+    lone = count == 2 && first != "do" && first != "run" && first != "at" && first != "repl" && string.starts_with(first, "--") != 1
     d = Drive { links: map.map_new() }
-    session = rexxae.rexxae_create("")
+    session = new_session()
     if session == null { return 1 }
-    rexxae.rexxae_register_function(session, "ASK", 2, 2)
-    rexxae.rexxae_register_function(session, "RUN_AT", 2, 2)
-    rexxae.rexxae_step(session, 1)
     code = 0
     i = 1
     if lone {
@@ -354,9 +452,18 @@ main() {
         if err != "" { io.stderr_write("${err}\n"); code = 1 }
         else { session, code = submit(&d, session, text) }
         i = count
-    } else if count < 3 { code = usage() }
-    while i + 1 < count && code == 0 {
+    } else if count < 3 && first != "repl" { code = usage() }
+    while i < count && code == 0 {
         op = os.args_get(i)
+        if op == "repl" {
+            i = i + 1
+            session, code = local_repl(&d, session)
+            continue
+        }
+        if i + 1 >= count {
+            code = usage()
+            break
+        }
         arg = os.args_get(i + 1)
         i = i + 2
         if op == "do" {

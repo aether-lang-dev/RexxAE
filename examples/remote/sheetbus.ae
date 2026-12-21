@@ -3,7 +3,9 @@
 // courier file gives the address and this launch's key, the request is
 // sealed with the key and posted, and the sealed answer is opened. The
 // steps are sae's tools/saebus.ae's (2751f2d), in this program. The
-// application runs the request on its own embedded RexxJS.
+// application runs the request on its own embedded RexxJS. `rexx` comes
+// here for ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet": the
+// port worked out from the bus's name, checked against the courier file's.
 import std.json
 import std.string
 import std.tcp

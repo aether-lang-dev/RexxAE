@@ -88,6 +88,7 @@ after 200000 steps or 2 seconds.
   ./build/remote/send run examples/draw/scripts/report.rexx
   ./build/remote/send command 'add circle 320 200 30'
   ```
+  `./build/remote/send repl` is a prompt: Rexx line by line, into one session.
 - **From another process, at a port.** `--port draw --auth draw` makes it
   listen on 40406 (`PORT_FOR('draw')`) with the key that `DRAW_KEY` holds;
   a script in `drive` then says `ADDRESS "port:draw" AUTH "draw" AS CANVAS`.

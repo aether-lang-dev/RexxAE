@@ -124,6 +124,29 @@ In a second terminal:
 ./build/remote/send value 'SHAPES()'
 ```
 
+Or stay connected and type Rexx at a prompt, a line at a time, into one
+session that keeps its variables until you leave:
+
+```sh
+./build/remote/send repl
+```
+
+```
+rexx> ADDRESS CANVAS
+rexx> DO i = 1 TO 3; 'add square' i * 100 100 30; END
+rexx> = RESULT
+4
+rexx> :value SHAPE(4)
+{"id":4,"kind":"square","x":300,"y":100,"size":30}
+```
+
+`= EXPR` says a value; `:begin` ... `:run` sends several lines as one script;
+`:value`, `:command`, `:load FILE` and `:reset` are the other operations above;
+`:help` lists them and `:quit` (or end of input) leaves. A line that fails is
+reported and the session carries on. Each line shows in Draw's TRACE panel as
+it runs. RexxJS's variable names are case-sensitive, and so are RexxAE's:
+`RESULT` is not `result`.
+
 The shapes appear in Draw's window as each request is served. What a
 script sent to Draw can do is in [Draw's README](../draw/README.md#rexx-in-the-drawing).
 

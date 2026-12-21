@@ -90,6 +90,18 @@ check "a script that does not end is cancelled" 1 "line 1: cancelled by host: mo
     "$SEND" do 'DO FOREVER; x = 1; END'
 check "the drawing still answers after that" 0 "6" -- \
     "$SEND" command 'count'
+# send repl: Rexx typed line by line into one session (piped here).
+check "repl: lines typed one at a time share variables, loops included" 0 "6
+12" -- \
+    sh -c "printf 'n = 0\ndo i = 1 to 3; n = n + i; end\n= n\n:value n * 2\n' | \"$SEND\" repl"
+check "repl: a block runs as one script; a failing line does not end the session" 0 "1
+2
+error: line 1: expected expression
+6
+3" -- \
+    sh -c "printf ':begin\ndo k = 1 to 2\n  SAY k\nend\n:run\nx = (\n:command count\n= k\n' | \"$SEND\" repl"
+check "repl: :reset forgets the session's variables, :quit ends it" 0 "A" -- \
+    sh -c "printf 'a = 1\n:reset\n= a\n:quit\n= 2\n' | \"$SEND\" repl"
 check "a script cannot reach the system" 0 "13 no 'system' environment here; use ADDRESS CANVAS" -- \
     "$SEND" do "ADDRESS SYSTEM 'id'" do 'SAY RC ERRORTEXT'
 check "a script lays the drawing out and saves it to Draw's file" 0 "tidied 6 shapes

@@ -11,6 +11,8 @@
 //                                       RESULT printed, or ERRORTEXT on
 //                                       stderr and RC as the exit code
 //   send reset                          forget the session's variables
+//   send repl                           type Rexx at a prompt, line by line,
+//                                       into one session; :help lists the rest
 //   send do 'x = 1' wait 2000 do 'SAY x'    stay connected, idle, 2 seconds
 //   send --app NAME ...                 another application (default Draw)
 //   send --port draw --auth draw ...
@@ -43,8 +45,77 @@ script_text(source: string) -> (string, string) {
     return text, ""
 }
 
+const REPL_HELP = "Each line is Rexx, run in this session: variables last until :reset or :quit.\n  = EXPR           SAY EXPR\n  :value EXPR      the expression's value, as JSON\n  :command TEXT    one command to the application, no Rexx\n  :load FILE       a whole script into the session\n  :begin ... :run  several lines as one script (:cancel drops them)\n  :reset           forget the session's variables\n  :help, :quit"
+
+out(text: string) { io.stdout_write("${text}\n") }
+
+// Rexx typed at a prompt (or piped in), each line or block sent to the
+// session on `link`. Returns 0 at end of input or :quit, 1 when the
+// connection is lost. A line that fails is reported and the session carries on.
+repl(link: ptr, app: string) -> int {
+    prompt = io.is_terminal(0) && io.is_terminal(1)
+    if prompt { out("${app}, Rexx line by line; :help for more") }
+    say_line = | text: string | { out(text) }
+    block = ""
+    in_block = false
+    while true {
+        if prompt {
+            if in_block { io.stdout_write("... ") } else { io.stdout_write("rexx> ") }
+        }
+        line, eof, err = io.fd_read_line_status(0)
+        if err != "" { io.stderr_write("${err}\n"); return 1 }
+        if eof && line == "" {
+            if in_block { io.stderr_write("error: unfinished block discarded; use :run to send it\n") }
+            if prompt { out("") }
+            return 0
+        }
+        command = string.trim(line)
+        op = ""
+        text = ""
+        if command == ":quit" || command == ":q" { return 0 }
+        if in_block && command != ":run" && command != ":cancel" {
+            block = "${block}${line}\n"
+        } else if command == ":cancel" {
+            in_block = false
+            block = ""
+        } else if command == ":begin" {
+            in_block = true
+            block = ""
+        } else if command == ":run" {
+            if !in_block { io.stderr_write("error: no block; use :begin first\n") }
+            else { op = "load"; text = block; in_block = false; block = "" }
+        } else if command == ":help" {
+            out(REPL_HELP)
+        } else if command == ":reset" {
+            op = "reset"
+        } else if string.starts_with(command, ":value ") == 1 {
+            op = "value"; text = string.trim(string.substring(command, 7, string.length(command)))
+        } else if string.starts_with(command, ":command ") == 1 {
+            op = "command"; text = string.trim(string.substring(command, 9, string.length(command)))
+        } else if string.starts_with(command, ":load ") == 1 {
+            script, terr = script_text(string.trim(string.substring(command, 6, string.length(command))))
+            if terr != "" { io.stderr_write("error: ${terr}\n") } else { op = "load"; text = script }
+        } else if string.starts_with(command, ":") == 1 {
+            io.stderr_write("error: unknown command; use :help\n")
+        } else if string.starts_with(command, "=") == 1 {
+            op = "do"; text = "SAY ${string.trim(string.substring(command, 1, string.length(command)))}"
+        } else if command != "" {
+            op = "do"; text = line
+        }
+        if op != "" {
+            how, code, reason, value = client.exchange(link, op, text, say_line)
+            if how == client.LOST { io.stderr_write("${reason}\n"); return 1 }
+            if how == client.FAILED { io.stderr_write("error: ${reason}\n") }
+            else if op == "value" { out(value) }
+            else if op == "command" {
+                if code == 0 { out(value) } else { io.stderr_write("RC ${code}: ${reason}\n") }
+            } else if code != 0 { out("EXIT ${code}") }
+        }
+    }
+}
+
 usage() -> int {
-    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | command TEXT | wait MS | reset)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | command TEXT | wait MS | reset | repl)...   FILE may be - for stdin\n")
     return 2
 }
 
@@ -83,6 +154,10 @@ main() {
         text = ""
         if op == "reset" {
             i = i + 1
+        } else if op == "repl" {
+            i = i + 1
+            if repl(link, app) != 0 { return 1 }
+            op = ""
         } else {
             if i + 1 >= count { return usage() }
             arg = os.args_get(i + 1)

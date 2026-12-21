@@ -1,7 +1,7 @@
 # Remote: Rexx from one process to another
 
 [Draw](../draw/README.md), an Aether application in one process, takes Rexx
-from controllers in other processes: single commands, lines that share a
+from controllers in other processes, at a port it is given: single commands, lines that share a
 session, values and whole scripts. A controller that is itself a Rexx
 application says in its script which applications it wants and gives each a
 name of its own, as an ARexx script named a port. No script and no secret
@@ -10,7 +10,7 @@ whose every line is sealed.
 
 ```
  process 1                           process 2, started as
- drive: RexxAE runs the script         draw shapes.txt --port draw --auth draw
+ rexx: RexxAE runs the script          draw --port:draw shapes.txt
                                      Draw: RexxAE embedded, the drawing,
    ADDRESS "port:draw" ----------->  listening on 127.0.0.1:40406
      AUTH "draw" AS DRAW           (PORT_FOR('draw'); both ends work it out)
@@ -18,126 +18,53 @@ whose every line is sealed.
    SAY RESULT     /* Draw's answer */
 ```
 
-Draw listens only where it is told to: `--port draw` makes it listen on
-40406, `--port 40406` does the same, and with no flags it listens on a port
-the operating system picks and writes a courier file instead (both below).
-
-## Two ways to reach an application
-
-Both listen on 127.0.0.1 only, and both seal every line each way: one frame
-a line, Ascon-AEAD128 under a key derived from the application's key, with
-the time it was sealed inside ([secure_channel.ae](secure_channel.ae),
-copied from sae, which copied it from aeo). A frame that does not open, was
-sealed more than 30 seconds away from now, or has been seen before ends the
-connection. What differs is how a controller learns the port and the key.
-
-### At a port, with a key reference: nothing looked up
-
-```rexx
-ADDRESS "port:draw" AUTH "draw" AS DRAW
-ADDRESS "port:40406" AUTH "draw" AS DRAW      /* the same */
-```
-
-```sh
-DRAW_KEY=... ./build/draw/draw shapes.txt --port draw --auth draw
-```
-
-- **The port** is a number, or a name made a number by the
-  [port-calculator](https://github.com/paul-hammant/port-calculator) formula:
-  the CRC-16/ARC of the name's UTF-8 bytes, in NFC, lowered one code point
-  at a time by Unicode's simple mapping, and in NFC again, plus 1024 when
-  under 1024 ("draw" is 40406). Scripts have it as the RexxAE builtin `PORT_FOR`.
-  Both ends work it out; neither asks anything where the other is.
-- **`AUTH` names a key; it is not the key.** Where a reference leads is the
-  decision of whoever builds the application, not of RexxAE: an environment
-  variable, the login keychain, Azure Key Vault, whatever the security team
-  has chosen. It is all in one function, [secrets.ae](secrets.ae)'s
-  `key_for`, for a developer to replace. This example's choice is the
-  simplest that keeps the secret out of the script: `AUTH "draw"` reads
-  `DRAW_KEY` (16 characters at least), for Draw and its controllers alike. A host may as well take the AUTH text as the key itself,
-  as RexxJS does; then the key is in the script.
-- **Port numbers belong to the whole machine**, not to this user. If
-  something else is on the port first Draw will not start. If
-  something else takes it while Draw is not running, it cannot
-  open a controller's frames, and its answers do not open with the key, so
-  the controller says so (`an answer that does not open with the key`)
-  rather than believing them. The key is the whole of the check, both ways.
-  Two names can also land on one port; the formula has 64k values.
-
-### By an application's name: sae's control bus scheme
-
-```rexx
-ADDRESS "Draw" AS DRAW
-```
-
-```sh
-./build/draw/draw shapes.txt
-```
-
-Each application, when it starts, writes a **courier file**: where it is
-listening and a key made fresh for this launch. This is sae's control-bus
-scheme ([sae docs/control-bus.md](https://github.com/aether-lang-dev/sae-it-aint-so/blob/main/docs/control-bus.md)),
-and the way sae applications such as Spraedsheet are found too:
-
-- **The courier file**, `<the application's data folder>/.control-bus`, JSON
-  with `url` and `key`, readable by this user only (written empty, made
-  0600, filled, then moved into place). The data folder is the usual place
-  for an application of that name: `~/Library/Application Support/<name>` on
-  macOS, `~/.local/share/<name>` elsewhere (sae's rule). It is removed when
-  the application stops. `DRAW_APPDATA_DIR` and `SAE_APPDATA_DIR` move
-  where an application writes it, but a controller looks only in the usual
-  place, so a moved one is found by nobody.
-- **A key per launch**, from the operating system's random source and never
-  printed. No `AUTH`: the key is in the file.
-
-This is a service locator, kept to one user: whoever can read this user's
-files can drive the application, and a process running as this user could
-write a courier file of its own where an application's would be. ARexx's
-`ADDRESS 'PAGESTREAM'` looked a name up in a list the whole machine shared.
-
 ## Run it
 
 ```sh
 make remote
-./build/draw/draw shapes.txt
+export DRAW_KEY=$(openssl rand -hex 16)
+./build/draw/draw --port:draw shapes.txt
 ```
 
-(or `DRAW_KEY=$(openssl rand -hex 16) ./build/draw/draw shapes.txt --port
-draw --auth draw`, and the same `DRAW_KEY` with `send --port draw --auth
-draw ...` below.)
+Draw says where it listens, on stdout and on its status line:
+`--port:draw` is 127.0.0.1:40406. Every frame each way is sealed with the
+key in `DRAW_KEY`; without one, the window still opens but does not listen.
 
-In a second terminal:
+In a second terminal, with the same `DRAW_KEY`:
 
 ```sh
+# A whole script, sent to Draw and run there.
+./build/rexx send --port:draw examples/draw/scripts/row.rexx
+
 # One command, as a script's ADDRESS DRAW 'add ...' sends it: Draw's
 # RESULT is printed, or its ERRORTEXT, with its RC as the exit code.
-./build/remote/send command 'add circle 320 200 30'
+./build/rexx send --port:draw command 'add circle 320 200 30'
 
 # Lines. One connection is one session: variables carry from line to line,
 # for as long as the controller stays connected.
-./build/remote/send do 'x = 6 * 7' do "SAY 'x is' x"
-
-# A whole script, read by the controller from stdin and sent over the wire.
-./build/remote/send run - < examples/draw/scripts/row.rexx
+./build/rexx send --port:draw do 'x = 6 * 7' do "SAY 'x is' x"
 
 # A value, worked out there, as JSON.
-./build/remote/send value 'SHAPES()'
+./build/rexx send --port:draw value 'SHAPES()'
+
+# A script run here, on RexxAE, that reaches Draw at its port.
+./build/rexx examples/remote/scripts/shapes.rexx
 ```
 
 Or stay connected and type Rexx at a prompt, a line at a time, into one
 session that keeps its variables until you leave:
 
 ```sh
-./build/remote/send repl
+./build/rexx send --port:draw repl
 ```
 
 ```
 rexx> ADDRESS DRAW
 rexx> DO i = 1 TO 3; 'add square' i * 100 100 30; END
 rexx> = RESULT
-4
-rexx> :value SHAPE(4)
-{"id":4,"kind":"square","x":300,"y":100,"size":30}
+shape-4
+rexx> :value SHAPE(RESULT)
+{"id":"shape-4","kind":"square","x":300,"y":100,"size":30}
 ```
 
 `= EXPR` says a value; `:begin` ... `:run` sends several lines as one script;
@@ -153,30 +80,98 @@ script sent to Draw can do is in [Draw's README](../draw/README.md#rexx-in-the-d
 `make remote-test` builds everything, runs the specs
 ([tests/test_draw_doc.ae](../../tests/test_draw_doc.ae) and
 [tests/test_remote.ae](../../tests/test_remote.ae), no sockets), then starts
-Draw headless with a scratch `HOME` and checks the conversation, both ways of
-reaching it, the refusals and a squatter on its port
+Draw headless at a port of its own and checks the conversation, the
+refusals and a squatter on its port
 ([tools/test_remote.sh](../../tools/test_remote.sh)).
 
-## `drive`: a controller whose scripts name what they reach
+## The port and the key
 
-[drive.ae](drive.ae) embeds RexxAE and runs Rexx itself. Its scripts name
-applications with RexxJS's registration form, `ADDRESS "target" [AUTH
-"..."] AS name`, the target being a port or an application's name:
+Draw listens on 127.0.0.1 only, and every line each way is sealed: one
+frame a line, Ascon-AEAD128 under a key derived from the application's key,
+with the time it was sealed inside ([secure_channel.ae](secure_channel.ae),
+copied from sae, which copied it from aeo). A frame that does not open, was
+sealed more than 30 seconds away from now, or has been seen before ends the
+connection.
+
+```sh
+./build/draw/draw --port:draw shapes.txt              # 40406, key in DRAW_KEY
+./build/draw/draw --port:40406 --auth:draw shapes.txt # the same
+./build/draw/draw --port:sketch shapes.txt            # another port, key in SKETCH_KEY
+./build/rexx send --port:sketch ...                   # and a controller for it
+```
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS DRAW   /* at a port, with a key reference */
-ADDRESS "Draw" AS DRAW                    /* by its name, through its courier file */
+ADDRESS "port:draw" AUTH "draw" AS DRAW
+ADDRESS "port:40406" AUTH "draw" AS DRAW      /* the same */
+```
+
+- **The port** is a number, or a name made a number by the
+  [port-calculator](https://github.com/paul-hammant/port-calculator) formula:
+  the CRC-16/ARC of the name's UTF-8 bytes, in NFC, lowered one code point
+  at a time by Unicode's simple mapping, and in NFC again, plus 1024 when
+  under 1024 ("draw" is 40406). Scripts have it as the RexxAE builtin `PORT_FOR`.
+  Both ends work it out; neither asks anything where the other is. Draw and
+  `rexx send` use `draw` when no `--port:` is given.
+- **`--auth:REF` and `AUTH` name a key; they are not the key.** Without
+  `--auth:`, the port's name is the reference (`--port:draw` is
+  `--auth:draw`); a port given as a number needs `--auth:`. Where a
+  reference leads is the decision of whoever builds the application, not of
+  RexxAE: an environment variable, the login keychain, Azure Key Vault,
+  whatever the security team has chosen. It is all in one function,
+  [secrets.ae](secrets.ae)'s `key_for`, for a developer to replace. This
+  example's choice is the simplest that keeps the secret out of the script:
+  the reference `draw` reads `DRAW_KEY` (16 characters at least), for Draw
+  and its controllers alike. A host may as well take the AUTH text as the
+  key itself, as RexxJS does; then the key is in the script.
+- **Port numbers belong to the whole machine**, not to this user. If
+  something else is on the port first Draw will not listen (a second Draw
+  on the same port opens its window and says so). If something else takes
+  the port while Draw is not running, it cannot open a controller's frames,
+  and its answers do not open with the key, so the controller says so (`an
+  answer that does not open with the key`) rather than believing them. The
+  key is the whole of the check, both ways. Two names can also land on one
+  port; the formula has 64k values.
+
+Nothing is written anywhere and nothing is looked up: ARexx's
+`ADDRESS 'PAGESTREAM'` looked a name up in a list the whole machine shared;
+here both ends agree on the port's name.
+
+## `rexx`: run Rexx here, reach applications from it
+
+[rexx.ae](rexx.ae) embeds RexxAE and runs Rexx itself; `rexx send`
+([sender.ae](sender.ae)) passes Rexx to an application to run there and
+does not run any here.
+
+```sh
+./build/rexx SCRIPT                           # a script, run here (- for stdin)
+./build/rexx do LINE run FILE ...             # lines and scripts, run here, one session
+./build/rexx at Spraedsheet FILE              # a whole script sent to a sae application by name
+./build/rexx send [--port:PORT] [--auth:REF] SCRIPT      # a script, run there
+./build/rexx send [--port:PORT] [--auth:REF] OPERATION...
+```
+
+`rexx send`'s operations are `do LINE`, `run FILE`, `load FILE` (a script
+into the session), `value EXPR`, `command TEXT`, `reset`, `wait MS` and
+`repl`; FILE may be `-` for stdin. `rexx do` and `run` steps share one
+RexxAE session, so a long-running controller alternates between single
+commands and whole scripts.
+
+A script run by `rexx` names applications with RexxJS's registration form,
+`ADDRESS "target" [AUTH "..."] AS name`, the target being a port or a sae
+application's name:
+
+```rexx
+ADDRESS "port:draw" AUTH "draw" AS DRAW   /* Draw, at a port, with a key reference */
+ADDRESS "Spraedsheet" AS SHEET            /* a sae application, by its name */
 ```
 
 RexxAE records the name, its target and its AUTH and leaves their meaning to
-the host (`rexxae_environment_target`, `rexxae_environment_auth`). `drive`
-connects to the port with the key the reference leads to, or reads the
-application's courier file and goes by what it names: the sealed wire
-(`tcp://`), or sae's sealed control bus (`http://`, see
-[below](#see-also-spraedsheet)). A wire connection is kept open for as long
-as `drive` runs.
+the host (`rexxae_environment_target`, `rexxae_environment_auth`). `rexx`
+connects to the port with the key the reference leads to, kept open for as
+long as it runs, or reads a sae application's courier file and uses its
+sealed control bus ([below](#see-also-spraedsheet)).
 
-| In a script run by `drive` | What happens |
+| In a script run by `rexx` | What happens |
 |---|---|
 | `ADDRESS DRAW 'add square 50 50 40'` | That one command goes to Draw. `RC`, `RESULT` and `ERRORTEXT` are Draw's answer; `RC` 2 when it cannot be reached. The script carries on. |
 | `ASK('draw', 'SHAPES()')` | An expression worked out there. The answer keeps its type, so an array goes straight into `DO ... OVER` here. A failure is an error at that line. |
@@ -185,26 +180,26 @@ as `drive` runs.
 | `ADDRESS "port:..." AS P` with no `AUTH`, a reference with no key behind it, another key | `RC` 2, and `ERRORTEXT` says which. |
 | `ADDRESS "http://..." AS U`, or a name with `AUTH "..."` | `RC` 2: this host reaches applications at a port or by name, and a name's key is in its courier file. |
 
-```sh
-./build/remote/drive run examples/remote/scripts/shapes.rexx
-./build/remote/drive do 'ADDRESS "Draw" AS DRAW' do "SAY ARRAY_LENGTH(ASK('draw', 'SHAPES()'))"
-./build/remote/drive at Draw examples/draw/scripts/report.rexx
-```
-
-`drive do`, `run` and `at` can be mixed in any order on one command line;
-the `do` and `run` steps share one RexxAE session, so a long-running
-controller alternates between single commands and whole scripts the same
-way. `drive at NAME FILE` sends a whole program as it is, in that
-application's dialect.
-
 ## See also: Spraedsheet
 
 [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet) is a compatible
 sibling, not a RexxAE example: a sae application whose interpreter is
-RexxJS. `drive` reaches it by its name over sae's sealed control bus
+RexxJS. `rexx` reaches it by its name over sae's sealed control bus
 ([sheetbus.ae](sheetbus.ae), the steps of sae's `sae-bus`; nothing else needs
 to be installed), so one RexxAE script can read Draw and write into
-Spraedsheet. [scripts/tosheet.rexx](scripts/tosheet.rexx) writes each shape's
+Spraedsheet.
+
+A sae application, when it starts, writes a **courier file**: where its
+control bus listens and a key made fresh for this launch
+([sae docs/control-bus.md](https://github.com/aether-lang-dev/sae-it-aint-so/blob/main/docs/control-bus.md)).
+It is `<the application's data folder>/.control-bus`
+(`~/Library/Application Support/<name>` on macOS, `~/.local/share/<name>`
+elsewhere), JSON with `url` and `key`, readable by this user only, and
+removed when the application stops. No `AUTH`: the key is in the file. This
+is a service locator kept to one user: whoever can read this user's files
+can drive the application. Draw writes none; it is reached at its port.
+
+[scripts/tosheet.rexx](scripts/tosheet.rexx) writes each shape's
 kind and size into the sheet, has Spraedsheet total the sizes with a formula,
 and compares that total with its own; [ledger.rexx](scripts/ledger.rexx),
 [fill.rexx](scripts/fill.rexx) and [quotes.rexx](scripts/quotes.rexx) talk to
@@ -243,13 +238,13 @@ name as the target is a RexxAE addition, suggested for RexxJS in
 
 | File | What it is |
 |---|---|
-| [server.ae](server.ae) | The application's side: listens at its port or writes its courier file, gives each connected controller its turn. Draw calls it from a window timer, or its own loop when headless. |
+| [server.ae](server.ae) | The application's side: listens at its port, gives each connected controller its turn. Draw calls it from a window timer, or its own loop when headless. |
 | [protocol.ae](protocol.ae) | One controller's conversation, without a socket: frames in, answers out. |
 | [session.ae](session.ae) | Runs submitted Rexx on RexxAE against the drawing: the step loop, the mounted functions, the limits, and single commands. |
 | [client.ae](client.ae) | A controller's connection, for any Aether program. |
-| [send.ae](send.ae) | A controller that passes text along and does not link RexxAE. |
-| [drive.ae](drive.ae) | A controller that embeds RexxAE; its scripts name what they reach. |
-| [courier.ae](courier.ae) | The courier file: where it lives, writing it privately, reading it. |
+| [rexx.ae](rexx.ae) | `rexx`: embeds RexxAE and runs scripts here; they name what they reach. |
+| [sender.ae](sender.ae) | `rexx send`: passes Rexx along to an application at a port, and runs none here. |
+| [courier.ae](courier.ae) | A sae application's courier file: where it lives, reading it. |
 | [portname.ae](portname.ae) | `port:` targets: a number, or a name by the port-calculator formula (as `PORT_FOR`). |
 | [secrets.ae](secrets.ae) | Where an `AUTH` reference leads: the one function a developer replaces. |
 | [sealed.ae](sealed.ae), [secure_channel.ae](secure_channel.ae) | Sealing and opening frames; refusing stale and replayed ones. |

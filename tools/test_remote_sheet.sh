@@ -1,26 +1,26 @@
 #!/bin/sh
-# The controller (drive, RexxAE) reaching Spraedsheet (RexxJS, a sae
+# The controller (rexx, RexxAE) reaching Spraedsheet (RexxJS, a sae
 # application) by its name, through Spraedsheet's courier file and sealed
-# control bus, and then Draw beside it, headless: three processes. Needs
-# `make remote` (tools/test_remote_sheet.sh build/remote build/draw/draw),
+# control bus, and then Draw beside it, headless, at a port: three
+# processes. Needs `make remote` (tools/test_remote_sheet.sh build/rexx build/draw/draw),
 # a built sae and a spraedsheet checkout:
 #   SAE_DIR          sae's checkout (default ../sae), with target/build/bin/sae
 #   SPRAEDSHEET_DIR  spraedsheet's checkout (default ../spraedsheet)
 # Exits 3, having checked nothing, when those are not there: that is not a
-# pass. HOME is a scratch folder for drive and Draw, and
-# Spraedsheet's data folder is the one drive looks in under it, so no
+# pass. HOME is a scratch folder for rexx and Draw, and
+# Spraedsheet's data folder is the one rexx looks in under it, so no
 # courier file is written anywhere else. Spraedsheet has no window
 # (AETHER_UI_HEADLESS=1).
 set -u
-DIR="$(cd "${1:-build/remote}" && pwd)"
-DRIVE="$DIR/drive"
+REXX_ARG="${1:-build/rexx}"
+REXX="$(cd "$(dirname "$REXX_ARG")" && pwd)/$(basename "$REXX_ARG")"
 APP_ARG="${2:-build/draw/draw}"
 DRAW="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SAE_DIR="$(cd "${SAE_DIR:-$HERE/../sae}" 2>/dev/null && pwd)"
 SPRAEDSHEET_DIR="$(cd "${SPRAEDSHEET_DIR:-$HERE/../spraedsheet}" 2>/dev/null && pwd)"
 SCRIPTS="$HERE/examples/remote/scripts"
-[ -x "$DRIVE" ] && [ -x "$DRAW" ] || { echo "run 'make remote' first"; exit 2; }
+[ -x "$REXX" ] && [ -x "$DRAW" ] || { echo "run 'make remote' first"; exit 2; }
 if [ -z "$SAE_DIR" ] || [ -z "$SPRAEDSHEET_DIR" ] || [ ! -x "$SAE_DIR/target/build/bin/sae" ] || [ ! -d "$SPRAEDSHEET_DIR/app" ]; then
     echo "NOT RUN: needs a built sae (SAE_DIR) and a spraedsheet checkout (SPRAEDSHEET_DIR)"
     exit 3
@@ -62,31 +62,35 @@ check() {
 
 check "one command there, the application named by the script; RC and RESULT here" 0 "0 7
 42" -- \
-    "$DRIVE" do 'ADDRESS "Spraedsheet" AS SHEET' do "'SETCELL(\"A9\", \"7\")'" do 'SAY RC RESULT' do "SAY ASK('sheet', 'GETCELL(\"A9\")') * 6"
+    "$REXX" do 'ADDRESS "Spraedsheet" AS SHEET' do "'SETCELL(\"A9\", \"7\")'" do 'SAY RC RESULT' do "SAY ASK('sheet', 'GETCELL(\"A9\")') * 6"
 check "a RexxAE script that sends commands and a whole program" 0 "total, as RESULT: 42
 total plus one, worked out by RexxAE: 43
 RC 1 - Function NOSUCH is not available: See https://rexxjs.org/functions/missing/ for help with missing functions and REQUIRE.
 spraedsheet said: squares written
 the program came to 9" -- \
-    "$DRIVE" run "$SCRIPTS/ledger.rexx"
+    "$REXX" run "$SCRIPTS/ledger.rexx"
 check "a whole RexxJS program from stdin, sent as it is" 0 "column D filled, total 250" -- \
-    sh -c "\"$DRIVE\" at Spraedsheet - < \"$SCRIPTS/fill.rexx\""
+    sh -c "\"$REXX\" at Spraedsheet - < \"$SCRIPTS/fill.rexx\""
 check "the sheet kept what that program wrote" 0 "250" -- \
-    "$DRIVE" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'GETCELL(\"D5\")')"
+    "$REXX" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'GETCELL(\"D5\")')"
 check "quotes and backslashes in a program arrive as written" 0 "it's \"a\\b\"
 don't" -- \
-    "$DRIVE" at Spraedsheet "$SCRIPTS/quotes.rexx"
+    "$REXX" at Spraedsheet "$SCRIPTS/quotes.rexx"
 check "a program that fails part way is refused whole" 1 "Subroutine 'BOGUS' not found (nothing it did was kept)" -- \
-    sh -c "printf 'CALL SETCELL \"E1\", 5\nCALL BOGUS\n' | \"$DRIVE\" at Spraedsheet -"
+    sh -c "printf 'CALL SETCELL \"E1\", 5\nCALL BOGUS\n' | \"$REXX\" at Spraedsheet -"
 check "and left nothing behind" 0 "[]" -- \
-    "$DRIVE" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY '[' || ASK('sheet', 'GETCELL(\"E1\")') || ']'"
+    "$REXX" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY '[' || ASK('sheet', 'GETCELL(\"E1\")') || ']'"
 check "a failed ASK is an error at its line" 1 "line 1: Function NOSUCH is not available: See https://rexxjs.org/functions/missing/ for help with missing functions and REQUIRE." -- \
-    "$DRIVE" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'NOSUCH(1)')"
+    "$REXX" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'NOSUCH(1)')"
 
 # Three processes: Draw (RexxAE) is started too, headless, and one script in
 # the controller names both, reads the one and writes into the other.
 printf 'square 100 100 40\ncircle 200 150 30\ntriangle 300 100 50\n' > "$WORK/pic.txt"
-"$DRAW" "$WORK/pic.txt" --headless > "$WORK/draw.log" 2>&1 &
+# At this run's own port, so a Draw already open is not met.
+PNAME="rexxae-sheet-test-$$"
+DRAW_KEY="a-key-the-developer-chose-$$"
+export DRAW_KEY
+"$DRAW" --port:"$PNAME" --auth:draw --headless "$WORK/pic.txt" > "$WORK/draw.log" 2>&1 &
 ROOM_PID=$!
 tries=0
 while ! grep -q 'listening' "$WORK/draw.log" 2>/dev/null; do
@@ -95,14 +99,14 @@ while ! grep -q 'listening' "$WORK/draw.log" 2>/dev/null; do
     sleep 0.1
 done
 check "Draw takes a program sent to it" 0 "1 squares, 1 circles, 1 triangles" -- \
-    "$DRIVE" at Draw "$HERE/examples/draw/scripts/report.rexx"
+    "$REXX" send --port:"$PNAME" --auth:draw "$HERE/examples/draw/scripts/report.rexx"
 check "one script names both, reads Draw and writes Spraedsheet; the totals agree" 0 "3 shapes written to the sheet
 total size worked out here: 120
 total size worked out by the sheet: 120
 they agree" -- \
-    "$DRIVE" run "$SCRIPTS/tosheet.rexx"
+    sh -c "sed 's/port:draw/port:$PNAME/' \"$SCRIPTS/tosheet.rexx\" | \"$REXX\" -"
 check "what it wrote is in the sheet" 0 "triangle 50" -- \
-    "$DRIVE" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'GETCELL(\"A3\")') ASK('sheet', 'GETCELL(\"B3\")')"
+    "$REXX" do 'ADDRESS "Spraedsheet" AS SHEET' do "SAY ASK('sheet', 'GETCELL(\"A3\")') ASK('sheet', 'GETCELL(\"B3\")')"
 
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
-echo "all passed: RexxAE in the controller and in Draw, RexxJS in Spraedsheet, each found by its name"
+echo "all passed: RexxAE in the controller and in Draw (at a port), RexxJS in Spraedsheet (by its name)"

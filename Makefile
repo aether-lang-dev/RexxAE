@@ -249,24 +249,21 @@ build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
 
 
 # The remote example: Draw (examples/draw), an aether-ui application
-# embedding the compiled library, and controllers in other processes that
-# find it by its name through its courier file, or at a port with a key
-# reference, and send it Rexx over a sealed wire. `drive` is a controller
-# that embeds RexxAE itself; its scripts name the applications they reach
-# (ADDRESS "Draw" AS CANVAS). Not part of `make test`; `make remote-test`
+# embedding the compiled library, listening at a port with a key, and
+# build/rexx in other processes: `rexx send --port:draw ...` sends it Rexx
+# over a sealed wire, and `rexx SCRIPT` runs a script on RexxAE that names
+# what it reaches (ADDRESS "port:draw" AUTH "draw" AS DRAW). Not part of
+# `make test`; `make remote-test`
 # runs the specs, which need no aether-ui, and then the processes
 # (tools/test_remote.sh), with Draw headless.
 .PHONY: remote remote-test remote-sheet-test
 REMOTE_SRC := $(wildcard examples/remote/*.ae) examples/draw/doc.ae
-remote: build/draw/draw build/remote/send build/remote/drive build/remote/test_remote build/remote/test_draw_doc
+remote: build/draw/draw build/rexx build/remote/test_remote build/remote/test_draw_doc
 
 build/remote:
 	mkdir -p $@
 
-build/remote/send: examples/remote/send.ae $(REMOTE_SRC) | build/remote
-	$(AE) build $< -o $@
-
-build/remote/drive: examples/remote/drive.ae $(REMOTE_SRC) $(LIB) | build/remote
+build/rexx: examples/remote/rexx.ae $(REMOTE_SRC) $(LIB)
 	$(AE) build $< --lib $(abspath build) -o $@
 
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
@@ -278,14 +275,14 @@ build/remote/test_draw_doc: tests/test_draw_doc.ae examples/draw/doc.ae | build/
 remote-test: remote
 	./build/remote/test_draw_doc
 	./build/remote/test_remote
-	sh tools/test_remote.sh build/remote build/draw/draw
+	sh tools/test_remote.sh build/rexx build/draw/draw
 
-# drive reaching Spraedsheet, a sae application, by its name, and Draw
-# beside it. Needs a built sae and a spraedsheet checkout (SAE_DIR,
+# rexx reaching Spraedsheet, a sae application, by its name, and Draw
+# beside it at a port. Needs a built sae and a spraedsheet checkout (SAE_DIR,
 # SPRAEDSHEET_DIR; default beside this one). Exits 3, not 0, when they are
 # missing.
 remote-sheet-test: remote
-	sh tools/test_remote_sheet.sh build/remote build/draw/draw
+	sh tools/test_remote_sheet.sh build/rexx build/draw/draw
 
 build/test_require: examples/require/modules.ae
 

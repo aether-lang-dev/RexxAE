@@ -70,26 +70,26 @@ function_call(drawing: ptr, ctx: ptr) {
         return
     }
     given = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
-    // A number, or text that is one (RESULT is text): never an object.
+    // An id, shape-N, or its number: text or a number, never an object.
     kind = rexxae.rexxae_argument_type(ctx, 0)
     if kind != 2 && kind != 3 {
-        answered(drawing, "SHAPE: takes a shape's number")
-        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
+        answered(drawing, "SHAPE: takes a shape, such as shape-1")
+        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape, such as shape-1")
         return
     }
-    id, err = string.to_int(given)
-    if err != "" {
-        answered(drawing, "SHAPE(${given}): takes a shape's number")
-        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
+    id, ok = doc.parse_id(given)
+    if !ok {
+        answered(drawing, "SHAPE(${given}): takes a shape, such as shape-1")
+        rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape, such as shape-1")
         return
     }
     answer = doc.shape_json(drawing, id)
-    answered(drawing, "SHAPE(${id}): ${answer}")
+    answered(drawing, "SHAPE(${doc.id_text(id)}): ${answer}")
     rexxae.rexxae_reply_value(ctx, answer, "")
 }
 
 // The drawing's journal, when a window keeps one, gets each script's
-// TRACE R (every clause, with its values) and, marked ==>, what the drawing
+// TRACE R (every clause, with its values) and, marked <<<, what the drawing
 // answered to a command or function: a window shows the Rexx at work.
 const TRACE_MODE = "R"
 
@@ -148,11 +148,14 @@ shown(drawing: ptr, heading: string, source: string) {
         doc.note(drawing, string.substring(text, 1, string.index_of(text, " */\n") + 3))
     }
 }
-answered(drawing: ptr, what: string) { doc.note(drawing, "       ==> ${what}") }
+answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Draw: ${what}") }
+
+// A command's reply as the script sees it: RC and, when there is one,
+// RESULT or ERRORTEXT.
 answer_text(rc: int, result: string, error: string) -> string {
-    if rc != 0 { return error }
-    if result == "" { return "done" }
-    return "\"${result}\""
+    if rc != 0 { return "RC ${rc}, ERRORTEXT \"${error}\"" }
+    if result == "" { return "RC 0" }
+    return "RC 0, RESULT \"${result}\""
 }
 
 // Run `ctx` to its end. Each SAY is emitted as it happens (or kept in
@@ -190,7 +193,7 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
                 answered(drawing, answer_text(rc, result, error))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
-                answered(drawing, "no '${address}' environment here")
+                answered(drawing, answer_text(13, "", "no '${address}' environment here"))
                 rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS DRAW")
             }
         }

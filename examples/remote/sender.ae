@@ -1,30 +1,34 @@
-// A controller. It finds an application (Draw, by default) by its name, or at a
-// port with a key reference, connects and sends Rexx, one connection for
-// all its operations, so `do` lines share variables. It only passes text
-// along: it does not link RexxAE.
+// `rexx send`: a controller that finds an application (Draw, by default)
+// at a port and sends it Rexx, one connection for all its operations, so
+// `do` lines share variables. It only passes text along: Draw runs it.
 //
-//   send do 'x = 6 * 7' do 'SAY x'      lines into one session
-//   send run -                          a whole script from stdin, on its own
-//   send load FILE do 'SAY total'       a whole script into the session
-//   send value 'SHAPES()'               an expression's value, as JSON
-//   send command 'add square 50 50 40'  one command to the application:
+//   rexx send --port:draw row.rexx            a script, run there on its own
+//   rexx send --port:draw do 'x = 6 * 7' do 'SAY x'    lines into one session
+//   rexx send --port:draw run -               a script from stdin
+//   rexx send --port:draw load FILE do 'SAY total'     a script into the session
+//   rexx send --port:draw value 'SHAPES()'    an expression's value, as JSON
+//   rexx send --port:draw command 'add square 50 50 40'
+//                                       one command to the application:
 //                                       RESULT printed, or ERRORTEXT on
 //                                       stderr and RC as the exit code
-//   send reset                          forget the session's variables
-//   send repl                           type Rexx at a prompt, line by line,
+//   rexx send --port:draw reset         forget the session's variables
+//   rexx send --port:draw repl          type Rexx at a prompt, line by line,
 //                                       into one session; :help lists the rest
-//   send do 'x = 1' wait 2000 do 'SAY x'    stay connected, idle, 2 seconds
-//   send --app NAME ...                 another application (default Draw)
-//   send --port draw --auth draw ...
-//                                       at a port (a number, or a name by the
-//                                       port-calculator formula), with the
-//                                       key the reference names (secrets.ae)
+//   rexx send --port:draw do 'x = 1' wait 2000 do 'SAY x'
+//                                       stay connected, idle, 2 seconds
+//
+// --port:PORT is a number, or a name made a number by the port-calculator
+// formula (PORT_FOR); `draw` when not given. The key is the one --auth:REF
+// names, or without it the port's name (--port:draw reads DRAW_KEY;
+// secrets.ae).
 import std.io
 import std.os
 import std.string
 import examples.remote.client
 import examples.remote.portname
 import examples.remote.secrets
+
+exports(main_from)
 
 extern aether_sleep_ms(ms: int)
 
@@ -54,7 +58,7 @@ out(text: string) { io.stdout_write("${text}\n") }
 // connection is lost. A line that fails is reported and the session carries on.
 repl(link: ptr, app: string) -> int {
     prompt = io.is_terminal(0) && io.is_terminal(1)
-    if prompt { out("${app}, Rexx line by line; :help for more") }
+    if prompt { out("Rexx to ${app}, line by line; :help for more") }
     say_line = | text: string | { out(text) }
     block = ""
     in_block = false
@@ -115,39 +119,48 @@ repl(link: ptr, app: string) -> int {
 }
 
 usage() -> int {
-    io.stderr_write("usage: send [--app NAME | --port PORT_OR_NAME --auth KEY_REFERENCE] (do LINE | run FILE | load FILE | value EXPR | command TEXT | wait MS | reset | repl)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: rexx send [--port:PORT] [--auth:REF] (SCRIPT | (do LINE | run FILE | load FILE | value EXPR | command TEXT | wait MS | reset | repl)...)   FILE may be - for stdin\n")
     return 2
 }
 
-main() {
+op_words() -> string { return " do run load value command wait reset repl " }
+
+// The command line from argument `first` on. Returns the exit code.
+main_from(first: int) -> int {
     count = os.args_count()
-    app = "Draw"
-    port_given = ""
+    port_given = "draw"
     ref = ""
-    i = 1
-    while i + 1 < count && string.starts_with(os.args_get(i), "--") == 1 {
+    i = first
+    while i < count && string.starts_with(os.args_get(i), "--") == 1 {
         flag = os.args_get(i)
-        if flag == "--app" { app = os.args_get(i + 1) }
-        else if flag == "--port" { port_given = os.args_get(i + 1) }
-        else if flag == "--auth" { ref = os.args_get(i + 1) }
+        if string.starts_with(flag, "--port:") == 1 { port_given = string.substring(flag, 7, string.length(flag)) }
+        else if string.starts_with(flag, "--auth:") == 1 { ref = string.substring(flag, 7, string.length(flag)) }
         else { return usage() }
-        i = i + 2
+        i = i + 1
     }
-    if i >= count || (port_given == "") != (ref == "") { return usage() }
-    link = null
-    err = ""
-    if port_given != "" {
-        port, perr = portname.parse(port_given)
-        if perr != "" { io.stderr_write("${perr}\n"); return 2 }
-        key, kerr = secrets.key_for(ref)
-        if kerr != "" { io.stderr_write("${kerr}\n"); return 1 }
-        link, err = client.open_port(port, key)
-    } else {
-        link, err = client.open(app)
+    if i >= count { return usage() }
+    if ref == "" {
+        ref = secrets.ref_for_port(port_given)
+        if ref == "" { io.stderr_write("--port:${port_given} needs --auth:REF, the reference its key is found by\n"); return 2 }
     }
+    port, perr = portname.parse(port_given)
+    if perr != "" { io.stderr_write("${perr}\n"); return 2 }
+    key, kerr = secrets.key_for(ref)
+    if kerr != "" { io.stderr_write("${kerr}\n"); return 1 }
+    // One argument that is not an operation: a script to run there.
+    lone = ""
+    if i + 1 == count && string.index_of(op_words(), " ${os.args_get(i)} ") < 0 { lone = os.args_get(i) }
+    link, err = client.open_port(port, key)
     if err != "" { io.stderr_write("${err}\n"); return 1 }
     defer client.close(link)
     print_line = | text: string | { println(text) }
+    if lone != "" {
+        script, terr = script_text(lone)
+        if terr != "" { io.stderr_write("${terr}\n"); return 1 }
+        how, exit_code, reason, _v = client.exchange(link, "run", script, print_line)
+        if how != client.OK { io.stderr_write("${reason}\n"); return 1 }
+        return exit_code
+    }
     code = 0
     while i < count {
         op = os.args_get(i)
@@ -156,7 +169,7 @@ main() {
             i = i + 1
         } else if op == "repl" {
             i = i + 1
-            if repl(link, app) != 0 { return 1 }
+            if repl(link, "--port:${port_given}") != 0 { return 1 }
             op = ""
         } else {
             if i + 1 >= count { return usage() }

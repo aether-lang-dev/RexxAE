@@ -36,7 +36,7 @@ supported toolchains and validation status.
 
 - [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet): a compatible
   sibling, a sae application whose interpreter is RexxJS. The remote
-  example's `drive` reaches it by name; see
+  example's `rexx` reaches it by name; see
   [examples/remote](../examples/remote/README.md#see-also-spraedsheet).
 
 [Dated investigations](archive/README.md) retain superseded findings and plans.

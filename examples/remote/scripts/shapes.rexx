@@ -1,4 +1,4 @@
-/* Runs on RexxAE, in the controller (drive run shapes.rexx). It names Draw,
+/* Runs on RexxAE, here (rexx shapes.rexx). It names Draw,
    in another process, at its port with a key reference; each quoted line is
    then a command to Draw, and RC and RESULT are Draw's answer. */
 ADDRESS "port:draw" AUTH "draw" AS DRAW

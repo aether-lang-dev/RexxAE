@@ -1,18 +1,20 @@
 #!/bin/sh
-# The remote example as separate real processes: Draw, headless, and
-# controllers (send, drive) that find it by its name, or at a port with a
-# key reference, and send it Rexx over its sealed wire. Needs the binaries
-# `make remote` builds: tools/test_remote.sh build/remote build/draw/draw.
-# HOME is a scratch folder for every process here, so Draw's courier file
-# is written there and nowhere else. Exits non-zero if any check differs.
+# The remote example as separate real processes: Draw, headless, listening
+# at a port with a key, and controllers (`rexx send`, which passes text
+# along, and `rexx`, which runs Rexx here and reaches Draw from it) that
+# send it Rexx over its sealed wire. Needs the binaries `make remote`
+# builds: tools/test_remote.sh build/rexx build/draw/draw. The port's name
+# is this run's own, so two runs (or a Draw already open) do not meet; its
+# number is the port-calculator formula's, worked out here apart from the
+# engine. HOME is a scratch folder for every process here. Exits non-zero
+# if any check differs.
 set -u
-DIR="$(cd "${1:-build/remote}" && pwd)"
+REXX_ARG="${1:-build/rexx}"
+REXX="$(cd "$(dirname "$REXX_ARG")" && pwd)/$(basename "$REXX_ARG")"
 APP_ARG="${2:-build/draw/draw}"
 APP="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
-SEND="$DIR/send"
-DRIVE="$DIR/drive"
 SCRIPTS="$(cd "$(dirname "$0")/../examples/draw/scripts" && pwd)"
-[ -x "$APP" ] && [ -x "$SEND" ] && [ -x "$DRIVE" ] || { echo "run 'make remote' first"; exit 2; }
+[ -x "$APP" ] && [ -x "$REXX" ] || { echo "run 'make remote' first"; exit 2; }
 
 WORK="$(mktemp -d)"
 HOME="$WORK"
@@ -21,10 +23,25 @@ case "$(uname -s)" in
     Darwin) DATA="$HOME/Library/Application Support" ;;
     *) DATA="$HOME/.local/share" ;;
 esac
-COURIER="$DATA/Draw/.control-bus"
+PNAME="rexxae-remote-test-$$"
+P="$(python3 -c "
+import sys
+c=0
+for b in sys.argv[1].lower().encode():
+    c^=b
+    for _ in range(8): c=(c>>1)^0xA001 if c&1 else c>>1
+print(c+1024 if c<1024 else c)" "$PNAME")"
+DRAW_KEY="a-key-the-developer-chose-$$"
+OTHER_KEY="another-key-entirely-$$"
+SHORT_KEY="short"
+export DRAW_KEY OTHER_KEY SHORT_KEY
+# `rexx send` at this run's port, with the key 'draw' refers to; and `rexx`.
+SEND="$WORK/send"
+printf '#!/bin/sh\nexec "%s" send --port:%s --auth:draw "$@"\n' "$REXX" "$PNAME" > "$SEND"
+chmod +x "$SEND"
 PIC="$WORK/pic.txt"
 printf 'square 100 100 40\n' > "$PIC"
-"$APP" "$PIC" --headless > "$WORK/app.log" 2>&1 &
+"$APP" --port:"$PNAME" --auth:draw --headless "$PIC" > "$WORK/app.log" 2>&1 &
 APP_PID=$!
 trap 'kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 
@@ -50,33 +67,45 @@ check() {
     fi
 }
 
-# The courier file, as sae's control bus writes its own.
-mode="$(ls -l "$COURIER" | cut -c1-10)"
-check "the courier file is readable by this user only" 0 "-rw-------" -- echo "$mode"
-check "it names a loopback address and a key, and nothing else" 0 "key url tcp://127.0.0.1" -- \
-    python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(' '.join(sorted(d)), d['url'].rsplit(':',1)[0])" "$COURIER"
-check "a second Draw will not start beside it" 1 "draw: another Draw is running ($COURIER)" -- \
-    "$APP" "$WORK/other.txt" --headless
+# Where it listens: the port it was given, with the key its reference names.
+check "it says where, and which reference its key came from" 0 "draw: listening on 127.0.0.1:$P, with the key 'draw' refers to" -- \
+    cat "$WORK/app.log"
+check "nothing is written in its data folder" 0 "none" -- \
+    sh -c "[ -e \"$DATA/Draw\" ] && echo there || echo none"
+"$APP" --port:"$PNAME" --auth:draw --headless "$WORK/port2.txt" > "$WORK/second.log" 2>&1
+second=$?
+check "a second Draw cannot take the same port" 1 "draw: cannot listen on 127.0.0.1:$P" -- \
+    sh -c "cut -d: -f1-3 \"$WORK/second.log\"; exit $second"
+check "a key shorter than 16 characters is not taken" 1 "draw: the key in SHORT_KEY is shorter than 16 characters" -- \
+    "$APP" --port:"$PNAME" --auth:short --headless "$WORK/port.txt"
+check "an unset key is named, not guessed" 1 "draw: no key for 'unset': UNSET_KEY is not set" -- \
+    "$APP" --port:"$PNAME" --auth:unset --headless "$WORK/port.txt"
+check "without --auth, the port's name is the key's reference" 1 "draw: no key for 'nokey_here': NOKEY_HERE_KEY is not set" -- \
+    "$APP" --port:nokey-here --headless "$WORK/port.txt"
+check "a port given as a number needs --auth" 2 "draw: --port:$P needs --auth:REF, the reference its key is found by" -- \
+    "$APP" --port:"$P" --headless "$WORK/port.txt"
+check "the old --port NAME form is refused with the usage" 2 "usage: draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]" -- \
+    "$APP" --port draw --headless "$WORK/port.txt"
 
 # send: a controller that passes text along.
 check "lines in one connection share variables" 0 "x is 42" -- \
     "$SEND" do 'x = 6 * 7' do "SAY 'x is' x"
 check "another connection does not see them" 0 "X" -- \
     "$SEND" do 'SAY x'
-check "a whole script from stdin adds a row of shapes" 0 "triangle 2 at 120
-triangle 3 at 240
-triangle 4 at 360
-triangle 5 at 480
+check "a whole script from stdin adds a row of shapes" 0 "shape-2 at 120
+shape-3 at 240
+shape-4 at 360
+shape-5 at 480
 the drawing has 5 shapes" -- \
     sh -c "\"$SEND\" run - < \"$SCRIPTS/row.rexx\""
 check "a value comes back as JSON" 0 '5
-{"id":1,"kind":"square","x":100,"y":100,"size":40}' -- \
+{"id":"shape-1","kind":"square","x":100,"y":100,"size":40}' -- \
     "$SEND" value 'ARRAY_LENGTH(SHAPES())' value 'SHAPE(1)'
 check "a script reads the drawing through SHAPES()" 0 "1 squares, 0 circles, 4 triangles" -- \
     "$SEND" run "$SCRIPTS/report.rexx"
-check "a command comes back with Draw's RESULT" 0 "6" -- \
+check "a command comes back with Draw's RESULT" 0 "shape-6" -- \
     "$SEND" command 'add circle 320 200 30'
-check "a command Draw refuses comes back with its RC and ERRORTEXT" 4 "no shape 99" -- \
+check "a command Draw refuses comes back with its RC and ERRORTEXT" 4 "no shape-99" -- \
     "$SEND" command 'get 99'
 check "a script's EXIT code comes back" 3 "" -- \
     "$SEND" do 'EXIT 3'
@@ -113,21 +142,19 @@ triangle 560 70 50
 circle 80 170 30" -- \
     sh -c "\"$SEND\" run \"$SCRIPTS/tidy.rexx\" && sleep 0.3 && cat \"$PIC\""
 
-# Without the key: a line in clear, and a courier file with another key.
-PORT="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['url'].rsplit(':',1)[1])" "$COURIER")"
+# Without the key: a line in clear, and a controller holding another key.
 check "a line in clear is refused, in clear" 0 "REFUSED a frame that does not open with the application's key (malformed)" -- \
     python3 -c "
 import socket,sys
 s=socket.create_connection(('127.0.0.1',int(sys.argv[1])))
 s.sendall(b'{\"op\":\"do\",\"text\":\"SAY 1\"}\n')
-print(s.makefile().readline().strip())" "$PORT"
-cp "$COURIER" "$WORK/courier.saved"
-python3 -c "
-import json,sys
-p=sys.argv[1]; d=json.load(open(p)); d['key']='not-this-launch-key00'; open(p,'w').write(json.dumps(d))" "$COURIER"
+print(s.makefile().readline().strip())" "$P"
 check "a controller holding another key is refused" 1 "refused: a frame that does not open with the application's key (bad_key)" -- \
-    "$SEND" do 'SAY 1'
-cp "$WORK/courier.saved" "$COURIER"
+    "$REXX" send --port:"$PNAME" --auth:other do 'SAY 1'
+check "rexx send: the port by its number reaches the same drawing" 0 "x is 42" -- \
+    "$REXX" send --port:"$P" --auth:draw do 'x = 6 * 7' do "SAY 'x is' x"
+check "rexx send: a script given alone runs there" 0 "1 squares, 1 circles, 4 triangles" -- \
+    "$SEND" "$SCRIPTS/report.rexx"
 
 # Two controllers connected at once: the first stays connected, idle, while
 # the second comes and goes; each has its own variables, both see the drawing.
@@ -135,104 +162,59 @@ cp "$WORK/courier.saved" "$COURIER"
 FIRST_PID=$!
 sleep 0.5
 check "a second controller is served while the first stays connected" 0 "MINE
-1
-2" -- \
+shape-1
+shape-2" -- \
     "$SEND" do 'SAY mine' command 'add square 10 10 10' command 'add square 20 20 10'
 wait "$FIRST_PID"
 check "the first kept its variables and sees what the second did" 0 "
 first 2" -- \
     cat "$WORK/first.out"
 
-# drive: a controller that embeds RexxAE. Its script names Draw by its name;
-# each quoted line is then a command to Draw, and ASK and RUN_AT run Rexx
-# there, on one connection.
-check "drive: a command to Draw; Draw's RC and RESULT come back here" 0 "0 3
-4 no shape 99" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "'add circle 300 200 40'" do "SAY RC RESULT" do "'get 99'" do "SAY RC ERRORTEXT"
-check "drive: ASK brings a value worked out there, typed, for arithmetic here" 0 "4" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "SAY ARRAY_LENGTH(ASK('draw', 'SHAPES()')) + 1"
-check "drive: RUN_AT sends a whole program; what it said and its exit code come back" 0 "said: hello
-said: 4
+# rexx: runs Rexx here, on RexxAE. Its script names Draw at its port with
+# a key reference; each quoted line is then a command to Draw, and ASK and
+# RUN_AT run Rexx there, on one connection.
+AT_DRAW="ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW"
+check "rexx: a command to Draw; Draw's RC and RESULT come back here" 0 "0 shape-3
+4 no shape-99" -- \
+    "$REXX" do "$AT_DRAW" do "'add circle 300 200 40'" do "SAY RC RESULT" do "'get 99'" do "SAY RC ERRORTEXT"
+check "rexx: ASK brings a value worked out there, typed, for arithmetic here" 0 "4" -- \
+    "$REXX" do "$AT_DRAW" do "SAY ARRAY_LENGTH(ASK('draw', 'SHAPES()')) + 1"
+check "rexx: RUN_AT sends a whole program; what it said and its exit code come back" 0 "said: hello
+said: shape-4
 exit 5" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "LET a = RUN_AT('draw', ['SAY ''hello''', 'ADDRESS DRAW ''add square 50 50 20''', 'SAY RESULT', 'EXIT 5'])" do "DO l OVER a.said; SAY 'said:' l; END" do "SAY 'exit' a.exit"
-check "drive at: a whole script from stdin, sent as it is" 0 "1 squares, 1 circles, 0 triangles" -- \
-    sh -c "\"$SEND\" command clear command 'add square 1 1 10' command 'add circle 2 2 10' > /dev/null && \"$DRIVE\" at Draw - < \"$SCRIPTS/report.rexx\""
-check "drive: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS SHOP" -- \
-    "$DRIVE" do "ADDRESS SHOP 'count'" do 'SAY RC ERRORTEXT'
-check "drive: an application that is not running is RC 2, and the script carries on" 0 "2 no courier file at $DATA/Elsewhere/.control-bus: is Elsewhere running?" -- \
-    "$DRIVE" do 'ADDRESS "Elsewhere" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "drive: a path is not an application name" 0 "2 '../Draw' is not an application name" -- \
-    "$DRIVE" do 'ADDRESS "../Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "drive: a URL, or AUTH with a name, is refused" 0 "2 this host reaches applications at a port or by name, not by URL
-2 an application found by name needs no AUTH: its key is in its courier file" -- \
-    "$DRIVE" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT' do 'ADDRESS "Draw" AUTH "k" AS A' do "'x'" do 'SAY RC ERRORTEXT'
-
-# Stopped: the courier file goes with it, and the key with the file.
-kill "$APP_PID"; wait "$APP_PID" 2>/dev/null
-check "stopped, Draw removes its courier file" 0 "gone" -- \
-    sh -c "[ -e \"$COURIER\" ] && echo there || echo gone"
-check "and a controller is told it is not running" 1 "no courier file at $COURIER: is Draw running?" -- \
-    "$SEND" do 'SAY 1'
-
-# At a port, with a key the reference names: nothing written, nothing looked
-# up. The port's name is this run's own, so two runs do not meet; its number
-# is the port-calculator formula's, worked out here apart from the engine.
-PNAME="rexxae-remote-test-$$"
-P="$(python3 -c "
-import sys
-c=0
-for b in sys.argv[1].lower().encode():
-    c^=b
-    for _ in range(8): c=(c>>1)^0xA001 if c&1 else c>>1
-print(c+1024 if c<1024 else c)" "$PNAME")"
-DRAW_KEY="a-key-the-developer-chose-$$"
-OTHER_KEY="another-key-entirely-$$"
-SHORT_KEY="short"
-export DRAW_KEY OTHER_KEY SHORT_KEY
-check "at a port: a key shorter than 16 characters is not taken" 1 "draw: the key in SHORT_KEY is shorter than 16 characters" -- \
-    "$APP" "$WORK/port.txt" --headless --port "$PNAME" --auth short
-check "at a port: an unset key is named, not guessed" 1 "draw: no key for 'unset': UNSET_KEY is not set" -- \
-    "$APP" "$WORK/port.txt" --headless --port "$PNAME" --auth unset
-"$APP" "$WORK/port.txt" --headless --port "$PNAME" --auth draw > "$WORK/port.log" 2>&1 &
-APP_PID=$!
-tries=0
-while ! grep -q 'listening' "$WORK/port.log" 2>/dev/null; do
-    tries=$((tries + 1))
-    [ "$tries" -gt 50 ] && { echo "FAIL: Draw did not start at a port"; cat "$WORK/port.log"; exit 1; }
-    sleep 0.1
-done
-check "at a port: it says where, and which reference its key came from" 0 "draw: listening on 127.0.0.1:$P, with the key 'draw' refers to" -- \
-    cat "$WORK/port.log"
-check "at a port: no courier file is written" 0 "none" -- \
-    sh -c "[ -e \"$COURIER\" ] && echo there || echo none"
-"$APP" "$WORK/port2.txt" --headless --port "$PNAME" --auth draw > "$WORK/second.log" 2>&1
-second=$?
-check "at a port: a second one cannot take the same port" 1 "draw: cannot listen on 127.0.0.1:$P" -- \
-    sh -c "cut -d: -f1-3 \"$WORK/second.log\"; exit $second"
-check "send: at the port by its name, then by its number, with the key reference" 0 "x is 42
-1" -- \
-    sh -c "\"$SEND\" --port \"$PNAME\" --auth draw do 'x = 6 * 7' do \"SAY 'x is' x\" && \"$SEND\" --port $P --auth draw command 'add square 5 5 10'"
-check "drive: PORT_FOR gives the number Draw is listening on" 0 "$P" -- \
-    "$DRIVE" do "SAY PORT_FOR('$PNAME')"
-check "drive: ADDRESS \"port:name\" AUTH \"ref\" AS DRAW reaches it; ASK and RUN_AT too" 0 "0 square 5 5 10
-2
-said: from the port" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW" do "'get 1'" do 'SAY RC RESULT' \
-        do "SAY ASK('draw', 'ARRAY_LENGTH(SHAPES())') + 1" \
-        do "LET a = RUN_AT('draw', 'SAY ''from the port''')" do "DO l OVER a.said; SAY 'said:' l; END"
-check "drive: the port as a number reaches the same drawing" 0 "1" -- \
-    "$DRIVE" do "ADDRESS \"port:$P\" AUTH \"draw\" AS DRAW" do "'count'" do 'SAY RESULT'
-check "drive: another key is refused by Draw" 0 "2 refused: a frame that does not open with the application's key (bad_key)" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS DRAW" do "'count'" do 'SAY RC ERRORTEXT'
-check "drive: a port without AUTH, a key not set, a bad reference and a bad port are RC 2" 0 "2 a port needs AUTH and a key reference: ADDRESS \"port:$PNAME\" AUTH \"ref\" AS S
+    "$REXX" do "$AT_DRAW" do "LET a = RUN_AT('draw', ['SAY ''hello''', 'ADDRESS DRAW ''add square 50 50 20''', 'SAY RESULT', 'EXIT 5'])" do "DO l OVER a.said; SAY 'said:' l; END" do "SAY 'exit' a.exit"
+printf '%s\n%s\n%s\n' "$AT_DRAW" "'count'" "SAY RESULT 'shapes there'" > "$WORK/count.rexx"
+check "rexx: a script given alone runs here, from stdin too" 0 "4 shapes there
+4 shapes there" -- \
+    sh -c "\"$REXX\" \"$WORK/count.rexx\" && \"$REXX\" - < \"$WORK/count.rexx\""
+check "rexx: PORT_FOR gives the number Draw is listening on" 0 "$P" -- \
+    "$REXX" do "SAY PORT_FOR('$PNAME')"
+check "rexx: the port as a number reaches the same drawing" 0 "4" -- \
+    "$REXX" do "ADDRESS \"port:$P\" AUTH \"draw\" AS DRAW" do "'count'" do 'SAY RESULT'
+check "rexx: another key is refused by Draw" 0 "2 refused: a frame that does not open with the application's key (bad_key)" -- \
+    "$REXX" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS DRAW" do "'count'" do 'SAY RC ERRORTEXT'
+check "rexx: a port without AUTH, a key not set, a bad reference and a bad port are RC 2" 0 "2 a port needs AUTH and a key reference: ADDRESS \"port:$PNAME\" AUTH \"ref\" AS S
 2 no key for 'nokey': NOKEY_KEY is not set
 2 'two words' is not a key reference (a letter, then letters, digits and '_')
 2 port 70000 is not between 1 and 65535" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AS S" do "'x'" do 'SAY RC ERRORTEXT' \
+    "$REXX" do "ADDRESS \"port:$PNAME\" AS S" do "'x'" do 'SAY RC ERRORTEXT' \
         do 'ADDRESS "port:1" AUTH "nokey" AS S' do "'x'" do 'SAY RC ERRORTEXT' \
         do 'ADDRESS "port:1" AUTH "two words" AS S' do "'x'" do 'SAY RC ERRORTEXT' \
         do 'ADDRESS "port:70000" AUTH "draw" AS S' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS SHOP" -- \
+    "$REXX" do "ADDRESS SHOP 'count'" do 'SAY RC ERRORTEXT'
+check "rexx: Draw is not found by its name; the script carries on" 0 "2 no courier file at $DATA/Draw/.control-bus: is Draw running?" -- \
+    "$REXX" do 'ADDRESS "Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a path is not an application name" 0 "2 '../Draw' is not an application name" -- \
+    "$REXX" do 'ADDRESS "../Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
+check "rexx: a URL, or AUTH with a name, is refused" 0 "2 this host reaches applications at a port or by name, not by URL
+2 an application found by name needs no AUTH: its key is in its courier file" -- \
+    "$REXX" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT' do 'ADDRESS "Spraedsheet" AUTH "k" AS A' do "'x'" do 'SAY RC ERRORTEXT'
+
+# Stopped: nothing listens at the port any more.
 kill "$APP_PID"; wait "$APP_PID" 2>/dev/null
+check "stopped, a controller is told nothing is listening" 0 "nothing listening on 127.0.0.1:$P" -- \
+    sh -c "\"$SEND\" do 'SAY 1' 2>&1 | cut -d' ' -f1-4"
 
 # Something else takes the port while Draw is not running. It cannot read
 # the controller's frame, and its answer does not open with the key, so the
@@ -252,9 +234,9 @@ while [ ! -e "$WORK/squat.up" ]; do
     tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
 done
 check "a squatter on the port gets an answer to nothing: its own does not open with the key" 0 "2 an answer that does not open with the key (bad_key)" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW" do "'add square 1 1 10 secret plans'" do 'SAY RC ERRORTEXT'
+    "$REXX" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW" do "'add square 1 1 10 secret plans'" do 'SAY RC ERRORTEXT'
 wait "$SQUAT_PID" 2>/dev/null
 check "and the squatter saw no Rexx in clear" 0 "in clear: no" -- cat "$WORK/squat.saw"
 
 if [ "$fails" -ne 0 ]; then echo "$fails failed"; exit 1; fi
-echo "all passed: separate processes, Draw found by its name and at a port"
+echo "all passed: separate processes, Draw at a port, rexx and rexx send"

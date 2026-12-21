@@ -28,7 +28,7 @@ No upstream issue has been filed for this follow-up.
 |---|---|
 | Trusted sandbox-call lifetime | Fixed by the tested toolchain. [Standalone reproducer](../tests/repros/trusted_service_repeat.ae) and [regressions](../tests/test_trusted_service.ae) cover repeated calls, restored authority and outer denial. Run `make containment memcheck`. |
 | Compiler/stdlib `@heap` annotation mismatch | Resolved; no engine workaround required. Library builds exercise the declarations. |
-| EOF-aware line input | `io.fd_read_line_status(fd)` supplies `(line, eof, err)`; `examples/remote/send.ae` reads scripts from stdin with it. The calculator console's tests of blank lines, EOF, CRLF and partial final lines went with that example on 2026-12-20. |
+| EOF-aware line input | `io.fd_read_line_status(fd)` supplies `(line, eof, err)`; `examples/remote/sender.ae` reads scripts from stdin with it. The calculator console's tests of blank lines, EOF, CRLF and partial final lines went with that example on 2026-12-20. |
 
 Old compiler versions, failure traces and standalone reproduction commands are
 in the [archived toolchain findings](archive/2026-10-19-toolchain-findings.md).

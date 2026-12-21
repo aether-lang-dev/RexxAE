@@ -1,17 +1,15 @@
-// The courier file: how an application on this machine says where it is
-// listening and what key opens it. The same file, in the same place, as
-// sae's control bus writes (sae docs/control-bus.md), so one rule finds a
-// sae application such as Spraedsheet and an Aether one such as the stock
-// room: `<the application's data folder>/.control-bus`, JSON with "url" and
-// "key", readable by this user only. The port is chosen at each launch and
-// the key is fresh for each launch, so nothing else needs to know either.
+// The courier file: how a sae application on this machine says where its
+// control bus listens and what key opens it (sae docs/control-bus.md):
+// `<the application's data folder>/.control-bus`, JSON with "url" and
+// "key", readable by this user only, the port chosen and the key made
+// fresh at each launch. `rexx` reads it to find Spraedsheet by its name.
+// Draw writes none: it listens at a port it is given (--port:draw).
 import std.fs
 import std.json
-import std.nanoid
 import std.os
 import std.string
 
-exports(data_dir, path_for, valid_name, mint_key, write_private, read)
+exports(data_dir, path_for, valid_name, read)
 
 env_(name: string) -> string {
     value = os.getenv(name)
@@ -45,34 +43,6 @@ valid_name(name: string) -> bool {
 
 // Where the application named `name` keeps its courier file.
 path_for(name: string) -> string { return "${data_dir(name)}/.control-bus" }
-
-// A fresh key from the operating system's random source (126 bits), as
-// sae's control bus makes one. "" when none could be made.
-mint_key() -> string {
-    key, err = nanoid.generate()
-    if err != "" { return "" }
-    return key
-}
-
-// Write the courier file so that only this user can ever read it: made
-// empty, made 0600, then written, then moved into place. "" or why not.
-write_private(path: string, url: string, key: string) -> string {
-    o = json.obj()
-    defer json.json_free(o)
-    json.set(o, "url", json.str(url))
-    json.set(o, "key", json.str(key))
-    text, _e = json.encode(o)
-    tmp = "${path}.tmp"
-    fs.delete(tmp)
-    e1 = fs.write(tmp, "")
-    if e1 != "" { return e1 }
-    _c, _ck, e2 = fs.chmod(tmp, 384)
-    if e2 != "" { return e2 }
-    e3 = fs.write(tmp, text)
-    if e3 != "" { return e3 }
-    _ok, _kind, e4 = fs.move(tmp, path)
-    return e4
-}
 
 // The url and key in a courier file. Returns (url, key, error).
 read(path: string) -> (string, string, string) {

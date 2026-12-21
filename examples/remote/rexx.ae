@@ -1,19 +1,17 @@
-// Process 1, as an application of its own: it embeds RexxAE and runs Rexx
-// here, and the script names the applications it wants to reach and gives
-// each a name of its own, as an ARexx script named a port. Two ways:
+// `rexx`: run Rexx here, on RexxAE, and reach applications from it. It
+// embeds RexxAE; a script names the applications it wants and gives each a
+// name of its own, as an ARexx script named a port:
 //
 //   ADDRESS "port:draw" AUTH "draw" AS DRAW
 //   ADDRESS "port:40406" AUTH "draw" AS DRAW
 //        at a port on 127.0.0.1, given as a number or as a name made a
 //        number by the port-calculator formula (PORT_FOR), with the key that
-//        AUTH refers to. Nothing is looked up to find the application, and
-//        what AUTH refers to is this application's decision (secrets.ae).
+//        AUTH refers to (secrets.ae). Nothing is looked up to find the
+//        application. This is how Draw is reached.
 //   ADDRESS "Spraedsheet" AS SHEET
-//   ADDRESS "Draw" AS DRAW
-//        by an application's name, through the courier file it wrote in its
-//        own data folder (courier.ae), as sae applications are found: this
-//        user's applications only, but a lookup all the same. No AUTH: the
-//        key is in the file.
+//        a sae application by its name, through the courier file it writes
+//        in its own data folder (courier.ae): this user's applications
+//        only, but a lookup all the same. No AUTH: the key is in the file.
 //
 // RexxAE records each name, target and AUTH (rexxae_environment_target,
 // rexxae_environment_auth); this host decides what they reach. The remote
@@ -26,10 +24,14 @@
 //   RUN_AT(name, program)   a whole program run there on its own (text, or
 //                           an array of lines); {said: [...], result, exit}
 //
-//   drive do LINE           a line of Rexx, run here
-//   drive run FILE          a script, run here (FILE may be - for stdin)
-//   drive at NAME FILE      a whole program sent to the application NAME as
-//                           it is, in its own dialect
+//   rexx SCRIPT             a script, run here (- for stdin)
+//   rexx do LINE            a line of Rexx, run here
+//   rexx run FILE           a script, run here; do and run may follow each
+//                           other, sharing variables
+//   rexx at NAME FILE       a whole script sent as it is to a sae
+//                           application by its name, and run there
+//   rexx send ...           Rexx sent to an application at a port and run
+//                           there (sender.ae): rexx send --port:draw row.rexx
 import rexxae
 import std.io
 import std.json
@@ -40,10 +42,11 @@ import examples.remote.client
 import examples.remote.courier
 import examples.remote.portname
 import examples.remote.secrets
+import examples.remote.sender
 import examples.remote.sheetbus
 
-// The open connections on the remote wire, by destination (an
-// application's name, or "port:N AUTH ref"). Passed to whatever needs them; nothing is global.
+// The open connections on the remote wire, by destination
+// ("port:N AUTH ref"). Passed to whatever needs them; nothing is global.
 struct Drive {
     links: ptr
 }
@@ -78,7 +81,7 @@ transport_of(app: string) -> (string, string, int, string) {
     if !courier.valid_name(app) { return "", "", 2, "'${app}' is not an application name" }
     url, _key, err = courier.read(courier.path_for(app))
     if err != "" { return "", "", 2, "${err}: is ${app} running?" }
-    if string.starts_with(url, "tcp://") == 1 { return app, "wire", 0, "" }
+    if string.starts_with(url, "tcp://") == 1 { return "", "", 2, "${app} is on the remote wire: reach it at its port, ADDRESS \"port:name\" AUTH \"ref\"" }
     if string.starts_with(url, "http://") == 1 { return app, "bus", 0, "" }
     return "", "", 2, "${app}'s courier file names ${url}, which this host does not know how to reach"
 }
@@ -87,18 +90,12 @@ transport_of(app: string) -> (string, string, int, string) {
 link_to(d: *Drive, dest: string) -> (ptr, string) {
     link = map.lookup(d.links, dest)
     if link != null { return link, "" }
-    opened = null
-    err = ""
-    if string.starts_with(dest, "port:") == 1 {
-        // "port:N AUTH ref", as resolve made it.
-        space = string.index_of(dest, " ")
-        port, _pe = string.to_int(string.substring(dest, 5, space))
-        key, kerr = secrets.key_for(string.substring(dest, space + 6, string.length(dest)))
-        if kerr != "" { return null, kerr }
-        opened, err = client.open_port(port, key)
-    } else {
-        opened, err = client.open(dest)
-    }
+    // "port:N AUTH ref", as resolve made it.
+    space = string.index_of(dest, " ")
+    port, _pe = string.to_int(string.substring(dest, 5, space))
+    key, kerr = secrets.key_for(string.substring(dest, space + 6, string.length(dest)))
+    if kerr != "" { return null, kerr }
+    opened, err = client.open_port(port, key)
     if err != "" { return null, err }
     map.map_put(d.links, dest, opened)
     return opened, ""
@@ -334,13 +331,16 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: drive (do LINE | run FILE | at NAME FILE)...   FILE may be - for stdin\n")
+    io.stderr_write("usage: rexx SCRIPT | rexx (do LINE | run FILE | at NAME FILE)... | rexx send ...   FILE and SCRIPT may be - for stdin\n")
     return 2
 }
 
 main() {
     count = os.args_count()
-    if count < 3 { return usage() }
+    if count >= 2 && os.args_get(1) == "send" { return sender.main_from(2) }
+    if count < 2 { return usage() }
+    first = os.args_get(1)
+    lone = count == 2 && first != "do" && first != "run" && first != "at" && string.starts_with(first, "--") != 1
     d = Drive { links: map.map_new() }
     session = rexxae.rexxae_create("")
     if session == null { return 1 }
@@ -349,6 +349,12 @@ main() {
     rexxae.rexxae_step(session, 1)
     code = 0
     i = 1
+    if lone {
+        text, err = script_text(first)
+        if err != "" { io.stderr_write("${err}\n"); code = 1 }
+        else { session, code = submit(&d, session, text) }
+        i = count
+    } else if count < 3 { code = usage() }
     while i + 1 < count && code == 0 {
         op = os.args_get(i)
         arg = os.args_get(i + 1)

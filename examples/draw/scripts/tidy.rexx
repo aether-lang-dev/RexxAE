@@ -7,7 +7,7 @@ row = 0
 n = 0
 DO s OVER SHAPES()
   'move' s.id 80 + col * 120 70 + row * 100
-  IF RC <> 0 THEN SAY 'shape' s.id 'stays:' ERRORTEXT
+  IF RC <> 0 THEN SAY s.id 'stays:' ERRORTEXT
   n = n + 1
   col = col + 1
   IF col = 5 THEN DO

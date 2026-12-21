@@ -46,7 +46,7 @@ This is an ergonomics request, not a blocker.
 ## Already supplied
 
 EOF-aware `io.fd_read_line_status(fd)` reads scripts from stdin in
-`examples/remote/send.ae`. HTTP deadlines, explicit CA files, proxy/redirect
+`examples/remote/sender.ae`. HTTP deadlines, explicit CA files, proxy/redirect
 controls, streaming reads, exact TCP grants and strict JSON parsing supported
 the calculator example while it existed. See the
 [archived review](archive/2026-10-19-stdlib-review.md) for the original EOF probe.

@@ -1,18 +1,16 @@
 // A controller's connection to an application on the remote wire (Draw,
-// in this example), for any Aether program:
-// found by the application's name through its courier file (open), or at a
-// port the controller already knows with a key it already holds
-// (open_port); opened once, then used for as long as the controller likes.
+// in this example), for any Aether program: at a port the controller
+// already knows, with a key it already holds (open_port); opened once,
+// then used for as long as the controller likes.
 // The session's variables live in the application for the connection's life.
 import std.json
 import std.string
 import std.tcp
-import examples.remote.courier
 import examples.remote.sealed
 import examples.remote.secure_channel
 import examples.remote.wire
 
-exports(open, open_port, close, exchange, OK, FAILED, LOST)
+exports(open_port, close, exchange, OK, FAILED, LOST)
 
 // How an exchange ended.
 const OK = 0 // it ran to its end
@@ -23,20 +21,6 @@ struct Link {
     sock: ptr
     pending: string
     key: string
-}
-
-// Connect to the application named `app`. Returns (link, "") or (null, why).
-open(app: string) -> (ptr, string) {
-    if !courier.valid_name(app) { return null, "'${app}' is not an application name" }
-    path = courier.path_for(app)
-    url, key, err = courier.read(path)
-    if err != "" { return null, "${err}: is ${app} running?" }
-    if string.starts_with(url, "tcp://127.0.0.1:") != 1 { return null, "${app}'s courier file names ${url}, not a remote wire" }
-    port, perr = string.to_int(string.substring(url, 16, string.length(url)))
-    if perr != "" { return null, "${app}'s courier file names ${url}" }
-    link, cerr = open_port(port, key)
-    if cerr != "" { return null, "${cerr}, where ${app}'s courier file says: has it stopped?" }
-    return link, ""
 }
 
 // Connect to 127.0.0.1:`port`, sealing with `key`. Nothing here proves who

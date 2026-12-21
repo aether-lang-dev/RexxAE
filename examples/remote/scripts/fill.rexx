@@ -1,4 +1,4 @@
-/* A RexxJS program. `drive sheet` sends it whole to Spraedsheet. */
+/* A RexxJS program. `rexx at Spraedsheet fill.rexx` sends it whole to Spraedsheet. */
 /* Nothing in it runs in the controller. */
 DO row = 1 TO 4
   CALL SETCELL "D" || row, row * 25

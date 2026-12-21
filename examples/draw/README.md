@@ -10,7 +10,8 @@ the window paints what the drawing holds.
 
 ```sh
 make draw
-./build/draw/draw shapes.txt
+export DRAW_KEY=$(openssl rand -hex 16)   # the key scripts in other processes use
+./build/draw/draw --port:draw shapes.txt
 ```
 
 The window has four buttons: Square, Circle and Triangle choose what a click
@@ -23,8 +24,9 @@ window's own or one sent from another process. **Script** lists each one as
 it arrives, before it runs: a line typed into a session as it is, a whole
 script under a heading with its lines numbered. **Trace** shows it running:
 RexxAE traces it as `TRACE R` would, every clause with its line number and
-the values it produced, once per pass of a loop, and Draw adds what it
-answered, marked `==>`:
+the values it produced, once per pass of a loop, and Draw adds its reply to
+each command or function, marked `<<<`: the RC and RESULT (or ERRORTEXT)
+the script gets back. Here `add` replies with the new shape's id:
 
 ```
 /* a script, on its own */
@@ -32,9 +34,9 @@ answered, marked `==>`:
 4 *-* DO i = 1 TO 4
 5 *-* 'add triangle' i * 120 360 50
   >>>   "add triangle 120 360 50"
-  ==> "2"
-6 *-* SAY 'triangle' RESULT 'at' i * 120
-  >>>   "triangle 2 at 120"
+  <<< Draw: RC 0, RESULT "shape-2"
+6 *-* SAY RESULT 'at' i * 120
+  >>>   "shape-2 at 120"
 5 *-* 'add triangle' i * 120 360 50
   >>>   "add triangle 240 360 50"
 ```
@@ -42,7 +44,7 @@ answered, marked `==>`:
 Both tabs number a script's lines only as wide as its longest line number
 needs; RexxAE's own trace lines pad them to six places, as classic Rexx does.
 
-A command sent with `send command`, which runs no Rexx, shows as `---`.
+A command sent with `rexx send command`, which runs no Rexx, shows as `---`.
 Each tab keeps its last 500 lines, and the divider can be dragged. **Copy**
 puts the showing tab's selection on the clipboard, or the whole tab when
 nothing is selected (on macOS, aether-ui gives Draw no Edit menu, so
@@ -52,7 +54,7 @@ and drags in the window are not listed: they are not Rexx. A script's own
 only, `TRACE OFF` nothing). The engine side is in the top-level README's Tracing section.
 
 ```
-draw FILE [SCRIPT.rexx] [--port PORT_OR_NAME --auth KEY_REFERENCE] [--headless]
+draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 ```
 
 ## Rexx in the drawing
@@ -63,17 +65,20 @@ process ([session.ae](../remote/session.ae)).
 
 | In a script | What happens |
 |---|---|
-| `'add square 120 80 40'` | A shape added: KIND, centre X and Y, SIZE. `RESULT` is its number. |
-| `'move 3 200 150'` | Shape 3's centre moved. |
-| `'resize 3 60'` | Shape 3's size changed. |
-| `'delete 3'` | Shape 3 removed. Numbers are not reused. |
-| `'get 3'` | `RESULT` is `KIND X Y SIZE`. |
+| `'add square 120 80 40'` | A shape added: KIND, centre X and Y, SIZE. `RESULT` is its id, such as `shape-3`. |
+| `'move shape-3 200 150'` | shape-3's centre moved. |
+| `'resize shape-3 60'` | shape-3's size changed. |
+| `'delete shape-3'` | shape-3 removed. Ids are not reused. |
+| `'get shape-3'` | `RESULT` is `KIND X Y SIZE`. |
 | `'count'`, `'count circle'` | `RESULT` is how many shapes, or how many of a kind. |
 | `'clear'` | Every shape removed. |
 | `'save'` | Draw writes the drawing to its file once the request is done. |
 | `SHAPES()` | Every shape, in drawing order, as an array of `{id, kind, x, y, size}`, for `DO s OVER SHAPES()`. |
-| `SHAPE(n)` | One shape as an object, or null. |
+| `SHAPE(id)` | One shape as an object, or null. |
 | `ADDRESS SYSTEM 'id'`, or any other environment | Refused with `RC` 13. |
+
+A shape's id is `shape-` and the number the canvas shows on it; commands
+and `SHAPE` also take the number alone (`'move 3 200 150'`).
 
 A command the drawing refuses (no such shape, a centre off the 640 by 420
 canvas, a size outside 4..400) sets `RC` 4 and `ERRORTEXT`, changes nothing,
@@ -94,18 +99,21 @@ after 200000 steps or 2 seconds.
 - **In the window.** `./build/draw/draw shapes.txt examples/draw/scripts/row.rexx`
   runs the script once the window is up. What it says goes to stdout and the
   status line.
-- **From another process, by name.** While it runs, Draw listens on a port
-  the operating system picks and writes the port and a fresh key to a
-  courier file only this user can read. `send` and `drive` in
-  [examples/remote](../remote/README.md) find it there by its name, `Draw`:
+- **Sent from another process.** Draw listens on 127.0.0.1 at
+  `--port:PORT`: a number, or a name made a number by the port-calculator
+  formula (`PORT_FOR`), `draw` (40406) when not given. Every frame is sealed
+  with a key: the one `--auth:REF` names, or without it the port's name,
+  so `--port:draw` reads `DRAW_KEY`. Its status line says where it
+  listens, or why it does not. `rexx send` in
+  [examples/remote](../remote/README.md) sends it Rexx:
   ```sh
-  ./build/remote/send run examples/draw/scripts/report.rexx
-  ./build/remote/send command 'add circle 320 200 30'
+  ./build/rexx send --port:draw examples/draw/scripts/report.rexx
+  ./build/rexx send --port:draw command 'add circle 320 200 30'
+  ./build/rexx send --port:draw repl     # a prompt: Rexx line by line, one session
   ```
-  `./build/remote/send repl` is a prompt: Rexx line by line, into one session.
-- **From another process, at a port.** `--port draw --auth draw` makes it
-  listen on 40406 (`PORT_FOR('draw')`) with the key that `DRAW_KEY` holds;
-  a script in `drive` then says `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
+- **Run in another process, reaching Draw.** `./build/rexx SCRIPT` runs a
+  script on RexxAE there; the script names Draw with
+  `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
 
 `--headless` serves other processes with no window, until it is stopped;
 the process tests use it.

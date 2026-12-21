@@ -18,7 +18,7 @@ import std.list
 import std.string
 
 exports(new, free, load_text, save_text, command, shapes_json, shape_json,
-    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, narrow_journal, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
+    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, narrow_journal, id_text, parse_id, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
     shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
 
 const WIDTH = 640
@@ -156,7 +156,7 @@ find(d: *Doc, id: int) -> *Shape {
 move_to(doc: ptr, id: int, x: int, y: int) -> string {
     d = doc as *Doc
     s = find(d, id)
-    if s == null { return "no shape ${id}" }
+    if s == null { return "no ${id_text(id)}" }
     why = fits(x, y, s.size)
     if why != "" { return why }
     s.x = x
@@ -210,12 +210,25 @@ number(text: string) -> (int, bool) {
     return n, true
 }
 
+// A shape's id as scripts see it: "shape-" and its number.
+id_text(id: int) -> string { return "shape-${id}" }
+
+// A shape's number from what a script gave: "shape-N" (any case) or N.
+// Returns (n, ok).
+parse_id(text: string) -> (int, bool) {
+    digits = text
+    if string.starts_with(string.to_lower(text), "shape-") == 1 { digits = string.substring(text, 6, string.length(text)) }
+    n, ok = number(digits)
+    if !ok || n < 1 { return 0, false }
+    return n, true
+}
+
 shape_line(s: *Shape) -> string {
     return "${s.kind} ${s.x} ${s.y} ${s.size}"
 }
 
 shape_obj(s: *Shape) -> string {
-    return "{\"id\":${s.id},\"kind\":\"${s.kind}\",\"x\":${s.x},\"y\":${s.y},\"size\":${s.size}}"
+    return "{\"id\":\"${id_text(s.id)}\",\"kind\":\"${s.kind}\",\"x\":${s.x},\"y\":${s.y},\"size\":${s.size}}"
 }
 
 // Every shape, in drawing order, as a JSON array of objects
@@ -287,11 +300,12 @@ load_text(doc: ptr, text: string) -> string {
 }
 
 // One command sent to the drawing with ADDRESS:
-//   add KIND X Y SIZE   a new shape; RESULT is its number
-//   move N X Y          move shape N's centre
-//   resize N SIZE       change shape N's size
-//   delete N            remove shape N
-//   get N               RESULT is "KIND X Y SIZE"
+//   add KIND X Y SIZE   a new shape; RESULT is its id, shape-N
+//   move SHAPE X Y      move a shape's centre
+//   resize SHAPE SIZE   change a shape's size
+//   delete SHAPE        remove a shape
+//   get SHAPE           RESULT is "KIND X Y SIZE"
+// SHAPE is an id, shape-N, or just its number N.
 //   count [KIND]        RESULT is how many shapes (of that kind)
 //   clear               remove every shape
 //   save                the application writes the drawing to its file
@@ -312,7 +326,7 @@ command(doc: ptr, text: string) -> (int, string, string) {
         if !kind_ok(kind) { return 8, "", "the kinds are square, circle and triangle" }
         id, why = place(d, kind, x, y, size)
         if why != "" { return 4, "", why }
-        return 0, string.from_int(id), ""
+        return 0, id_text(id), ""
     }
     if verb == "clear" {
         if argc != 0 { return 8, "", "clear takes nothing" }
@@ -340,29 +354,29 @@ command(doc: ptr, text: string) -> (int, string, string) {
     if verb != "move" && verb != "resize" && verb != "delete" && verb != "get" {
         return 8, "", "unknown command '${verb}' (add, move, resize, delete, get, count, clear, save)"
     }
-    id, idok = number(word(text, 1))
-    if !idok { return 8, "", "${verb} takes a shape number first" }
+    id, idok = parse_id(word(text, 1))
+    if !idok { return 8, "", "${verb} takes a shape first, such as shape-1" }
     s = find(d, id)
     if verb == "move" {
         x, xok = number(word(text, 2))
         y, yok = number(word(text, 3))
-        if argc != 3 || !xok || !yok { return 8, "", "move takes N X Y" }
+        if argc != 3 || !xok || !yok { return 8, "", "move takes SHAPE X Y" }
         why = move_to(d, id, x, y)
         if why != "" { return 4, "", why }
         return 0, "", ""
     }
     if verb == "resize" {
         size, sok = number(word(text, 2))
-        if argc != 2 || !sok { return 8, "", "resize takes N SIZE" }
-        if s == null { return 4, "", "no shape ${id}" }
+        if argc != 2 || !sok { return 8, "", "resize takes SHAPE SIZE" }
+        if s == null { return 4, "", "no ${id_text(id)}" }
         why = fits(s.x, s.y, size)
         if why != "" { return 4, "", why }
         s.size = size
         d.changes = d.changes + 1
         return 0, "", ""
     }
-    if argc != 1 { return 8, "", "${verb} takes N" }
-    if s == null { return 4, "", "no shape ${id}" }
+    if argc != 1 { return 8, "", "${verb} takes SHAPE" }
+    if s == null { return 4, "", "no ${id_text(id)}" }
     if verb == "get" { return 0, shape_line(s), "" }
     list.list_remove(d.shapes, index_of(d, id))
     heap.free(s)

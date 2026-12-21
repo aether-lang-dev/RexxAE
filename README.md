@@ -137,19 +137,19 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 - **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
   is a small structured-drawing application (squares, circles and
   triangles on a canvas, saved as a text file), built with aether-ui, that
-  embeds the compiled library. `draw shapes.txt` opens it; `draw shapes.txt
-  row.rexx` also runs a script in it. `make draw` needs an aether-ui
-  checkout beside this one.
+  embeds the compiled library. `draw --port:draw shapes.txt` opens it,
+  listening for Rexx at port `draw` (40406) with the key in `DRAW_KEY`;
+  `draw shapes.txt row.rexx` also runs a script in it. `make draw` needs an
+  aether-ui checkout beside this one.
 
 - **Remote: Rexx from one process to another.** While Draw runs, scripts in
-  other processes reach it, as ARexx scripts reached an application's port
-  ([examples/remote](examples/remote/README.md)): by its name, through a
-  courier file only this user can read (`ADDRESS "Draw" AS DRAW`), or at a
-  port with a key reference (`ADDRESS "port:draw" AUTH "draw" AS DRAW`),
-  every line each way sealed with a key. `send` passes commands, lines and
-  scripts along; `drive` embeds RexxAE and runs scripts that name the
-  applications they reach. `make remote-test` runs the specs and the
-  processes, with Draw headless.
+  other processes reach it at its port, as ARexx scripts reached an
+  application's port ([examples/remote](examples/remote/README.md)), every
+  line each way sealed with a key. `rexx send --port:draw` passes commands,
+  lines and scripts along (and `repl` is a prompt); `rexx SCRIPT` runs a
+  script on RexxAE that names what it reaches
+  (`ADDRESS "port:draw" AUTH "draw" AS DRAW`). `make remote-test` runs the
+  specs and the processes, with Draw headless.
 
 - **C and Python hosts.** [examples/counter.c](examples/counter.c) handles
   ADDRESS commands; [examples/logging.c](examples/logging.c) handles log
@@ -159,7 +159,7 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   (`python3 examples/host.py build/librexxae.<ext>`).
 
 **See also.** [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet),
-a compatible sibling: a sae application whose interpreter is RexxJS. `drive`
+a compatible sibling: a sae application whose interpreter is RexxJS. `rexx`
 reaches it by its name over sae's control bus, so one RexxAE script can read
 Draw and write into Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
 `make remote-sheet-test`, which needs sae and spraedsheet checkouts).
@@ -445,7 +445,7 @@ surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
 **Examples.** `make remote-test` runs Draw's 11 drawing specs, 18 remote
-session and protocol specs, and 48 process checks with Draw headless; with
+session and protocol specs, and 47 process checks with Draw headless; with
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11. All pass on 0.1007.0, macOS arm64; `make remote-test` also passes
 on Linux GTK4 (CachyOS, under Xvfb). Draw's window has been checked

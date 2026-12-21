@@ -18,7 +18,7 @@ import std.list
 import std.string
 
 exports(new, free, load_text, save_text, command, shapes_json, shape_json,
-    count, shape_at, place, move_to, version, take_save, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
+    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
     shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
 
 const WIDTH = 640
@@ -39,6 +39,8 @@ struct Doc {
     next_id: int
     changes: int   // bumped on every change, so a window knows to repaint
     save_asked: bool // a script said save; the application writes the file
+    journaling: bool // keep_journal was called
+    journal: string  // lines noted since take_journal
 }
 
 new() -> ptr {
@@ -47,6 +49,8 @@ new() -> ptr {
     d.next_id = 1
     d.changes = 0
     d.save_asked = false
+    d.journaling = false
+    d.journal = ""
     return d
 }
 
@@ -360,4 +364,32 @@ command(doc: ptr, text: string) -> (int, string, string) {
     heap.free(s)
     d.changes = d.changes + 1
     return 0, "", ""
+}
+
+// The journal: what the scripts driving this drawing did, as lines of
+// text for a window to show (examples/remote's session writes the trace of
+// each script here). It is kept only once keep_journal is called, so a
+// drawing nobody is watching grows none.
+keep_journal(doc: ptr) {
+    d = doc as *Doc
+    d.journaling = true
+}
+
+journaling(doc: ptr) -> bool {
+    d = doc as *Doc
+    return d.journaling
+}
+
+// Add a line to the journal, when one is kept.
+note(doc: ptr, line: string) {
+    d = doc as *Doc
+    if d.journaling { d.journal = "${d.journal}${line}\n" }
+}
+
+// The journal's lines since the last call, and empties it.
+take_journal(doc: ptr) -> string {
+    d = doc as *Doc
+    lines = d.journal
+    d.journal = ""
+    return lines
 }

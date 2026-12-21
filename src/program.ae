@@ -10,7 +10,7 @@ import src.lex
 import src.values
 import src.builtins
 
-exports(compile)
+exports(compile, trace_letter)
 
 release_lexer_(slot: ptr) { map.map_free(mem.get_ptr(slot, 0)) }
 node(ctx: ptr, op: string) -> ptr {
@@ -229,10 +229,23 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
     return state.take_ptr(&left)
 }
 
+// A TRACE option as the letter the engine keeps (A C E F I L N O R; OFF
+// is O, NORMAL is N), or "" when it is not one. Leading ? and ! are dropped.
+trace_letter(option: string) -> string {
+    letters = string.to_upper(string.trim(option))
+    while string.starts_with(letters, "?") != 0 || string.starts_with(letters, "!") != 0 { letters = string.substring(letters, 1, string.length(letters)) }
+    if letters == "OFF" { return "O" }
+    if letters == "NORMAL" { return "N" }
+    if letters == "" || string.contains("ACEFILNOR", string.substring(letters, 0, 1)) == 0 { return "" }
+    return string.substring(letters, 0, 1)
+}
+
 instruction(ctx: ptr, op: string) -> ptr {
     result = json.obj()
     json.set(result, "op", json.str(op))
     json.set(result, "line", json.from_int(state.integer(ctx, "statement_line")))
+    // Where the clause starts in the source, for TRACE to show it.
+    json.set(result, "at", json.from_int(state.integer(ctx, "statement_at")))
     return result
 }
 // Consumes the instruction tree; patch reloads a fresh owned tree.
@@ -570,6 +583,7 @@ select_statement(ctx: ptr, depth: int, loop: int) {
     clauses(ctx)
     while state.integer(ctx, "kind") != 0 && !lex.keyword(ctx, "END") && state.read(ctx, "error") == "" {
         state.number(ctx, "statement_line", state.integer(ctx, "token_line"))
+        state.number(ctx, "statement_at", state.integer(ctx, "token_start"))
         if lex.keyword(ctx, "WHEN") {
             lex.next(ctx)
             condition = expression(ctx, 1, 0, " THEN ")
@@ -651,6 +665,7 @@ select_statement(ctx: ptr, depth: int, loop: int) {
 statement(ctx: ptr, depth: int, loop: int) {
     if depth > 64 { state.fail(ctx, "statement nesting limit exceeded"); return }
     state.number(ctx, "statement_line", state.integer(ctx, "token_line"))
+    state.number(ctx, "statement_at", state.integer(ctx, "token_start"))
     token = state.read(ctx, "token")
     word = string.to_upper(token)
     if lex.keyword(ctx, "PROCEDURE") {
@@ -768,19 +783,23 @@ statement(ctx: ptr, depth: int, loop: int) {
     } else if lex.keyword(ctx, "EXIT") && unless_follows_(ctx) {
         exit_unless_(ctx)
     } else if lex.keyword(ctx, "TRACE") && following(ctx) != "=" {
-        // TRACE is accepted and checked; RexxAE produces no trace output
-        // (RexxJS keeps its trace apart from SAY output too).
+        // TRACE sets what is traced. The lines go to the host only when it
+        // asked for them (rexxae_set_trace); otherwise TRACE is silent, and
+        // RexxJS keeps its trace apart from SAY output too. The ? and !
+        // prefixes (interactive tracing, command suppression) are accepted
+        // and ignored. A bare TRACE is TRACE N.
+        inst = instruction(ctx, "trace")
+        defer state.release_tree(&inst)
         lex.next(ctx)
         while lex.symbol(ctx, "?") || lex.symbol(ctx, "!") { lex.next(ctx) }
-        option = string.to_upper(state.read(ctx, "token"))
+        mode = "N"
         if state.integer(ctx, "kind") == 2 || state.integer(ctx, "kind") == 1 {
-            letters = option
-            while string.starts_with(letters, "?") != 0 || string.starts_with(letters, "!") != 0 { letters = string.substring(letters, 1, string.length(letters)) }
-            if letters != "OFF" && letters != "NORMAL" && (letters == "" || string.contains("ACEFILNOR", string.substring(letters, 0, 1)) == 0) {
-                state.fail(ctx, "TRACE option must be one of A C E F I L N O R, OFF or NORMAL")
-            }
+            mode = trace_letter(state.read(ctx, "token"))
+            if mode == "" { state.fail(ctx, "TRACE option must be one of A C E F I L N O R, OFF or NORMAL") }
             lex.next(ctx)
         }
+        json.set(inst, "mode", json.str(mode))
+        emit(ctx, state.take_ptr(&inst))
     } else if state.integer(ctx, "kind") == 2 || lex.keyword(ctx, "SAY") || lex.keyword(ctx, "EXIT") {
         op = "command"
         if state.integer(ctx, "kind") == 1 && (word == "SAY" || word == "EXIT") { op = string.to_lower(word); lex.next(ctx) }
@@ -890,6 +909,7 @@ compile(ctx: ptr) {
                 finish_routine(ctx)
             }
             state.number(ctx, "statement_line", state.integer(ctx, "token_line"))
+            state.number(ctx, "statement_at", state.integer(ctx, "token_start"))
             name = string.to_upper(state.read(ctx, "token"))
             label = emit(ctx, instruction(ctx, "label"))
             state.number(ctx, string.concat("r:", name), label + 1)

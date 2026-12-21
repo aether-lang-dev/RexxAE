@@ -2307,7 +2307,7 @@
   {
    "area": "Instructions",
    "feature": "TRACE option (accepted; trace output is a diagnostic)",
-   "note": "Accepted and checked by both; neither puts trace output among SAY output (RexxAE produces none). RexxJS sends TRACE ?R to the default ADDRESS environment.",
+   "note": "Accepted and checked by both; neither puts trace output among SAY output (RexxAE hands trace lines to a host that asks, as REXXAE_TRACE events). RexxJS sends TRACE ?R to the default ADDRESS environment.",
    "class": "in both, tested equal by parity",
    "probe": "TRACE O\nSAY 'ok'",
    "observed": ""

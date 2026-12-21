@@ -2,7 +2,9 @@
 // ARexx scripted PageStream. Squares, circles and triangles on a canvas,
 // saved as a plain text file (doc.ae has the format). The window has three
 // shape buttons and Save; click the canvas to place the chosen shape, drag
-// a shape to move it.
+// a shape to move it. A panel beside the canvas shows each script running,
+// clause by clause with its values (RexxAE's TRACE R), and what the drawing
+// answered (doc.ae's journal).
 //
 //   draw FILE [SCRIPT.rexx] [--port PORT_OR_NAME --auth KEY_REFERENCE] [--headless]
 //
@@ -33,12 +35,14 @@ import examples.remote.server
 import examples.remote.session
 
 const SHAPE_SIZE = 40
+const CONSOLE_WIDTH = 300 // the command panel beside the canvas
 
 struct App {
     drawing: ptr
     file: string
     canvas: int
     status: ui.Widget // the status line's widget
+    console: ui.Widget // the side panel: each script's trace, as it runs
     kind: string    // what a click places
     dragging: int   // the shape being dragged, 0 when none
     drag_dx: int
@@ -111,6 +115,28 @@ refresh(app: *App) {
     }
     if doc.version(app.drawing) != app.painted { paint(app) }
     if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
+    if app.console != ui.NO_WIDGET { show_commands(app) }
+}
+
+const CONSOLE_LINES = 500
+
+// Append the trace lines since the last refresh to the side panel,
+// keep its last CONSOLE_LINES, and show the newest.
+show_commands(app: *App) {
+    lines = doc.take_journal(app.drawing)
+    if lines == "" { return }
+    c = app.console
+    text = ui.textarea_get_text(c)
+    ui.textarea_set_text(c, "${text}${lines}")
+    n = ui.textarea_line_count(c)
+    if n > CONSOLE_LINES {
+        _r = ui.textarea_replace(c, 0, ui.textarea_line_start(c, n - CONSOLE_LINES), "")
+        n = ui.textarea_line_count(c)
+    }
+    _s = ui.textarea_scroll_to(c, n - 1)
+    // The caret to the last line's start keeps the view at column 0, which
+    // a long line would otherwise scroll away.
+    _c = ui.textarea_set_caret(c, ui.textarea_line_start(c, n - 1))
 }
 
 // A script's answers, as session.ae emits them: SAYs to stdout and the
@@ -173,6 +199,7 @@ main() {
     app.file = file
     app.canvas = 0
     app.status = ui.NO_WIDGET
+    app.console = ui.NO_WIDGET
     app.kind = "square"
     app.dragging = 0
     app.painted = -1
@@ -211,6 +238,8 @@ main() {
         return 0
     }
 
+    doc.keep_journal(app.drawing)
+    split = ui.NO_WIDGET
     root = ui.root_vstack(6) {
         ui.hstack(6) {
             ui.btn("Square") callback { app.kind = "square"; refresh(app) }
@@ -222,7 +251,17 @@ main() {
                 refresh(app)
             }
         }
-        app.canvas = ui.canvas_create(doc.WIDTH, doc.HEIGHT)
+        split = ui.splitview("h") {
+            app.canvas = ui.canvas_create(doc.WIDTH, doc.HEIGHT)
+            ui.vstack(4) {
+                _t = ui.text("Rexx, as it runs (TRACE R)")
+                app.console = ui.text_editor("") {
+                    ui.read_only()
+                    ui.nowrap()
+                    ui.monospace(11.0)
+                }
+            }
+        }
         app.status = ui.text("")
     }
 
@@ -268,8 +307,9 @@ main() {
         }
     }
     ui.timer_once(1) callback { refresh(app) }
+    ui.split_set_position(split, doc.WIDTH)
 
-    window = ui.app_create("Draw", doc.WIDTH + 24, doc.HEIGHT + 90)
+    window = ui.app_create("Draw", doc.WIDTH + CONSOLE_WIDTH + 24, doc.HEIGHT + 90)
     if os.getenv("AETHER_UI_TEST_PORT") != null {
         ui.enable_test_server_root(9222, root)
     }

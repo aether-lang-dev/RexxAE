@@ -204,6 +204,7 @@ variables, then call `aether_rexxae_step(ctx, instruction_budget)`:
 | `REXXAE_COMMAND` | Read address/text; reply with RC, RESULT and ERRORTEXT. |
 | `REXXAE_FUNCTION` | Read function name/JSON arguments; reply with JSON or an error. |
 | `REXXAE_LOG` | Read level, text and tags JSON, then step again; no reply. Only once the host sets a threshold. |
+| `REXXAE_TRACE` | Read the trace line (text) and its line, then step again; no reply. Only once the host calls `set_trace`. |
 | `REXXAE_RUNNABLE` | The instruction budget was used; schedule another step. |
 | `REXXAE_DONE` | Read the exit code, then destroy the context. |
 | `REXXAE_ERROR` | Read the error and source line, then destroy the context. |
@@ -245,6 +246,31 @@ AUTH naming a key, or an application's name) and whether this script may reach
 it. A host that never reads these sees only a command to an environment it
 does not have. Names carry to `rexxae_create_next` as the ADDRESS selection
 does.
+
+### Tracing
+
+`REXXAE_TRACE` (6) carries a script's TRACE output, a line at a time, in
+classic Rexx form:
+
+```
+     3 *-* n = n + 1
+       >>>   "2"
+     5 *-* 'add triangle' i*120 360 50
+       >>>   "add triangle 120 360 50"
+       +++ RC(4)
+```
+
+Tracing is off until the host calls `aether_rexxae_set_trace(ctx, option)`
+with a starting mode (A C E F I L N O R, OFF or NORMAL; `""` turns it off
+again), so existing hosts see no change. The script's own `TRACE` then
+changes the mode as it runs. `aether_rexxae_text` and `aether_rexxae_line`
+read each line, and no reply is wanted. The lines come before what the
+clause does: a SAY, COMMAND, FUNCTION or LOG behind them waits for the step
+after the last one. `include/rexxae.h` has what each mode shows. RexxJS
+keeps a trace buffer of its own and never outputs it, so this is a RexxAE
+extension in form; with tracing off nothing differs. Not traced: the
+intermediate values of `TRACE I`, and clauses that run no instruction (END,
+ELSE, SELECT, OTHERWISE). `?` (interactive tracing) is accepted and ignored.
 
 ### Logging
 
@@ -313,7 +339,8 @@ Supported now:
   LOWER; PARSE PULL.
 - The external data queue: PUSH, QUEUE, PULL (uppercasing, as in classic
   Rexx) and RexxJS's STACK_ functions, one queue per context.
-- TRACE (accepted and checked; no trace output) and RexxJS's
+- TRACE, with its output in classic form handed to a host that asks for it
+  (REXXAE_TRACE events; see [Tracing](#tracing)), and RexxJS's
   EXIT [code] UNLESS condition, message.
 - Typed numbers, strings, booleans, arrays, objects and JSON/host nulls.
 - 60 scalar functions plus JSON_PARSE, JSON_STRINGIFY, JSON_GET, JSON_KEYS,
@@ -396,9 +423,9 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 542 native
-std.spec cases in `make spec` (including 27 in each binary variant, 23 cron,
-20 logging and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
+**Totals.** On the supported core compiler, `make test` runs 560 native
+std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
+20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
 compares 588 programs, including host-call arguments/results, with RexxJS
@@ -417,7 +444,7 @@ surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
 22.04, with Valgrind) was last run on 0.1002.0; on 0.1007.0 `make test`
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 7 drawing specs, 18 remote
+**Examples.** `make remote-test` runs Draw's 9 drawing specs, 18 remote
 session and protocol specs, and 45 process checks with Draw headless; with
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11. All pass on 0.1007.0, macOS arm64; `make remote-test` also passes

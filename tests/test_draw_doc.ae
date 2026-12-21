@@ -91,6 +91,26 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "the journal") {
+        spec.it("is kept only when asked for") callback {
+            d = doc.new()
+            spec.assert_false(doc.journaling(d), "off")
+            doc.note(d, "a line")
+            spec.assert_str_eq(doc.take_journal(d), "", "nothing kept")
+            doc.free(d)
+        }
+        spec.it("gives back the lines noted since the last take") callback {
+            d = doc.new()
+            doc.keep_journal(d)
+            spec.assert_true(doc.journaling(d), "on")
+            doc.note(d, "     1 *-* say 1")
+            doc.note(d, "       ==> done")
+            said(d, "add square 100 100 40")
+            spec.assert_str_eq(doc.take_journal(d), "     1 *-* say 1\n       ==> done\n", "the lines, a command adds none")
+            spec.assert_str_eq(doc.take_journal(d), "", "taken")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "pointing at shapes") {
         spec.it("finds the topmost shape under a point") callback {
             d = doc.new()

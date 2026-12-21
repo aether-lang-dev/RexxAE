@@ -1,0 +1,159 @@
+// TRACE output (a RexxAE extension in form: RexxJS keeps a trace buffer of
+// its own, never output): unheard until the host calls rexxae_set_trace,
+// then REXXAE_TRACE (6) events in classic Rexx form, in order before what
+// each clause does; the modes; a script's TRACE; held-back statuses; CALL;
+// FUNCTION suspension; create_next.
+import std.spec
+import std.string
+import src.engine
+
+const TRACE = 6
+
+// Runs `source` with the host's trace option (none when ""), answering a
+// command with RC 4 when it starts "fail", -1 when it starts "neg", else 0,
+// and FUNCTION calls with their first argument. Each event is one line;
+// a clause's trace line is trimmed ("3 *-* x = 1"), a result or RC line
+// is "<line>:<text>".
+events(source: string, option: string) -> string {
+    ctx = engine.rexxae_create(source)
+    defer engine.rexxae_destroy(ctx)
+    if option != "" { engine.rexxae_set_trace(ctx, option) }
+    engine.rexxae_register_function(ctx, "TESTECHO", 1, 1)
+    return run(ctx)
+}
+
+run(ctx: ptr) -> string {
+    out = ""
+    steps = 0
+    while steps < 500 {
+        status = engine.rexxae_step(ctx, 1000)
+        if status == 0 { return "${out}DONE" }
+        if status == -1 { return "${out}ERROR ${string.from_cstr(engine.rexxae_error(ctx))}" }
+        text = string.from_cstr(engine.rexxae_text(ctx))
+        if status == TRACE {
+            // A clause line carries its number; a result or RC line gets its line's.
+            if string.contains(text, "*-*") != 0 { out = "${out}${string.trim(text)}|" }
+            else { out = "${out}${engine.rexxae_line(ctx)}:${string.trim(text)}|" }
+        }
+        if status == 1 { out = "${out}SAY ${text}|" }
+        if status == 2 {
+            out = "${out}CMD ${text}|"
+            rc = 0
+            if string.starts_with(text, "fail") != 0 { rc = 4 }
+            if string.starts_with(text, "neg") != 0 { rc = -1 }
+            engine.rexxae_reply(ctx, rc, "", "")
+        }
+        if status == 4 {
+            out = "${out}CALL ${string.from_cstr(engine.rexxae_function(ctx))}|"
+            args = string.from_cstr(engine.rexxae_arguments_json(ctx))
+            engine.rexxae_reply_value(ctx, string.substring(args, 1, string.length(args) - 1), "")
+        }
+        steps = steps + 1
+    }
+    return "${out}TOO MANY STEPS"
+}
+
+const PROGRAM = "address canvas\nn = 1 + 1\n'add' n\nsay 'n is' n"
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "TRACE: whether the host hears it") {
+        spec.it("is unheard by default, whatever the script's TRACE says") callback {
+            spec.assert_str_eq(events("trace a\nx = 1\nsay x", ""), "SAY 1|DONE", "no events")
+        }
+        spec.it("refuses an option that is not one, and \"\" stops it again") callback {
+            ctx = engine.rexxae_create("trace r\nsay 1")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_set_trace(ctx, "Q"), -1, "Q")
+            spec.assert_eq(engine.rexxae_set_trace(ctx, "?r"), 0, "?r is R")
+            spec.assert_eq(engine.rexxae_set_trace(ctx, "Normal"), 0, "NORMAL is N")
+            spec.assert_eq(engine.rexxae_set_trace(ctx, ""), 0, "off")
+            spec.assert_str_eq(run(ctx), "SAY 1|DONE", "nothing heard")
+            spec.assert_eq(engine.rexxae_set_trace(null, "A"), -1, "no context")
+        }
+    }
+    spec.describe(fw, "TRACE: the modes") {
+        spec.it("A shows every clause, in classic form, before what it does") callback {
+            ctx = engine.rexxae_create("x = 1\nsay x")
+            defer engine.rexxae_destroy(ctx)
+            engine.rexxae_set_trace(ctx, "A")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), TRACE, "a trace line")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "     1 *-* x = 1", "the clause, its number in six columns")
+            spec.assert_eq(engine.rexxae_line(ctx), 1, "its line")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), TRACE, "the next clause")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "     2 *-* say x", "say")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), 1, "then the SAY")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "1", "its text")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), 0, "done")
+        }
+        spec.it("A shows commands, and RC when it is not 0") callback {
+            spec.assert_str_eq(events("address canvas\n'fail now'\n'ok'", "A"),
+                "1 *-* address canvas|2 *-* 'fail now'|CMD fail now|2:+++ RC(4)|3 *-* 'ok'|CMD ok|DONE", "A")
+        }
+        spec.it("R adds each result, and holds the SAY or command until they are out") callback {
+            spec.assert_str_eq(events(PROGRAM, "R"),
+                "1 *-* address canvas|2 *-* n = 1 + 1|2:>>>   \"2\"|3 *-* 'add' n|3:>>>   \"add 2\"|CMD add 2|4 *-* say 'n is' n|4:>>>   \"n is 2\"|SAY n is 2|DONE", "R")
+        }
+        spec.it("I is R: intermediate values are not traced") callback {
+            spec.assert_str_eq(events(PROGRAM, "I"), events(PROGRAM, "R"), "same")
+        }
+        spec.it("C shows commands and their text only") callback {
+            spec.assert_str_eq(events(PROGRAM, "C"), "3 *-* 'add' n|3:>>>   \"add 2\"|CMD add 2|SAY n is 2|DONE", "C")
+        }
+        spec.it("E shows a command only after it failed; F and N only for a negative RC") callback {
+            source = "address canvas\n'ok'\n'fail one'\n'neg one'"
+            spec.assert_str_eq(events(source, "E"),
+                "CMD ok|CMD fail one|3 *-* 'fail one'|3:+++ RC(4)|CMD neg one|4 *-* 'neg one'|4:+++ RC(-1)|DONE", "E")
+            spec.assert_str_eq(events(source, "F"), "CMD ok|CMD fail one|CMD neg one|4 *-* 'neg one'|4:+++ RC(-1)|DONE", "F")
+            spec.assert_str_eq(events(source, "N"), events(source, "F"), "N is F")
+        }
+        spec.it("O and OFF show nothing") callback {
+            spec.assert_str_eq(events(PROGRAM, "O"), "CMD add 2|SAY n is 2|DONE", "O")
+            spec.assert_str_eq(events(PROGRAM, "OFF"), "CMD add 2|SAY n is 2|DONE", "OFF")
+        }
+    }
+    spec.describe(fw, "TRACE: in the script") {
+        spec.it("a script's TRACE changes the mode as it runs; bare TRACE is N") callback {
+            source = "x = 1\ntrace r\ny = 2\ntrace off\nz = 3\ntrace\nw = 4\ntrace a\nv = 5"
+            spec.assert_str_eq(events(source, "N"),
+                "3 *-* y = 2|3:>>>   \"2\"|4 *-* trace off|9 *-* v = 5|DONE", "modes: N hides the TRACE A clause itself")
+        }
+        spec.it("checks its option when the program is parsed") callback {
+            spec.assert_str_eq(events("trace q\nsay 1", "A"), "ERROR TRACE option must be one of A C E F I L N O R, OFF or NORMAL", "parse")
+        }
+        spec.it("shows each clause of a line apart, without its comment, a ; in quotes kept") callback {
+            spec.assert_str_eq(events("x = 'a;b'; y = 2 -- two\nsay x y", "A"),
+                "1 *-* x = 'a;b'|1 *-* y = 2|2 *-* say x y|SAY a;b 2|DONE", "clauses")
+        }
+    }
+    spec.describe(fw, "TRACE: routines, loops and suspension") {
+        spec.it("shows a CALL once, the routine's label on entry, and loops each time round") callback {
+            source = "do i = 1 to 2\n  call twice i\nend\nexit\ntwice: procedure\n  arg x\n  return x * 2"
+            spec.assert_str_eq(events(source, "A"),
+                "1 *-* do i = 1 to 2|2 *-* call twice i|5 *-* twice: procedure|6 *-* arg x|7 *-* return x * 2|2 *-* call twice i|5 *-* twice: procedure|6 *-* arg x|7 *-* return x * 2|4 *-* exit|DONE", "A")
+            spec.assert_str_eq(events(source, "L"), "5 *-* twice: procedure|5 *-* twice: procedure|DONE", "L: labels only")
+        }
+        spec.it("shows a clause once though a FUNCTION reply runs it again") callback {
+            spec.assert_str_eq(events("x = testecho(7) + 1\nsay x", "R"),
+                "1 *-* x = testecho(7) + 1|CALL TESTECHO|1:>>>   \"8\"|2 *-* say x|2:>>>   \"8\"|SAY 8|DONE", "R")
+        }
+        spec.it("a session keeps the host's trace setting, not the script's") callback {
+            first = engine.rexxae_create("trace o\nx = 1")
+            defer engine.rexxae_destroy(first)
+            engine.rexxae_set_trace(first, "A")
+            spec.assert_str_eq(run(first), "1 *-* trace o|DONE", "first")
+            next = engine.rexxae_create_next(first, "say x")
+            defer engine.rexxae_destroy(next)
+            spec.assert_str_eq(run(next), "1 *-* say x|SAY 1|DONE", "A again")
+        }
+        spec.it("a cancel while lines wait ends the run") callback {
+            ctx = engine.rexxae_create("x = 1\ny = 2")
+            defer engine.rexxae_destroy(ctx)
+            engine.rexxae_set_trace(ctx, "R")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), TRACE, "clause")
+            engine.rexxae_cancel(ctx, "enough")
+            spec.assert_eq(engine.rexxae_step(ctx, 1000), -1, "cancelled")
+        }
+    }
+    return spec.run_summary(fw)
+}

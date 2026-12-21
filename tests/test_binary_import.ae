@@ -310,6 +310,26 @@ main() {
             spec.assert_str_eq(string.from_cstr(rexxae.rexxae_text(ctx)), "a", "value")
             spec.assert_eq(rexxae.rexxae_step(ctx, 100), 0, "done")
         }
+        spec.it("hands out TRACE lines once the host asks, before the SAY they lead to") callback {
+            source = "TRACE R\nx = 1 + 1\nSAY x"
+            ctx = rexxae.rexxae_create(source)
+            defer rexxae.rexxae_destroy(ctx)
+            spec.assert_eq(rexxae.rexxae_step(ctx, 100), 1, "unheard: straight to SAY")
+            heard = rexxae.rexxae_create(source)
+            defer rexxae.rexxae_destroy(heard)
+            spec.assert_eq(rexxae.rexxae_set_trace(heard, "N"), 0, "heard")
+            spec.assert_eq(rexxae.rexxae_set_trace(heard, "Q"), -1, "not an option")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 6, "TRACE")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_text(heard)), "     2 *-* x = 1 + 1", "clause")
+            spec.assert_eq(rexxae.rexxae_line(heard), 2, "line")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 6, "result")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_text(heard)), "       >>>   \"2\"", "result")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 6, "say clause")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 6, "say result")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 1, "the SAY, held back until now")
+            spec.assert_str_eq(string.from_cstr(rexxae.rexxae_text(heard)), "2", "its text")
+            spec.assert_eq(rexxae.rexxae_step(heard, 100), 0, "done")
+        }
         spec.it("cancels a context suspended on LOG") callback {
             ctx = rexxae.rexxae_create("CALL LOG_WARN 'w'\nSAY 'never'")
             defer rexxae.rexxae_destroy(ctx)

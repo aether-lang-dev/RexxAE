@@ -308,7 +308,7 @@
    "ok"
   ],
   "corpus": "(?m)^TRACE ",
-  "note": "Accepted and checked by both; neither puts trace output among SAY output (RexxAE produces none). RexxJS sends TRACE ?R to the default ADDRESS environment."
+  "note": "Accepted and checked by both; neither puts trace output among SAY output (RexxAE hands trace lines to a host that asks, as REXXAE_TRACE events). RexxJS sends TRACE ?R to the default ADDRESS environment."
  },
  {
   "area": "Instructions",

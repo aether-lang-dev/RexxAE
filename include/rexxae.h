@@ -19,7 +19,8 @@ enum RexxAEStatus {
     REXXAE_COMMAND = 2,
     REXXAE_RUNNABLE = 3,
     REXXAE_FUNCTION = 4,
-    REXXAE_LOG = 5
+    REXXAE_LOG = 5,
+    REXXAE_TRACE = 6
 };
 
 /* REQUIRE "module" [AS alias] requests the explicitly registered REQUIRE
@@ -79,7 +80,9 @@ int32_t aether_rexxae_reply(RexxAE ctx, int32_t rc,
  * still frees everything after a cancel. */
 int32_t aether_rexxae_cancel(RexxAE ctx, const char *reason);
 /* Borrowed strings, valid until the next step/reply/destroy. Read text on
- * SAY/COMMAND/LOG, address on COMMAND, error on ERROR. Copy to retain them. */
+ * SAY/COMMAND/LOG/TRACE, address on COMMAND, error on ERROR. Copy to retain
+ * them. aether_rexxae_line is the line being run, the error's line on ERROR,
+ * and the traced line on TRACE. */
 const char *aether_rexxae_text(RexxAE ctx);
 const char *aether_rexxae_address(RexxAE ctx);
 const char *aether_rexxae_error(RexxAE ctx);
@@ -126,6 +129,32 @@ const char *aether_rexxae_log_tags_json(RexxAE ctx);
  * or -1 for NULL or a longer name. The getter returns "" until it is set. */
 int32_t aether_rexxae_set_log_name(RexxAE ctx, const char *name);
 const char *aether_rexxae_log_name(RexxAE ctx);
+
+/* TRACE output (RexxAE extension in form: RexxJS keeps a trace buffer of
+ * its own and never outputs it). Off by default: a script's TRACE
+ * instruction then changes the mode and nothing is seen, so existing hosts
+ * see no change. aether_rexxae_set_trace(ctx, option) turns it on with a
+ * starting mode, one of A C E F I L N O R (OFF is O, NORMAL is N; leading
+ * ? and ! are accepted and ignored), and "" turns it off again. Returns 0,
+ * or -1 for NULL or an option that is not one. The script's own TRACE then
+ * changes the mode as it runs. aether_rexxae_create_next copies the host's
+ * setting, not the mode a script reached.
+ *
+ * Each trace line makes step return REXXAE_TRACE. Read aether_rexxae_text
+ * (the line) and aether_rexxae_line, then step again; no reply is wanted.
+ * Lines come before what the clause does: a SAY, COMMAND, FUNCTION, LOG or
+ * the end that follows them is returned by the step after the last line.
+ * They are in classic Rexx form:
+ *     "    12 *-* x = n + 1"    a clause (A, R, I; C for commands; L labels)
+ *     "       >>>   "3""        a result (R, I; a command's text under C)
+ *     "       +++ RC(4)"        a command that came back with RC not 0
+ *                              (A C I R; E then also shows its clause; F
+ *                              and N only for RC below 0)
+ * A clause is shown from its start to its ; or line end, without a
+ * trailing comment. I adds no intermediate values. Clauses that run no
+ * instruction (END, ELSE, SELECT, OTHERWISE) are not shown. A pending
+ * trace line does not stop cancellation. */
+int32_t aether_rexxae_set_trace(RexxAE ctx, const char *option);
 
 /* Register an application function before or between steps. Names are
  * case-insensitive; builtins cannot be replaced. Arity is checked before

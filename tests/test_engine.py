@@ -30,6 +30,7 @@ for name, parameters, result in [
     ('cancel', [P, S], I),
     ('set_log_level', [P, I], I), ('log_level', [P], I), ('log_tags_json', [P], S),
     ('set_log_name', [P, S], I), ('log_name', [P], S),
+    ('set_trace', [P, S], I),
     ('environment_target', [P, S], S), ('environment_auth', [P, S], S),
 ]:
     fn = getattr(lib, 'aether_rexxae_' + name)
@@ -462,6 +463,45 @@ class CancelTests(unittest.TestCase):
 
 
 LOG = 5
+
+
+class TraceTests(unittest.TestCase):
+    """TRACE lines through the C ABI (a RexxAE extension in form, not parity)."""
+
+    def test_unheard_until_asked_then_classic_lines_before_the_command(self):
+        source = b"ADDRESS canvas\nTRACE R\nn = 2\n'add' n"
+        ctx = create(source)
+        self.addCleanup(destroy, ctx)
+        self.assertEqual(step(ctx, 100), 2)
+        self.assertEqual(text(ctx), b'add 2')
+        ctx = create(source)
+        self.addCleanup(destroy, ctx)
+        self.assertEqual(set_trace(ctx, b'N'), 0)
+        seen = []
+        while True:
+            status = step(ctx, 100)
+            if status == 6:
+                seen.append((line(ctx), text(ctx).decode()))
+            elif status == 2:
+                seen.append(('CMD', text(ctx).decode()))
+                self.assertEqual(reply(ctx, 4, b'', b'no'), 0)
+            elif status == 0:
+                break
+            else:
+                self.fail(f'status {status}: {error(ctx)}')
+        self.assertEqual(seen, [
+            (3, '     3 *-* n = 2'), (3, '       >>>   "2"'),
+            (4, "     4 *-* 'add' n"), (4, '       >>>   "add 2"'),
+            ('CMD', 'add 2'), (4, '       +++ RC(4)')])
+
+    def test_options_checked(self):
+        ctx = create(b'SAY 1')
+        self.addCleanup(destroy, ctx)
+        for good in (b'A', b'?r', b'off', b'Normal', b'results', b''):
+            self.assertEqual(set_trace(ctx, good), 0, good)
+        for bad in (b'Q', b'?', b'1'):
+            self.assertEqual(set_trace(ctx, bad), -1, bad)
+        self.assertEqual(set_trace(None, b'A'), -1)
 
 
 class LogTests(unittest.TestCase):

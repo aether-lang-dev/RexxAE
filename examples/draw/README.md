@@ -18,6 +18,25 @@ on the canvas places, and Save writes the drawing to the file named on the
 command line. Drag a shape to move it. The status line says how many shapes
 there are, whether they are saved, and the last thing a script said.
 
+Beside the canvas, a panel shows each script running, the window's own or
+one sent from another process: RexxAE traces it as `TRACE R` would, every
+clause with its line number and the values it produced, and Draw adds what it
+answered, marked `==>`:
+
+```
+     5 *-* 'add triangle' i * 120 360 50
+       >>>   "add triangle 120 360 50"
+       ==> "2"
+     6 *-* SAY 'triangle' RESULT 'at' i * 120
+       >>>   "triangle 2 at 120"
+```
+
+A command sent with `send command`, which runs no Rexx, shows as `---`.
+The panel keeps the last 500 lines, and its divider can be dragged. Clicks
+and drags in the window are not listed: they are not Rexx. A script's own
+`TRACE` changes what is shown from there on (`TRACE A` clauses only, `TRACE
+OFF` nothing). The engine side is in the top-level README's Tracing section.
+
 ```
 draw FILE [SCRIPT.rexx] [--port PORT_OR_NAME --auth KEY_REFERENCE] [--headless]
 ```

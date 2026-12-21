@@ -25,7 +25,7 @@ exports(rexxae_create, rexxae_create_next, rexxae_destroy, rexxae_step, rexxae_r
     rexxae_argument_text, rexxae_argument_type, rexxae_cancel,
     rexxae_set_log_level, rexxae_log_level, rexxae_log_tags_json,
     rexxae_set_log_name, rexxae_log_name, rexxae_call, rexxae_has_label, rexxae_result_json,
-    rexxae_environment_target, rexxae_environment_auth)
+    rexxae_environment_target, rexxae_environment_auth, rexxae_set_trace)
 
 // Borrow the map-owned payload for the C ABI through public stdlib APIs.
 // string.bytes has no view for an empty string; provide a pinned NUL byte.
@@ -96,6 +96,7 @@ begin_call_(ctx: ptr, pc: int) {
     map.map_put_raw(ctx, cache_key_(depth), map.map_get_raw(ctx, "cache"))
     map.map_put_raw(ctx, "cache", map.map_new())
     state.number(ctx, "call_depth", depth + 1)
+    state.number(ctx, traced_key_(depth + 1), -1)
     state.write(ctx, "argv", state.read(ctx, "routine_args"))
     state.number(ctx, "pc", state.integer(ctx, "routine_target"))
     state.number(ctx, "status", 3)
@@ -351,6 +352,7 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
             if value == null { return pc }
             input = values.text(value)
             json.json_free(value)
+            trace_result_(ctx, op, input)
         } else if mode == "pull" {
             input = library.stack_pull(ctx)
         } else {
@@ -372,6 +374,7 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
         if value == null { return pc }
         line = values.text(value)
         json.json_free(value)
+        trace_result_(ctx, op, line)
         if op == "push" { library.stack_push(ctx, line) } else { library.stack_queue(ctx, line) }
         return pc + 1
     }
@@ -402,6 +405,7 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
         return end
     }
     if op == "address" { state.write(ctx, "address", state.text(inst, "name")); return pc + 1 }
+    if op == "trace" { state.write(ctx, "trace_mode", state.text(inst, "mode")); return pc + 1 }
     if op == "register" {
         // A name for an environment, for this script; the host reads it
         // through rexxae_environment_target and decides what it means.
@@ -416,6 +420,7 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
     value = evaluate.run(ctx, state.field(inst, field), 0)
     if value == null { return pc }
     defer json.json_free(value)
+    if state.integer(ctx, "trace_heard") == 1 { trace_result_(ctx, op, trace_value_(value)) }
     if op == "return" {
         state.save(ctx, "return_value", value)
         return return_call_(ctx, value)
@@ -438,6 +443,7 @@ execute_(ctx: ptr, inst: ptr, pc: int) -> int {
         status = 1
         address = state.read(ctx, "address")
         if op == "command" {
+            state.number(ctx, "command_pc", pc)
             if string.contains(text, "{") != 0 { state.fail(ctx, "command interpolation is not implemented"); return pc }
             if address != "" && address != "default" { status = 2 }
         }
@@ -491,6 +497,11 @@ core_create(source: string) -> ptr {
     // Static logging is off until the host sets a threshold.
     state.number(ctx, "log_threshold", -1)
     state.write(ctx, "log_name", "")
+    // TRACE lines are unheard until the host asks for them; the mode is
+    // N (classic Rexx's default) until a TRACE instruction changes it.
+    state.number(ctx, "trace_heard", 0)
+    state.write(ctx, "trace_start", "N")
+    state.write(ctx, "trace_mode", "N")
     program.compile(ctx)
     if state.read(ctx, "error") != "" { state.number(ctx, "status", -1) }
     result = ctx
@@ -525,6 +536,11 @@ core_create_next(previous: ptr, source: string) -> ptr {
     // Host settings, never script state: the log threshold and name.
     state.write(ctx, "log_threshold", state.read(previous, "log_threshold"))
     state.write(ctx, "log_name", state.read(previous, "log_name"))
+    // And whether the host hears TRACE, from the mode it set: a script's
+    // own TRACE does not carry over.
+    state.write(ctx, "trace_heard", state.read(previous, "trace_heard"))
+    state.write(ctx, "trace_start", state.read(previous, "trace_start"))
+    state.write(ctx, "trace_mode", state.read(previous, "trace_start"))
     return ctx
 }
 @pure
@@ -536,6 +552,186 @@ core_destroy(ctx: ptr) {
     while i < depth { map.map_free(map.map_get_raw(ctx, cache_key_(i))); i = i + 1 }
     map.map_free(ctx)
 }
+// TRACE. Lines are made only once the host has asked for them
+// (core_set_trace); until then a script's TRACE instruction changes the
+// mode and nothing is seen, as before. They wait in a queue (tq:/tl: keys,
+// trace_head .. trace_tail) and are handed out one a step as REXXAE_TRACE
+// (6). A SAY, COMMAND, FUNCTION, LOG or the end that comes behind them is
+// held back ("deferred") until the queue is empty, so the host sees the
+// trace of a clause before what the clause did. The format is classic
+// Rexx: "    12 *-* clause" for a clause, "       >>>   "value"" for a
+// result, "       +++ RC(n)" for a command that failed.
+const TRACE_SKIPPED = " jump implicit_return next "
+traced_key_(depth: int) -> string { return string.concat("traced:", string.from_int(depth)) }
+trace_mode_(ctx: ptr) -> string {
+    if state.integer(ctx, "trace_heard") == 0 { return "" }
+    return state.read(ctx, "trace_mode")
+}
+trace_put_(ctx: ptr, line: int, text: string) {
+    tail = state.integer(ctx, "trace_tail")
+    state.write(ctx, string.concat("tq:", string.from_int(tail)), text)
+    state.number(ctx, string.concat("tl:", string.from_int(tail)), line)
+    state.number(ctx, "trace_tail", tail + 1)
+}
+trace_waiting_(ctx: ptr) -> bool { return state.integer(ctx, "trace_head") < state.integer(ctx, "trace_tail") }
+// Move the next queued line to trace_text/trace_line; false when none.
+trace_take_(ctx: ptr) -> bool {
+    head = state.integer(ctx, "trace_head")
+    tail = state.integer(ctx, "trace_tail")
+    if head >= tail { return false }
+    text_key = string.concat("tq:", string.from_int(head))
+    line_key = string.concat("tl:", string.from_int(head))
+    state.write(ctx, "trace_text", state.read(ctx, text_key))
+    state.number(ctx, "trace_line", state.integer(ctx, line_key))
+    map.map_remove(ctx, text_key)
+    map.map_remove(ctx, line_key)
+    head = head + 1
+    if head == tail {
+        head = 0
+        state.number(ctx, "trace_tail", 0)
+    }
+    state.number(ctx, "trace_head", head)
+    return true
+}
+trace_event_(ctx: ptr) -> int {
+    state.number(ctx, "trace_event", 1)
+    return 6
+}
+// The clause starting at `at`: to its ; or line end, outside quotes,
+// joining lines a trailing comma continues, without a trailing comment.
+clause_text_(ctx: ptr, at: int) -> string {
+    source = map.map_get_raw(ctx, "source")
+    n = string.length(source)
+    if at < 0 || at >= n { return "" }
+    i = at
+    quote = 0
+    last = 32
+    text = ""
+    start = at
+    while i < n {
+        c = string.char_at_n(source, n, i)
+        d = string.char_at_n(source, n, i + 1)
+        if quote != 0 {
+            if c == quote { quote = 0 }
+        } else if c == 39 || c == 34 {
+            quote = c
+        } else if c == 59 {
+            break
+        } else if (c == 45 && d == 45) || (c == 47 && d == 47) || (c == 47 && d == 42) {
+            break
+        } else if c == 10 {
+            if last != 44 { break }
+            // A continued line: the comma goes, a blank joins the lines.
+            part = string.trim(string.substring(source, start, i))
+            text = string.concat(text, string.concat(string.substring(part, 0, string.length(part) - 1), " "))
+            start = i + 1
+        }
+        if c != 32 && c != 9 && c != 13 { last = c }
+        i = i + 1
+    }
+    text = string.concat(text, string.substring(source, start, i))
+    text = string.trim(text)
+    if string.length(text) > 500 { text = string.concat(string.substring(text, 0, 500), "...") }
+    return text
+}
+trace_number_(line: int) -> string {
+    number = string.from_int(line)
+    while string.length(number) < 6 { number = string.concat(" ", number) }
+    return number
+}
+trace_clause_line_(ctx: ptr, inst: ptr) -> string {
+    return string.concat(trace_number_(state.index(inst, "line")), string.concat(" *-* ", clause_text_(ctx, state.index(inst, "at"))))
+}
+// Before an instruction runs: its clause, when the mode traces it.
+trace_clause_(ctx: ptr, pc: int) {
+    mode = trace_mode_(ctx)
+    if mode == "" || mode == "O" { return }
+    key = traced_key_(state.integer(ctx, "call_depth"))
+    if state.integer(ctx, key) == pc && state.read(ctx, key) != "" { return }
+    state.number(ctx, key, pc)
+    inst = state.load(ctx, string.concat("p:", string.from_int(pc)))
+    defer json.json_free(inst)
+    op = state.text(inst, "op")
+    if string.contains(TRACE_SKIPPED, string.concat(" ", string.concat(op, " "))) != 0 { return }
+    shown = string.contains("ARI", mode) != 0
+    if mode == "C" && op == "command" { shown = true }
+    if mode == "L" && op == "label" { shown = true }
+    if shown { trace_put_(ctx, state.index(inst, "line"), trace_clause_line_(ctx, inst)) }
+}
+// A routine CALL entered: its label, under A, I, L and R.
+trace_entry_(ctx: ptr) {
+    mode = trace_mode_(ctx)
+    if mode == "" || string.contains("AILR", mode) == 0 { return }
+    label = state.integer(ctx, "pc") - 1
+    if label < 0 { return }
+    inst = state.load(ctx, string.concat("p:", string.from_int(label)))
+    if inst == null { return }
+    defer json.json_free(inst)
+    if state.text(inst, "op") == "label" { trace_put_(ctx, state.index(inst, "line"), trace_clause_line_(ctx, inst)) }
+}
+// A value as a trace line shows it: its text, or for an array or object
+// (whose text is RexxJS's "[object Object]" or a joined list) its JSON.
+trace_value_(value: ptr) -> string {
+    k = values.kind(value)
+    if k != 4 && k != 5 { return values.text(value) }
+    raw = values.to_json(value, 0)
+    if raw == null { return values.text(value) }
+    encoded, err = json.encode(raw)
+    json.json_free(raw)
+    if err != "" { return values.text(value) }
+    return encoded
+}
+// After an expression is evaluated: its value, under R and I (and a
+// command's text under C).
+trace_result_(ctx: ptr, op: string, text: string) {
+    mode = trace_mode_(ctx)
+    // A CALL's value is the RETURN's, already shown when it was evaluated.
+    if mode == "" || op == "call" { return }
+    if mode == "R" || mode == "I" || (mode == "C" && op == "command") {
+        trace_put_(ctx, state.integer(ctx, "line"), string.concat("       >>>   \"", string.concat(text, "\"")))
+    }
+}
+// A command came back with `rc`: RC under A C I R when it is not 0; under
+// E (rc not 0) and F and N (rc below 0) the clause first, as nothing of it
+// was shown before it ran.
+trace_rc_(ctx: ptr, rc: int) {
+    mode = trace_mode_(ctx)
+    if mode == "" || rc == 0 { return }
+    line = state.integer(ctx, "line")
+    rc_line = string.concat("       +++ RC(", string.concat(string.from_int(rc), ")"))
+    if string.contains("ACIR", mode) != 0 { trace_put_(ctx, line, rc_line); return }
+    if mode == "E" || ((mode == "F" || mode == "N") && rc < 0) {
+        inst = state.load(ctx, string.concat("p:", state.read(ctx, "command_pc")))
+        if inst != null {
+            trace_put_(ctx, line, trace_clause_line_(ctx, inst))
+            json.json_free(inst)
+        }
+        trace_put_(ctx, line, rc_line)
+    }
+}
+// Hold back the status the caller was about to return, when trace lines
+// came first, and hand out the first of them instead.
+trace_first_(ctx: ptr, status: int) -> int {
+    if !trace_waiting_(ctx) { return status }
+    state.number(ctx, "deferred", 1)
+    trace_take_(ctx)
+    return trace_event_(ctx)
+}
+@pure
+core_set_trace(ctx: ptr, option: string) -> int {
+    if ctx == null { return -1 }
+    if option == "" {
+        state.number(ctx, "trace_heard", 0)
+        return 0
+    }
+    letter = program.trace_letter(option)
+    if letter == "" { return -1 }
+    state.number(ctx, "trace_heard", 1)
+    state.write(ctx, "trace_start", letter)
+    state.write(ctx, "trace_mode", letter)
+    return 0
+}
+
 // Keep the instruction clone owned through an interrupted evaluation too.
 execute_instruction_(ctx: ptr, pc: int) -> int {
     inst = state.load(ctx, string.concat("p:", string.from_int(pc)))
@@ -547,32 +743,50 @@ execute_instruction_(ctx: ptr, pc: int) -> int {
 @pure
 core_step(ctx: ptr, budget: int) -> int {
     if ctx == null { return -1 }
+    state.number(ctx, "trace_event", 0)
     status = state.integer(ctx, "status")
-    if status == 0 || status == -1 { return status }
+    if status == -1 { return status }
+    if status != 0 && cancelled_(ctx) { return abort_cancelled_(ctx) }
+    // Trace lines first, then a status they held back.
+    if trace_take_(ctx) { return trace_event_(ctx) }
+    if state.integer(ctx, "deferred") == 1 {
+        state.number(ctx, "deferred", 0)
+        return status
+    }
+    if status == 0 { return status }
     if cancelled_(ctx) { return abort_cancelled_(ctx) }
     if status == 2 || status == 4 { return status }
     state.number(ctx, "status", 3)
     used = 0
     while used < budget {
         if cancelled_(ctx) { return abort_cancelled_(ctx) }
+        if trace_take_(ctx) { return trace_event_(ctx) }
         pc = state.integer(ctx, "pc")
         if pc >= state.integer(ctx, "program_size") { state.number(ctx, "status", 0); return 0 }
+        if state.integer(ctx, "trace_heard") == 1 {
+            trace_clause_(ctx, pc)
+            if trace_take_(ctx) { return trace_event_(ctx) }
+        }
+        depth = state.integer(ctx, "call_depth")
         next = execute_instruction_(ctx, pc)
         used = used + 1
         if state.read(ctx, "error") != "" { unwind_(ctx); state.number(ctx, "status", -1); return -1 }
-        if state.integer(ctx, "status") == 4 { return 4 }
+        if state.integer(ctx, "status") == 4 { return trace_first_(ctx, 4) }
         // LOG: the instruction resumes on the next step, its call cached.
-        if state.integer(ctx, "status") == 5 { return 5 }
+        if state.integer(ctx, "status") == 5 { return trace_first_(ctx, 5) }
         if state.integer(ctx, "status") == 8 {
             begin_call_(ctx, pc)
             if state.read(ctx, "error") != "" { unwind_(ctx); state.number(ctx, "status", -1); return -1 }
+            trace_entry_(ctx)
             continue
         }
         state.number(ctx, "pc", next)
+        // The clause is done: a later visit to this pc traces it again.
+        if next != pc && state.integer(ctx, "call_depth") == depth { state.number(ctx, traced_key_(depth), -1) }
         if state.integer(ctx, "status") == 9 { state.number(ctx, "status", 3); continue }
         map.map_clear(map.map_get_raw(ctx, "cache"))
         status = state.integer(ctx, "status")
-        if status != 3 { return status }
+        if status != 3 { return trace_first_(ctx, status) }
     }
     return 3
 }
@@ -589,6 +803,7 @@ core_reply(ctx: ptr, rc: int, result: string, error_text: string) -> int {
     state.save(ctx, "v:ERRORTEXT", error_value)
     json.json_free(error_value)
     state.number(ctx, "status", 3)
+    trace_rc_(ctx, rc)
     return 0
 }
 @pure
@@ -775,7 +990,10 @@ core_set_log_name(ctx: ptr, name: string) -> int {
 @pure
 core_log_name(ctx: ptr) -> ptr { return borrow_text_(ctx, "log_name") }
 @pure
-core_text(ctx: ptr) -> ptr { return borrow_text_(ctx, "text") }
+core_text(ctx: ptr) -> ptr {
+    if ctx != null && state.integer(ctx, "trace_event") == 1 { return borrow_text_(ctx, "trace_text") }
+    return borrow_text_(ctx, "text")
+}
 @pure
 core_address(ctx: ptr) -> ptr { return borrow_text_(ctx, "address") }
 @pure
@@ -799,6 +1017,7 @@ core_exit_code(ctx: ptr) -> int { return state.integer(ctx, "exit") }
 @pure
 core_line(ctx: ptr) -> int {
     if state.integer(ctx, "status") == -1 { return state.integer(ctx, "error_line") }
+    if state.integer(ctx, "trace_event") == 1 { return state.integer(ctx, "trace_line") }
     return state.integer(ctx, "line")
 }
 
@@ -894,6 +1113,8 @@ rexxae_arguments_json(handle: ptr) -> ptr { return core_arguments_json(inner_(ha
 rexxae_exit_code(handle: ptr) -> int { return core_exit_code(inner_(handle)) }
 @pure
 rexxae_line(handle: ptr) -> int { return core_line(inner_(handle)) }
+@pure
+rexxae_set_trace(handle: ptr, option: string) -> int { return core_set_trace(inner_(handle), option) }
 @pure
 rexxae_set_log_level(handle: ptr, level: int) -> int { return core_set_log_level(inner_(handle), level) }
 @pure

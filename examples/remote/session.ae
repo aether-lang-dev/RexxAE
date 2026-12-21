@@ -65,21 +65,38 @@ mount(ctx: ptr) {
 function_call(drawing: ptr, ctx: ptr) {
     name = string.from_cstr(rexxae.rexxae_function(ctx))
     if name == "SHAPES" {
+        answered(drawing, "SHAPES(): ${doc.count(drawing)} shapes")
         rexxae.rexxae_reply_value(ctx, doc.shapes_json(drawing), "")
         return
     }
+    given = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
     // A number, or text that is one (RESULT is text): never an object.
     kind = rexxae.rexxae_argument_type(ctx, 0)
     if kind != 2 && kind != 3 {
+        answered(drawing, "SHAPE: takes a shape's number")
         rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
         return
     }
-    id, err = string.to_int(string.from_cstr(rexxae.rexxae_argument_text(ctx, 0)))
+    id, err = string.to_int(given)
     if err != "" {
+        answered(drawing, "SHAPE(${given}): takes a shape's number")
         rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape's number")
         return
     }
-    rexxae.rexxae_reply_value(ctx, doc.shape_json(drawing, id), "")
+    answer = doc.shape_json(drawing, id)
+    answered(drawing, "SHAPE(${id}): ${answer}")
+    rexxae.rexxae_reply_value(ctx, answer, "")
+}
+
+// The drawing's journal, when a window keeps one, gets each script's
+// TRACE R (every clause, with its values) and, marked ==>, what the drawing
+// answered to a command or function: a window shows the Rexx at work.
+const TRACE_MODE = "R"
+answered(drawing: ptr, what: string) { doc.note(drawing, "       ==> ${what}") }
+answer_text(rc: int, result: string, error: string) -> string {
+    if rc != 0 { return error }
+    if result == "" { return "done" }
+    return "\"${result}\""
 }
 
 // Run `ctx` to its end. Each SAY is emitted as it happens (or kept in
@@ -88,8 +105,16 @@ function_call(drawing: ptr, ctx: ptr) {
 drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
     started = time.now_ms()
     steps = 0
+    // Traced when a window shows it; a value() query (cap.on) is the host's,
+    // not a script, and is not.
+    if doc.journaling(drawing) && !cap.on { rexxae.rexxae_set_trace(ctx, TRACE_MODE) }
     while true {
         status = rexxae.rexxae_step(ctx, 1)
+        // A trace line is not a step of the script's: it does not count.
+        if status == 6 {
+            doc.note(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
+            continue
+        }
         if status == 0 {
             if !cap.on { call(emit, ok_json(rexxae.rexxae_exit_code(ctx))) }
             return true
@@ -106,8 +131,10 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
             if address == "canvas" {
                 rc, result, error = doc.command(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
+                answered(drawing, answer_text(rc, result, error))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
+                answered(drawing, "no '${address}' environment here")
                 rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS CANVAS")
             }
         }
@@ -180,7 +207,9 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
 // ADDRESS CANVAS 'text' would send it, from a controller whose own script
 // named this application: ARexx's command to a port. No Rexx runs here.
 command(drawing: ptr, text: string, emit: fn) {
+    doc.note(drawing, "       --- a command, no script: ${string.trim(text)}")
     rc, result, error = doc.command(drawing, text)
+    answered(drawing, answer_text(rc, result, error))
     o = json.obj()
     defer json.json_free(o)
     json.set(o, "rc", json.from_int(rc))

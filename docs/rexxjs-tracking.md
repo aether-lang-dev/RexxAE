@@ -413,7 +413,7 @@ The ANSI builtins, and which engine has each. Most are not in RexxJS's registry 
 | NOP | in neither (classic Rexx) | RexxJS sent the clause to the default ADDRESS environment; RexxAE error: unsupported statement (expected assignment) |  |
 | DROP | in neither (classic Rexx) | RexxJS sent the clause to the default ADDRESS environment; RexxAE error: unsupported statement (expected assignment) |  |
 | SIGNAL label (transfer of control) | RexxJS only | RexxJS said ["here", "skipped"]; RexxAE error: unsupported statement (expected assignment) | RexxJS runs the label's clauses and then the skipped clauses too (here, skipped); suggested RexxJS fix. |
-| TRACE option (accepted; trace output is a diagnostic) | in both, tested equal by parity |  | Accepted and checked by both; neither puts trace output among SAY output (RexxAE produces none). RexxJS sends TRACE ?R to the default ADDRESS environment. |
+| TRACE option (accepted; trace output is a diagnostic) | in both, tested equal by parity |  | Accepted and checked by both; neither puts trace output among SAY output (RexxAE hands trace lines to a host that asks, as REXXAE_TRACE events). RexxJS sends TRACE ?R to the default ADDRESS environment. |
 | INTERPRET | RexxJS only | RexxAE error: unsupported statement (expected assignment) |  |
 | NO-INTERPRET (RexxJS: forbids INTERPRET afterwards) | RexxJS only | RexxAE error: unsupported statement (expected assignment) |  |
 | PUSH / PULL (LIFO; PULL uppercases) | in both, known to differ | RexxJS said ["b"] | RexxJS's PULL keeps the case (b); classic PULL is PARSE UPPER PULL (tests/known_differences.json). Suggested RexxJS fix. |

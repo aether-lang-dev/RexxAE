@@ -2,14 +2,14 @@
 // here, and the script names the applications it wants to reach and gives
 // each a name of its own, as an ARexx script named a port. Two ways:
 //
-//   ADDRESS "port:draw" AUTH "draw" AS CANVAS
-//   ADDRESS "port:40406" AUTH "draw" AS CANVAS
+//   ADDRESS "port:draw" AUTH "draw" AS DRAW
+//   ADDRESS "port:40406" AUTH "draw" AS DRAW
 //        at a port on 127.0.0.1, given as a number or as a name made a
 //        number by the port-calculator formula (PORT_FOR), with the key that
 //        AUTH refers to. Nothing is looked up to find the application, and
 //        what AUTH refers to is this application's decision (secrets.ae).
 //   ADDRESS "Spraedsheet" AS SHEET
-//   ADDRESS "Draw" AS CANVAS
+//   ADDRESS "Draw" AS DRAW
 //        by an application's name, through the courier file it wrote in its
 //        own data folder (courier.ae), as sae applications are found: this
 //        user's applications only, but a lookup all the same. No AUTH: the

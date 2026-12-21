@@ -13,7 +13,7 @@ whose every line is sealed.
  drive: RexxAE runs the script         draw shapes.txt --port draw --auth draw
                                      Draw: RexxAE embedded, the drawing,
    ADDRESS "port:draw" ----------->  listening on 127.0.0.1:40406
-     AUTH "draw" AS CANVAS           (PORT_FOR('draw'); both ends work it out)
+     AUTH "draw" AS DRAW           (PORT_FOR('draw'); both ends work it out)
    'add square 50 50 40'
    SAY RESULT     /* Draw's answer */
 ```
@@ -34,8 +34,8 @@ connection. What differs is how a controller learns the port and the key.
 ### At a port, with a key reference: nothing looked up
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS CANVAS
-ADDRESS "port:40406" AUTH "draw" AS CANVAS      /* the same */
+ADDRESS "port:draw" AUTH "draw" AS DRAW
+ADDRESS "port:40406" AUTH "draw" AS DRAW      /* the same */
 ```
 
 ```sh
@@ -67,7 +67,7 @@ DRAW_KEY=... ./build/draw/draw shapes.txt --port draw --auth draw
 ### By an application's name: sae's control bus scheme
 
 ```rexx
-ADDRESS "Draw" AS CANVAS
+ADDRESS "Draw" AS DRAW
 ```
 
 ```sh
@@ -109,7 +109,7 @@ draw ...` below.)
 In a second terminal:
 
 ```sh
-# One command, as a script's ADDRESS CANVAS 'add ...' sends it: Draw's
+# One command, as a script's ADDRESS DRAW 'add ...' sends it: Draw's
 # RESULT is printed, or its ERRORTEXT, with its RC as the exit code.
 ./build/remote/send command 'add circle 320 200 30'
 
@@ -132,7 +132,7 @@ session that keeps its variables until you leave:
 ```
 
 ```
-rexx> ADDRESS CANVAS
+rexx> ADDRESS DRAW
 rexx> DO i = 1 TO 3; 'add square' i * 100 100 30; END
 rexx> = RESULT
 4
@@ -143,7 +143,7 @@ rexx> :value SHAPE(4)
 `= EXPR` says a value; `:begin` ... `:run` sends several lines as one script;
 `:value`, `:command`, `:load FILE` and `:reset` are the other operations above;
 `:help` lists them and `:quit` (or end of input) leaves. A line that fails is
-reported and the session carries on. Each line shows in Draw's TRACE panel as
+reported and the session carries on. Each line shows in Draw's Script and Trace tabs as
 it runs. RexxJS's variable names are case-sensitive, and so are RexxAE's:
 `RESULT` is not `result`.
 
@@ -164,8 +164,8 @@ applications with RexxJS's registration form, `ADDRESS "target" [AUTH
 "..."] AS name`, the target being a port or an application's name:
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS CANVAS   /* at a port, with a key reference */
-ADDRESS "Draw" AS CANVAS                    /* by its name, through its courier file */
+ADDRESS "port:draw" AUTH "draw" AS DRAW   /* at a port, with a key reference */
+ADDRESS "Draw" AS DRAW                    /* by its name, through its courier file */
 ```
 
 RexxAE records the name, its target and its AUTH and leaves their meaning to
@@ -178,16 +178,16 @@ as `drive` runs.
 
 | In a script run by `drive` | What happens |
 |---|---|
-| `ADDRESS CANVAS 'add square 50 50 40'` | That one command goes to Draw. `RC`, `RESULT` and `ERRORTEXT` are Draw's answer; `RC` 2 when it cannot be reached. The script carries on. |
-| `ASK('canvas', 'SHAPES()')` | An expression worked out there. The answer keeps its type, so an array goes straight into `DO ... OVER` here. A failure is an error at that line. |
-| `RUN_AT('canvas', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
+| `ADDRESS DRAW 'add square 50 50 40'` | That one command goes to Draw. `RC`, `RESULT` and `ERRORTEXT` are Draw's answer; `RC` 2 when it cannot be reached. The script carries on. |
+| `ASK('draw', 'SHAPES()')` | An expression worked out there. The answer keeps its type, so an array goes straight into `DO ... OVER` here. A failure is an error at that line. |
+| `RUN_AT('draw', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
 | `ADDRESS SHOP 'x'` with no `ADDRESS "..." AS SHOP` | `RC` 13: no environment of that name. |
 | `ADDRESS "port:..." AS P` with no `AUTH`, a reference with no key behind it, another key | `RC` 2, and `ERRORTEXT` says which. |
 | `ADDRESS "http://..." AS U`, or a name with `AUTH "..."` | `RC` 2: this host reaches applications at a port or by name, and a name's key is in its courier file. |
 
 ```sh
 ./build/remote/drive run examples/remote/scripts/shapes.rexx
-./build/remote/drive do 'ADDRESS "Draw" AS CANVAS' do "SAY ARRAY_LENGTH(ASK('canvas', 'SHAPES()'))"
+./build/remote/drive do 'ADDRESS "Draw" AS DRAW' do "SAY ARRAY_LENGTH(ASK('draw', 'SHAPES()'))"
 ./build/remote/drive at Draw examples/draw/scripts/report.rexx
 ```
 

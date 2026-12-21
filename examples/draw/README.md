@@ -18,24 +18,32 @@ on the canvas places, and Save writes the drawing to the file named on the
 command line. Drag a shape to move it. The status line says how many shapes
 there are, whether they are saved, and the last thing a script said.
 
-Beside the canvas, a panel shows each script running, the window's own or
-one sent from another process: RexxAE traces it as `TRACE R` would, every
-clause with its line number and the values it produced, and Draw adds what it
+Beside the canvas, a panel with two tabs shows every script Draw runs, the
+window's own or one sent from another process. **Script** lists each one as
+it arrives, before it runs: a line typed into a session as it is, a whole
+script under a heading with its lines numbered. **Trace** shows it running:
+RexxAE traces it as `TRACE R` would, every clause with its line number and
+the values it produced, once per pass of a loop, and Draw adds what it
 answered, marked `==>`:
 
 ```
+/* a script, on its own */
+     3 *-* ADDRESS DRAW
+     4 *-* DO i = 1 TO 4
      5 *-* 'add triangle' i * 120 360 50
        >>>   "add triangle 120 360 50"
        ==> "2"
      6 *-* SAY 'triangle' RESULT 'at' i * 120
        >>>   "triangle 2 at 120"
+     5 *-* 'add triangle' i * 120 360 50
+       >>>   "add triangle 240 360 50"
 ```
 
 A command sent with `send command`, which runs no Rexx, shows as `---`.
-The panel keeps the last 500 lines, and its divider can be dragged. Clicks
+Each tab keeps its last 500 lines, and the divider can be dragged. Clicks
 and drags in the window are not listed: they are not Rexx. A script's own
-`TRACE` changes what is shown from there on (`TRACE A` clauses only, `TRACE
-OFF` nothing). The engine side is in the top-level README's Tracing section.
+`TRACE` changes what the Trace tab shows from there on (`TRACE A` clauses
+only, `TRACE OFF` nothing). The engine side is in the top-level README's Tracing section.
 
 ```
 draw FILE [SCRIPT.rexx] [--port PORT_OR_NAME --auth KEY_REFERENCE] [--headless]
@@ -43,7 +51,7 @@ draw FILE [SCRIPT.rexx] [--port PORT_OR_NAME --auth KEY_REFERENCE] [--headless]
 
 ## Rexx in the drawing
 
-Scripts reach the drawing as `ADDRESS CANVAS` and with two functions. The
+Scripts reach the drawing as `ADDRESS DRAW` and with two functions. The
 same code serves a script run in the window and one sent from another
 process ([session.ae](../remote/session.ae)).
 
@@ -91,7 +99,7 @@ after 200000 steps or 2 seconds.
   `./build/remote/send repl` is a prompt: Rexx line by line, into one session.
 - **From another process, at a port.** `--port draw --auth draw` makes it
   listen on 40406 (`PORT_FOR('draw')`) with the key that `DRAW_KEY` holds;
-  a script in `drive` then says `ADDRESS "port:draw" AUTH "draw" AS CANVAS`.
+  a script in `drive` then says `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
 
 `--headless` serves other processes with no window, until it is stopped;
 the process tests use it.

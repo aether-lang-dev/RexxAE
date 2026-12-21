@@ -18,7 +18,7 @@ import std.list
 import std.string
 
 exports(new, free, load_text, save_text, command, shapes_json, shape_json,
-    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
+    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
     shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
 
 const WIDTH = 640
@@ -41,6 +41,7 @@ struct Doc {
     save_asked: bool // a script said save; the application writes the file
     journaling: bool // keep_journal was called
     journal: string  // lines noted since take_journal
+    scripts: string  // scripts noted since take_scripts
 }
 
 new() -> ptr {
@@ -51,6 +52,7 @@ new() -> ptr {
     d.save_asked = false
     d.journaling = false
     d.journal = ""
+    d.scripts = ""
     return d
 }
 
@@ -392,4 +394,19 @@ take_journal(doc: ptr) -> string {
     lines = d.journal
     d.journal = ""
     return lines
+}
+
+// Beside the journal, the scripts themselves, as they arrive and before
+// they run: `text` is added as it is, when a journal is kept.
+note_script(doc: ptr, text: string) {
+    d = doc as *Doc
+    if d.journaling { d.scripts = "${d.scripts}${text}" }
+}
+
+// The scripts noted since the last call, and empties them.
+take_scripts(doc: ptr) -> string {
+    d = doc as *Doc
+    text = d.scripts
+    d.scripts = ""
+    return text
 }

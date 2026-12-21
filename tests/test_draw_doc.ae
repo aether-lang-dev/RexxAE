@@ -110,6 +110,18 @@ main() {
             spec.assert_str_eq(doc.take_journal(d), "", "taken")
             doc.free(d)
         }
+        spec.it("keeps the scripts apart from the trace") callback {
+            d = doc.new()
+            doc.note_script(d, "x = 1\n")
+            spec.assert_str_eq(doc.take_scripts(d), "", "nothing kept before keep_journal")
+            doc.keep_journal(d)
+            doc.note_script(d, "x = 1\n")
+            doc.note(d, "     1 *-* x = 1")
+            spec.assert_str_eq(doc.take_scripts(d), "x = 1\n", "the script")
+            spec.assert_str_eq(doc.take_scripts(d), "", "taken")
+            spec.assert_str_eq(doc.take_journal(d), "     1 *-* x = 1\n", "the trace, on its own")
+            doc.free(d)
+        }
     }
     spec.describe(fw, "pointing at shapes") {
         spec.it("finds the topmost shape under a point") callback {

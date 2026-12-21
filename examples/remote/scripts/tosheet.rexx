@@ -2,9 +2,9 @@
    names: Draw (RexxAE, in a second process) and Spraedsheet (RexxJS, in a
    third). It reads the one, writes into the other, and checks Spraedsheet's
    total area against its own. */
-ADDRESS "Draw" AS CANVAS
+ADDRESS "Draw" AS DRAW
 ADDRESS "Spraedsheet" AS SHEET
-shapes = ASK('canvas', 'SHAPES()')
+shapes = ASK('draw', 'SHAPES()')
 row = 0
 mine = 0
 DO s OVER shapes

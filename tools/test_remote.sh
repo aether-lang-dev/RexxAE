@@ -102,7 +102,7 @@ error: line 1: expected expression
     sh -c "printf ':begin\ndo k = 1 to 2\n  SAY k\nend\n:run\nx = (\n:command count\n= k\n' | \"$SEND\" repl"
 check "repl: :reset forgets the session's variables, :quit ends it" 0 "A" -- \
     sh -c "printf 'a = 1\n:reset\n= a\n:quit\n= 2\n' | \"$SEND\" repl"
-check "a script cannot reach the system" 0 "13 no 'system' environment here; use ADDRESS CANVAS" -- \
+check "a script cannot reach the system" 0 "13 no 'system' environment here; use ADDRESS DRAW" -- \
     "$SEND" do "ADDRESS SYSTEM 'id'" do 'SAY RC ERRORTEXT'
 check "a script lays the drawing out and saves it to Draw's file" 0 "tidied 6 shapes
 square 80 70 40
@@ -131,7 +131,7 @@ cp "$WORK/courier.saved" "$COURIER"
 
 # Two controllers connected at once: the first stays connected, idle, while
 # the second comes and goes; each has its own variables, both see the drawing.
-"$SEND" do "mine = 'first'" command 'clear' wait 1500 do "ADDRESS CANVAS 'count'" do "SAY mine RESULT" > "$WORK/first.out" 2>&1 &
+"$SEND" do "mine = 'first'" command 'clear' wait 1500 do "ADDRESS DRAW 'count'" do "SAY mine RESULT" > "$WORK/first.out" 2>&1 &
 FIRST_PID=$!
 sleep 0.5
 check "a second controller is served while the first stays connected" 0 "MINE
@@ -148,13 +148,13 @@ first 2" -- \
 # there, on one connection.
 check "drive: a command to Draw; Draw's RC and RESULT come back here" 0 "0 3
 4 no shape 99" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS CANVAS' do "'add circle 300 200 40'" do "SAY RC RESULT" do "'get 99'" do "SAY RC ERRORTEXT"
+    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "'add circle 300 200 40'" do "SAY RC RESULT" do "'get 99'" do "SAY RC ERRORTEXT"
 check "drive: ASK brings a value worked out there, typed, for arithmetic here" 0 "4" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS CANVAS' do "SAY ARRAY_LENGTH(ASK('canvas', 'SHAPES()')) + 1"
+    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "SAY ARRAY_LENGTH(ASK('draw', 'SHAPES()')) + 1"
 check "drive: RUN_AT sends a whole program; what it said and its exit code come back" 0 "said: hello
 said: 4
 exit 5" -- \
-    "$DRIVE" do 'ADDRESS "Draw" AS CANVAS' do "LET a = RUN_AT('canvas', ['SAY ''hello''', 'ADDRESS CANVAS ''add square 50 50 20''', 'SAY RESULT', 'EXIT 5'])" do "DO l OVER a.said; SAY 'said:' l; END" do "SAY 'exit' a.exit"
+    "$DRIVE" do 'ADDRESS "Draw" AS DRAW' do "LET a = RUN_AT('draw', ['SAY ''hello''', 'ADDRESS DRAW ''add square 50 50 20''', 'SAY RESULT', 'EXIT 5'])" do "DO l OVER a.said; SAY 'said:' l; END" do "SAY 'exit' a.exit"
 check "drive at: a whole script from stdin, sent as it is" 0 "1 squares, 1 circles, 0 triangles" -- \
     sh -c "\"$SEND\" command clear command 'add square 1 1 10' command 'add circle 2 2 10' > /dev/null && \"$DRIVE\" at Draw - < \"$SCRIPTS/report.rexx\""
 check "drive: a name the script never gave is refused, with how to give it" 0 "13 no environment named 'shop' here; name one with ADDRESS \"port:name\" AUTH \"ref\" AS SHOP" -- \
@@ -214,16 +214,16 @@ check "send: at the port by its name, then by its number, with the key reference
     sh -c "\"$SEND\" --port \"$PNAME\" --auth draw do 'x = 6 * 7' do \"SAY 'x is' x\" && \"$SEND\" --port $P --auth draw command 'add square 5 5 10'"
 check "drive: PORT_FOR gives the number Draw is listening on" 0 "$P" -- \
     "$DRIVE" do "SAY PORT_FOR('$PNAME')"
-check "drive: ADDRESS \"port:name\" AUTH \"ref\" AS CANVAS reaches it; ASK and RUN_AT too" 0 "0 square 5 5 10
+check "drive: ADDRESS \"port:name\" AUTH \"ref\" AS DRAW reaches it; ASK and RUN_AT too" 0 "0 square 5 5 10
 2
 said: from the port" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS CANVAS" do "'get 1'" do 'SAY RC RESULT' \
-        do "SAY ASK('canvas', 'ARRAY_LENGTH(SHAPES())') + 1" \
-        do "LET a = RUN_AT('canvas', 'SAY ''from the port''')" do "DO l OVER a.said; SAY 'said:' l; END"
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW" do "'get 1'" do 'SAY RC RESULT' \
+        do "SAY ASK('draw', 'ARRAY_LENGTH(SHAPES())') + 1" \
+        do "LET a = RUN_AT('draw', 'SAY ''from the port''')" do "DO l OVER a.said; SAY 'said:' l; END"
 check "drive: the port as a number reaches the same drawing" 0 "1" -- \
-    "$DRIVE" do "ADDRESS \"port:$P\" AUTH \"draw\" AS CANVAS" do "'count'" do 'SAY RESULT'
+    "$DRIVE" do "ADDRESS \"port:$P\" AUTH \"draw\" AS DRAW" do "'count'" do 'SAY RESULT'
 check "drive: another key is refused by Draw" 0 "2 refused: a frame that does not open with the application's key (bad_key)" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS CANVAS" do "'count'" do 'SAY RC ERRORTEXT'
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"other\" AS DRAW" do "'count'" do 'SAY RC ERRORTEXT'
 check "drive: a port without AUTH, a key not set, a bad reference and a bad port are RC 2" 0 "2 a port needs AUTH and a key reference: ADDRESS \"port:$PNAME\" AUTH \"ref\" AS S
 2 no key for 'nokey': NOKEY_KEY is not set
 2 'two words' is not a key reference (a letter, then letters, digits and '_')
@@ -252,7 +252,7 @@ while [ ! -e "$WORK/squat.up" ]; do
     tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
 done
 check "a squatter on the port gets an answer to nothing: its own does not open with the key" 0 "2 an answer that does not open with the key (bad_key)" -- \
-    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS CANVAS" do "'add square 1 1 10 secret plans'" do 'SAY RC ERRORTEXT'
+    "$DRIVE" do "ADDRESS \"port:$PNAME\" AUTH \"draw\" AS DRAW" do "'add square 1 1 10 secret plans'" do 'SAY RC ERRORTEXT'
 wait "$SQUAT_PID" 2>/dev/null
 check "and the squatter saw no Rexx in clear" 0 "in clear: no" -- cat "$WORK/squat.saw"
 

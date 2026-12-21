@@ -10,7 +10,7 @@
 //
 // FILE is read if it is there and written by Save (or a script's 'save').
 // Rexx reaches the drawing two ways, and both run through the same session
-// code (examples/remote/session.ae), with ADDRESS CANVAS and the functions
+// code (examples/remote/session.ae), with ADDRESS DRAW and the functions
 // SHAPES() and SHAPE(n):
 //
 //   - SCRIPT.rexx, if given, runs here once the window is up; what it SAYs
@@ -18,9 +18,9 @@
 //   - Scripts in other processes: the application listens, as the stock room
 //     before it did, on a port the operating system picks with its key in a
 //     courier file for an application called Draw (examples/remote's
-//     `drive` reaches it with ADDRESS "Draw" AS CANVAS), or with --port and
+//     `drive` reaches it with ADDRESS "Draw" AS DRAW), or with --port and
 //     --auth at a port with a key reference (ADDRESS "port:draw" AUTH "draw"
-//     AS CANVAS).
+//     AS DRAW).
 //
 // --headless serves other processes with no window, until SIGINT or
 // SIGTERM; the remote example's process tests use it.
@@ -42,7 +42,8 @@ struct App {
     file: string
     canvas: int
     status: ui.Widget // the status line's widget
-    console: ui.Widget // the side panel: each script's trace, as it runs
+    script_view: ui.Widget // the side panel's Script tab: each script as it arrives
+    trace_view: ui.Widget  // and its Trace tab: each script as it runs (TRACE R)
     kind: string    // what a click places
     dragging: int   // the shape being dragged, 0 when none
     drag_dx: int
@@ -115,17 +116,18 @@ refresh(app: *App) {
     }
     if doc.version(app.drawing) != app.painted { paint(app) }
     if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
-    if app.console != ui.NO_WIDGET { show_commands(app) }
+    if app.trace_view != ui.NO_WIDGET {
+        append_lines(app.script_view, doc.take_scripts(app.drawing))
+        append_lines(app.trace_view, doc.take_journal(app.drawing))
+    }
 }
 
 const CONSOLE_LINES = 500
 
-// Append the trace lines since the last refresh to the side panel,
-// keep its last CONSOLE_LINES, and show the newest.
-show_commands(app: *App) {
-    lines = doc.take_journal(app.drawing)
+// Append `lines` to one of the side panel's tabs, keep its last
+// CONSOLE_LINES, and show the newest.
+append_lines(c: ui.Widget, lines: string) {
     if lines == "" { return }
-    c = app.console
     text = ui.textarea_get_text(c)
     ui.textarea_set_text(c, "${text}${lines}")
     n = ui.textarea_line_count(c)
@@ -199,7 +201,8 @@ main() {
     app.file = file
     app.canvas = 0
     app.status = ui.NO_WIDGET
-    app.console = ui.NO_WIDGET
+    app.script_view = ui.NO_WIDGET
+    app.trace_view = ui.NO_WIDGET
     app.kind = "square"
     app.dragging = 0
     app.painted = -1
@@ -253,12 +256,20 @@ main() {
         }
         split = ui.splitview("h") {
             app.canvas = ui.canvas_create(doc.WIDTH, doc.HEIGHT)
-            ui.vstack(4) {
-                _t = ui.text("Rexx, as it runs (TRACE R)")
-                app.console = ui.text_editor("") {
-                    ui.read_only()
-                    ui.nowrap()
-                    ui.monospace(11.0)
+            _tabs = ui.tabs() {
+                ui.tab("Script") {
+                    app.script_view = ui.text_editor("") {
+                        ui.read_only()
+                        ui.nowrap()
+                        ui.monospace(11.0)
+                    }
+                }
+                ui.tab("Trace") {
+                    app.trace_view = ui.text_editor("") {
+                        ui.read_only()
+                        ui.nowrap()
+                        ui.monospace(11.0)
+                    }
                 }
             }
         }

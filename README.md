@@ -31,7 +31,7 @@ every shape in [Draw](examples/draw/README.md), the example application, on
 a grid and saves the drawing ([tidy.rexx](examples/draw/scripts/tidy.rexx)):
 
 ```rexx
-ADDRESS CANVAS
+ADDRESS DRAW
 col = 0
 row = 0
 DO s OVER SHAPES()
@@ -144,8 +144,8 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 - **Remote: Rexx from one process to another.** While Draw runs, scripts in
   other processes reach it, as ARexx scripts reached an application's port
   ([examples/remote](examples/remote/README.md)): by its name, through a
-  courier file only this user can read (`ADDRESS "Draw" AS CANVAS`), or at a
-  port with a key reference (`ADDRESS "port:draw" AUTH "draw" AS CANVAS`),
+  courier file only this user can read (`ADDRESS "Draw" AS DRAW`), or at a
+  port with a key reference (`ADDRESS "port:draw" AUTH "draw" AS DRAW`),
   every line each way sealed with a key. `send` passes commands, lines and
   scripts along; `drive` embeds RexxAE and runs scripts that name the
   applications they reach. `make remote-test` runs the specs and the
@@ -386,7 +386,7 @@ RexxAE extensions, not in RexxJS and not counted as parity
   code point at a time by Unicode's simple mapping, then NFC again, plus
   1024 when under 1024 (`PORT_FOR('servirtium')` is 61417; `'café'` and
   `'CAFÉ'` are both 26027, however the é was typed).
-  The remote example takes `ADDRESS "port:draw" AUTH "draw" AS CANVAS`.
+  The remote example takes `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
 
 Still needed: positional PARSE templates, classic stem defaults, interpolation,
 double-quoted escapes, INTERPRET, language error handlers, general module
@@ -444,7 +444,7 @@ surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
 22.04, with Valgrind) was last run on 0.1002.0; on 0.1007.0 `make test`
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 9 drawing specs, 18 remote
+**Examples.** `make remote-test` runs Draw's 10 drawing specs, 18 remote
 session and protocol specs, and 48 process checks with Draw headless; with
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11. All pass on 0.1007.0, macOS arm64; `make remote-test` also passes

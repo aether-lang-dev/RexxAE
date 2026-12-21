@@ -92,6 +92,42 @@ function_call(drawing: ptr, ctx: ptr) {
 // TRACE R (every clause, with its values) and, marked ==>, what the drawing
 // answered to a command or function: a window shows the Rexx at work.
 const TRACE_MODE = "R"
+
+// A script as the Script tab shows it, before it runs: one line into the
+// session (heading "") as it is; anything else under a heading, its lines
+// numbered as the trace numbers them.
+listed(heading: string, source: string) -> string {
+    text = source
+    while string.ends_with(text, "\n") == 1 { text = string.substring(text, 0, string.length(text) - 1) }
+    if heading == "" && string.index_of(text, "\n") < 0 { return "${text}\n" }
+    title = heading
+    if title == "" { title = "a script, into the session" }
+    out = "\n/* ${title} */\n"
+    n = 1
+    while true {
+        at = string.index_of(text, "\n")
+        line = text
+        if at >= 0 { line = string.substring(text, 0, at) }
+        number = string.from_int(n)
+        while string.length(number) < 6 { number = " ${number}" }
+        out = "${out}${number}  ${line}\n"
+        if at < 0 { break }
+        text = string.substring(text, at + 1, string.length(text))
+        n = n + 1
+    }
+    return "${out}\n"
+}
+
+// Note a script for both tabs: its listing, and above its trace the same
+// heading, so a longer script's trace starts where its listing does.
+shown(drawing: ptr, heading: string, source: string) {
+    text = listed(heading, source)
+    doc.note_script(drawing, text)
+    if string.starts_with(text, "\n") == 1 {
+        doc.note(drawing, "")
+        doc.note(drawing, string.substring(text, 1, string.index_of(text, " */\n") + 3))
+    }
+}
 answered(drawing: ptr, what: string) { doc.note(drawing, "       ==> ${what}") }
 answer_text(rc: int, result: string, error: string) -> string {
     if rc != 0 { return error }
@@ -129,13 +165,13 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
         }
         if status == 2 {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
-            if address == "canvas" {
+            if address == "draw" {
                 rc, result, error = doc.command(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
                 answered(drawing, answer_text(rc, result, error))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
                 answered(drawing, "no '${address}' environment here")
-                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS CANVAS")
+                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS DRAW")
             }
         }
         if status == 4 { function_call(drawing, ctx) }
@@ -151,6 +187,7 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
 // when the script ends normally, and stays as it was when it fails, so a
 // mistyped line costs nothing. Returns the session to keep.
 submit(drawing: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
+    shown(drawing, "", source)
     next = rexxae.rexxae_create_next(session, source)
     if next == null {
         call(emit, err_json(0, "cannot start the submission"))
@@ -167,6 +204,7 @@ submit(drawing: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
 
 // Run `source` on its own: no variables in, none kept.
 fresh(drawing: ptr, source: string, emit: fn) {
+    shown(drawing, "a script, on its own", source)
     ctx = rexxae.rexxae_create(source)
     if ctx == null {
         call(emit, err_json(0, "cannot start the script"))
@@ -185,6 +223,7 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
         call(emit, err_json(0, "a value is one expression, on one line"))
         return
     }
+    doc.note_script(drawing, "/* the value of */ ${expr}\n")
     next = rexxae.rexxae_create_next(session, "SAY JSON_STRINGIFY(${expr})")
     if next == null {
         call(emit, err_json(0, "cannot start the expression"))
@@ -204,10 +243,11 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
 }
 
 // One command to the application's own environment, as a script's
-// ADDRESS CANVAS 'text' would send it, from a controller whose own script
+// ADDRESS DRAW 'text' would send it, from a controller whose own script
 // named this application: ARexx's command to a port. No Rexx runs here.
 command(drawing: ptr, text: string, emit: fn) {
     doc.note(drawing, "       --- a command, no script: ${string.trim(text)}")
+    doc.note_script(drawing, "/* a command, no script */ '${string.trim(text)}'\n")
     rc, result, error = doc.command(drawing, text)
     answered(drawing, answer_text(rc, result, error))
     o = json.obj()

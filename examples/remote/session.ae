@@ -95,7 +95,7 @@ const TRACE_MODE = "R"
 
 // A script as the Script tab shows it, before it runs: one line into the
 // session (heading "") as it is; anything else under a heading, its lines
-// numbered as the trace numbers them.
+// numbered as the trace numbers them (the same numbers, narrower).
 listed(heading: string, source: string) -> string {
     text = source
     while string.ends_with(text, "\n") == 1 { text = string.substring(text, 0, string.length(text) - 1) }
@@ -103,13 +103,16 @@ listed(heading: string, source: string) -> string {
     title = heading
     if title == "" { title = "a script, into the session" }
     out = "\n/* ${title} */\n"
+    // Numbers as wide as the last one needs, so the code starts near the
+    // heading's left edge.
+    width = string.length(string.from_int(lines_in(text)))
     n = 1
     while true {
         at = string.index_of(text, "\n")
         line = text
         if at >= 0 { line = string.substring(text, 0, at) }
         number = string.from_int(n)
-        while string.length(number) < 6 { number = " ${number}" }
+        while string.length(number) < width { number = " ${number}" }
         out = "${out}${number}  ${line}\n"
         if at < 0 { break }
         text = string.substring(text, at + 1, string.length(text))
@@ -118,11 +121,28 @@ listed(heading: string, source: string) -> string {
     return "${out}\n"
 }
 
+lines_in(text: string) -> int {
+    n = 1
+    rest = text
+    at = string.index_of(rest, "\n")
+    while at >= 0 {
+        n = n + 1
+        rest = string.substring(rest, at + 1, string.length(rest))
+        at = string.index_of(rest, "\n")
+    }
+    return n
+}
+
 // Note a script for both tabs: its listing, and above its trace the same
 // heading, so a longer script's trace starts where its listing does.
 shown(drawing: ptr, heading: string, source: string) {
     text = listed(heading, source)
     doc.note_script(drawing, text)
+    // The trace's line numbers as wide as the listing's: TRACE pads them
+    // to six places.
+    body = source
+    while string.ends_with(body, "\n") == 1 { body = string.substring(body, 0, string.length(body) - 1) }
+    doc.narrow_journal(drawing, 6 - string.length(string.from_int(lines_in(body))))
     if string.starts_with(text, "\n") == 1 {
         doc.note(drawing, "")
         doc.note(drawing, string.substring(text, 1, string.index_of(text, " */\n") + 3))
@@ -224,6 +244,7 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
         return
     }
     doc.note_script(drawing, "/* the value of */ ${expr}\n")
+    doc.narrow_journal(drawing, 5)
     next = rexxae.rexxae_create_next(session, "SAY JSON_STRINGIFY(${expr})")
     if next == null {
         call(emit, err_json(0, "cannot start the expression"))
@@ -246,6 +267,7 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
 // ADDRESS DRAW 'text' would send it, from a controller whose own script
 // named this application: ARexx's command to a port. No Rexx runs here.
 command(drawing: ptr, text: string, emit: fn) {
+    doc.narrow_journal(drawing, 5)
     doc.note(drawing, "       --- a command, no script: ${string.trim(text)}")
     doc.note_script(drawing, "/* a command, no script */ '${string.trim(text)}'\n")
     rc, result, error = doc.command(drawing, text)

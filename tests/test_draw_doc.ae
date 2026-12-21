@@ -110,6 +110,16 @@ main() {
             spec.assert_str_eq(doc.take_journal(d), "", "taken")
             doc.free(d)
         }
+        spec.it("drops up to the leading spaces it is told to") callback {
+            d = doc.new()
+            doc.keep_journal(d)
+            doc.narrow_journal(d, 5)
+            doc.note(d, "     3 *-* say 1")
+            doc.note(d, "       >>>   \"1\"")
+            doc.note(d, "  x")
+            spec.assert_str_eq(doc.take_journal(d), "3 *-* say 1\n  >>>   \"1\"\nx\n", "five at most, none past the text")
+            doc.free(d)
+        }
         spec.it("keeps the scripts apart from the trace") callback {
             d = doc.new()
             doc.note_script(d, "x = 1\n")

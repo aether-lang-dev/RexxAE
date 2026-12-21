@@ -18,7 +18,7 @@ import std.list
 import std.string
 
 exports(new, free, load_text, save_text, command, shapes_json, shape_json,
-    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
+    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, narrow_journal, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
     shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
 
 const WIDTH = 640
@@ -42,6 +42,7 @@ struct Doc {
     journaling: bool // keep_journal was called
     journal: string  // lines noted since take_journal
     scripts: string  // scripts noted since take_scripts
+    narrow: int      // leading spaces note drops, at most
 }
 
 new() -> ptr {
@@ -53,6 +54,7 @@ new() -> ptr {
     d.journaling = false
     d.journal = ""
     d.scripts = ""
+    d.narrow = 0
     return d
 }
 
@@ -382,10 +384,22 @@ journaling(doc: ptr) -> bool {
     return d.journaling
 }
 
-// Add a line to the journal, when one is kept.
+// Add a line to the journal, when one is kept, less up to the leading
+// spaces narrow_journal set.
 note(doc: ptr, line: string) {
     d = doc as *Doc
-    if d.journaling { d.journal = "${d.journal}${line}\n" }
+    if !d.journaling { return }
+    cut = 0
+    while cut < d.narrow && cut < string.length(line) && string.char_at(line, cut) == 32 { cut = cut + 1 }
+    d.journal = "${d.journal}${string.substring(line, cut, string.length(line))}\n"
+}
+
+// From here on, note drops up to `spaces` leading spaces from each line:
+// a trace pads its line numbers to six places, which a short script does
+// not need.
+narrow_journal(doc: ptr, spaces: int) {
+    d = doc as *Doc
+    d.narrow = spaces
 }
 
 // The journal's lines since the last call, and empties it.

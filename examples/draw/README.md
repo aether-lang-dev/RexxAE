@@ -28,16 +28,19 @@ answered, marked `==>`:
 
 ```
 /* a script, on its own */
-     3 *-* ADDRESS DRAW
-     4 *-* DO i = 1 TO 4
-     5 *-* 'add triangle' i * 120 360 50
-       >>>   "add triangle 120 360 50"
-       ==> "2"
-     6 *-* SAY 'triangle' RESULT 'at' i * 120
-       >>>   "triangle 2 at 120"
-     5 *-* 'add triangle' i * 120 360 50
-       >>>   "add triangle 240 360 50"
+3 *-* ADDRESS DRAW
+4 *-* DO i = 1 TO 4
+5 *-* 'add triangle' i * 120 360 50
+  >>>   "add triangle 120 360 50"
+  ==> "2"
+6 *-* SAY 'triangle' RESULT 'at' i * 120
+  >>>   "triangle 2 at 120"
+5 *-* 'add triangle' i * 120 360 50
+  >>>   "add triangle 240 360 50"
 ```
+
+Both tabs number a script's lines only as wide as its longest line number
+needs; RexxAE's own trace lines pad them to six places, as classic Rexx does.
 
 A command sent with `send command`, which runs no Rexx, shows as `---`.
 Each tab keeps its last 500 lines, and the divider can be dragged. Clicks

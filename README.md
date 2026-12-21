@@ -444,7 +444,7 @@ surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
 22.04, with Valgrind) was last run on 0.1002.0; on 0.1007.0 `make test`
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 10 drawing specs, 18 remote
+**Examples.** `make remote-test` runs Draw's 11 drawing specs, 18 remote
 session and protocol specs, and 48 process checks with Draw headless; with
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11. All pass on 0.1007.0, macOS arm64; `make remote-test` also passes

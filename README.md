@@ -89,7 +89,7 @@ main() {
 
 ## Build and test
 
-Targets Aether **0.1020.0**, which is also the floor (the current release;
+Targets Aether **0.1023.0**, which is also the floor (the current release;
 nothing older is supported). Requires a C compiler and make. Tests require
 Python 3; differential tests and inventory generation also need Node.js and a
 RexxJS checkout. No npm install is required.
@@ -110,10 +110,10 @@ make inventory check-inventory  # function/dependency analysis
 The library is `build/librexxae.dylib` on macOS and `build/librexxae.so` on
 Linux; below, `librexxae.<ext>` means whichever your platform builds.
 
-Install and select the release with `ae version install 0.1020.0` and
-`ae version use 0.1020.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1023.0` and
+`ae version use 0.1023.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.1020.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1023.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
@@ -442,7 +442,7 @@ ADDRESS environment. The same 183 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
 surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
-22.04, with Valgrind) was last run on 0.1002.0; on 0.1020.0 `make test`
+22.04, with Valgrind) was last run on 0.1002.0; on 0.1023.0 `make test`
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
 **Examples.** `make remote-test` runs Draw's 11 drawing specs, 18 remote

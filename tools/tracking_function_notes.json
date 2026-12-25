@@ -7,5 +7,9 @@
  "ARRAY_POP": "Equal except on an empty array: RexxJS gives JavaScript's undefined (printed undefined), RexxAE the empty string.",
  "ARRAY_SHIFT": "Equal except on an empty array: RexxJS gives JavaScript's undefined (printed undefined), RexxAE the empty string.",
  "BASE64_ENCODE": "Equal for ASCII. RexxAE encodes the UTF-8 bytes of any text; RexxJS (btoa under node 16 and later) throws on a character above U+00FF.",
- "BASE64_DECODE": "Equal for ASCII results. RexxAE gives the decoded bytes; RexxJS (atob) gives one character per byte (Latin-1)."
+ "BASE64_DECODE": "Equal for ASCII results. RexxAE gives the decoded bytes; RexxJS (atob) gives one character per byte (Latin-1).",
+ "ARRAY_FILTER": "Without a function both keep the items that are neither null nor ''. The function is RexxAE's routine, builtin or host function NAME (1 keeps, 0 drops, anything else an error); RexxJS's is JavaScript arrow text, which RexxAE refuses. tests/known_differences.json, rexxjs-suggestions.md.",
+ "ARRAY_MAP": "Without a function both copy the array. The function is RexxAE's routine, builtin or host function NAME; RexxJS's is JavaScript arrow text, which RexxAE refuses. tests/known_differences.json, rexxjs-suggestions.md.",
+ "X2D": "Classic Rexx (TRL 4.4), a RexxAE extension: RexxJS has no X2D. Whole numbers up to 2**53 (no NUMERIC DIGITS).",
+ "D2X": "Classic Rexx (TRL 4.4), a RexxAE extension: RexxJS has no D2X. Whole numbers up to 2**53 (no NUMERIC DIGITS)."
 }

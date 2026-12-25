@@ -59,7 +59,8 @@ tests, then implemented in both engines. RexxAE does not drift on its own.
   grant it: it runs any string as code, so on a device that only accepts
   signed scripts it would let unsigned code run.
 - **Not in either engine:**
-  - the byte functions (`C2D D2C C2X X2C D2X X2D BITAND BITOR BITXOR`);
+  - the byte functions (`C2D D2C C2X X2C BITAND BITOR BITXOR`; RexxAE has
+    `D2X` and `X2D` since 2026-12-25, as extensions);
   - strings that can hold zero bytes.
 
   Both are needed only for Rexx that handles binary protocols. Until then,

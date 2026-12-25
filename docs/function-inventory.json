@@ -6,22 +6,24 @@
     "registeredNames": 505,
     "languageFunctions": 386,
     "converterHelpers": 119,
-    "nativeFunctions": 104,
+    "nativeFunctions": 106,
     "nativeScalarFunctions": 60,
-    "nativeValueFunctions": 44,
-    "rexxaeExtensions": 9,
+    "nativeValueFunctions": 46,
+    "rexxaeExtensions": 11,
     "extraPackageManifests": 42
   },
   "rexxaeExtensions": [
     "CRON_NEXT",
     "CRON_VALID",
+    "D2X",
     "LOG_DEBUG",
     "LOG_ERROR",
     "LOG_FATAL",
     "LOG_INFO",
     "LOG_TRACE",
     "LOG_WARN",
-    "PORT_FOR"
+    "PORT_FOR",
+    "X2D"
   ],
   "core": [
     {
@@ -76,9 +78,9 @@
     {
       "name": "ARRAY_FILTER",
       "source": "core/src/array-functions.js",
-      "disposition": "native-typed-values",
-      "aether": "std.json/std.list/std.map; contrib.parsers.xml_expat",
-      "status": "planned"
+      "disposition": "native-values",
+      "aether": "std.json; typed evaluator and lazy IF",
+      "status": "implemented-profile"
     },
     {
       "name": "ARRAY_FIND",
@@ -132,9 +134,9 @@
     {
       "name": "ARRAY_MAP",
       "source": "core/src/array-functions.js",
-      "disposition": "native-typed-values",
-      "aether": "std.json/std.list/std.map; contrib.parsers.xml_expat",
-      "status": "planned"
+      "disposition": "native-values",
+      "aether": "std.json; typed evaluator and lazy IF",
+      "status": "implemented-profile"
     },
     {
       "name": "ARRAY_MAX",

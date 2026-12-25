@@ -1,0 +1,30 @@
+[
+  [
+    "filter_default",
+    "LET a = [1,'',2]\nLET r = ARRAY_FILTER(a)\nSAY JSON_STRINGIFY(r)",
+    [
+      "[1,2]"
+    ]
+  ],
+  [
+    "filter_default_nulls",
+    "LET a = JSON_PARSE('[1,\"\",null,0,2]')\nLET r = ARRAY_FILTER(a)\nSAY JSON_STRINGIFY(r)",
+    [
+      "[1,0,2]"
+    ]
+  ],
+  [
+    "map_default",
+    "LET a = [1,'',2]\nLET r = ARRAY_MAP(a)\nSAY JSON_STRINGIFY(r)",
+    [
+      "[1,\"\",2]"
+    ]
+  ],
+  [
+    "filter_default_piped",
+    "LET a = JSON_PARSE('[1,2,3]')\nLET r = a |> ARRAY_FILTER\nSAY JSON_STRINGIFY(r)",
+    [
+      "[1,2,3]"
+    ]
+  ]
+]

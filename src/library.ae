@@ -12,9 +12,9 @@ import src.state
 import src.values
 import src.variables
 
-exports(known, call, stack_push, stack_queue, stack_pull, stack_size)
+exports(known, call, array_arg, stack_push, stack_queue, stack_pull, stack_size)
 
-const LIBRARY_FUNCTIONS = " DATATYPE SYMBOL AND OR IFS STACK_PUSH STACK_PULL STACK_QUEUE STACK_SIZE STACK_PEEK STACK_CLEAR ARRAY_POP ARRAY_SHIFT ARRAY_REVERSE ARRAY_SLICE ARRAY_CONCAT ARRAY_INCLUDES ARRAY_INDEXOF ARRAY_SUM ARRAY_MIN ARRAY_MAX ARRAY_AVERAGE ARRAY_UNIQUE JSON_VALID JSON_HAS JSON_SET JSON_DELETE JSON_VALUES JSON_MERGE URL_ENCODE URL_DECODE BASE64_ENCODE BASE64_DECODE "
+const LIBRARY_FUNCTIONS = " DATATYPE SYMBOL AND OR IFS STACK_PUSH STACK_PULL STACK_QUEUE STACK_SIZE STACK_PEEK STACK_CLEAR ARRAY_POP ARRAY_SHIFT ARRAY_REVERSE ARRAY_SLICE ARRAY_CONCAT ARRAY_INCLUDES ARRAY_INDEXOF ARRAY_SUM ARRAY_MIN ARRAY_MAX ARRAY_AVERAGE ARRAY_UNIQUE ARRAY_FILTER ARRAY_MAP JSON_VALID JSON_HAS JSON_SET JSON_DELETE JSON_VALUES JSON_MERGE URL_ENCODE URL_DECODE BASE64_ENCODE BASE64_DECODE "
 
 known(name: string) -> bool {
     return string.contains(LIBRARY_FUNCTIONS, string.concat(string.concat(" ", name), " ")) != 0
@@ -228,7 +228,7 @@ symbol_(ctx: ptr, args: ptr) -> ptr {
 
 // An array argument as RexxJS takes one: an array, or text holding a JSON
 // array. An owned typed array, or null after failing.
-array_arg_(ctx: ptr, name: string, value: ptr) -> ptr {
+array_arg(ctx: ptr, name: string, value: ptr) -> ptr {
     if values.kind(value) == 4 { return values.clone(value) }
     if values.kind(value) == 3 {
         raw = json.json_parse_raw(values.text(value))
@@ -292,7 +292,7 @@ js_int_(value: ptr, fallback: int) -> int {
 array_call_(ctx: ptr, name: string, args: ptr) -> ptr {
     count = json.json_array_size(args)
     if count == 0 { state.fail(ctx, string.concat(name, " requires an array")); return null }
-    arr = array_arg_(ctx, name, argument_(args, 0))
+    arr = array_arg(ctx, name, argument_(args, 0))
     if arr == null { return null }
     defer json.json_free(arr)
     items = values.data(arr)
@@ -363,7 +363,7 @@ array_call_(ctx: ptr, name: string, args: ptr) -> ptr {
         i = 0
         while i < size { json.push(result, values.clone(json.json_array_get_raw(items, i))); i = i + 1 }
         if count > 1 {
-            other = array_arg_(ctx, name, argument_(args, 1))
+            other = array_arg(ctx, name, argument_(args, 1))
             if other == null { json.json_free(result); return null }
             j = 0
             while j < json.json_array_size(values.data(other)) { json.push(result, values.clone(json.json_array_get_raw(values.data(other), j))); j = j + 1 }

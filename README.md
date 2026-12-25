@@ -18,8 +18,8 @@ library**. The default library has no fs/net/os/extern capability grants:
 applications supply effects through explicit host requests. RexxJS is the
 dialect reference.
 
-**Status:** a working slice of the language, not a complete port: 104 RexxJS
-builtins with limited profiles, nine RexxAE extensions, routines, SELECT and
+**Status:** a working slice of the language, not a complete port: 106 RexxJS
+builtins with limited profiles, eleven RexxAE extensions, routines, SELECT and
 DO loops that suspend and resume across host calls. The ABI is experimental.
 Tested on macOS (arm64) and Linux (x86_64); Windows is untested. MIT licensed
 ([LICENSE](LICENSE)).
@@ -354,21 +354,34 @@ Supported now:
 - Numbers print as JavaScript prints a double (the shortest text that reads
   back the same), as RexxJS does; `**` groups left to right.
 - Positional/nested calls and recognized named scalar arguments.
+- `ARRAY_FILTER(array, f)` and `ARRAY_MAP(array, f)` with `f` the name of
+  a routine, builtin or host function (`SHAPES() |> ARRAY_FILTER(NEAR_RED)
+  |> ARRAY_MAP(SCARLET)`): called with each item in order, FILTER keeps an
+  item when f answers 1 (or true) and drops it for 0 (or false), anything
+  else is an error naming the item; MAP gives the answers. A callback may
+  issue commands or call the host; each item is asked once. Without `f`
+  they behave as RexxJS's (non-null, non-empty items; a copy). RexxJS's
+  JavaScript arrow text is refused: a known difference.
 - RexxJS's pipe: `value |> F(args)` is `F(value, args)`, `value |> F` is
   `F(value)`, and a bare `_` argument takes the value in its place instead
   (`'na' |> POS('banana', _)`); named arguments stay named. It binds more
   loosely than arithmetic and more tightly than concatenation and
   comparisons, groups left to right, and a line starting `|>` continues the
-  clause. The right side is a builtin or host function (a label is not
-  called as a function, in either engine); anything else is an error when
-  evaluated. Data-first builtins such as `POS(string, needle)` exist so that
+  clause. The right side is a routine, builtin or host function, as for
+  `f(x)`; anything else is an error when evaluated. Data-first builtins such as `POS(string, needle)` exist so that
   this composes.
 - Labeled routines with optional PROCEDURE/EXPOSE, CALL (including dynamic
   targets), RETURN, RESULT, ARG() and simple ARG/PARSE ARG argument binding.
   Routine calls preserve pending expressions across host requests and
   cooperative yields. `LET x = CALL f ...` gives f's RETURN value, as RexxJS
   has since `5d96050`; assigned CALL with comma or expression arguments
-  remains unsupported.
+  remains unsupported. As in classic Rexx (TRL 4.3), `f(x)` in an expression
+  calls label `f` and takes its RETURN value, searching internal labels,
+  then builtins, then host functions; the routine may issue commands and
+  call the host before it returns, and the expression resumes where it
+  was (RexxJS sends such a clause to ADDRESS; a known difference). A
+  routine that ends without a value gives what `LET x = CALL f` gives,
+  rather than classic Rexx's error.
 - Comparisons, IF/THEN/ELSE, conditional DO blocks, and SELECT/WHEN/OTHERWISE
   with nested branches and first-match execution.
 - DO ranges with TO, BY and FOR in any order and a trailing WHILE or UNTIL,
@@ -399,6 +412,11 @@ RexxAE extensions, not in RexxJS and not counted as parity
   1024 when under 1024 (`PORT_FOR('servirtium')` is 61417; `'café'` and
   `'CAFÉ'` are both 26027, however the é was typed).
   The remote example takes `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
+- `X2D(hex [, n])` and `D2X(whole [, n])`, classic Rexx's (TRL 4.4)
+  conversions, with the length argument's two's complement
+  (`X2D('81', 2)` is -127, `D2X(-127, 4)` is `FF81`). Whole numbers up to
+  2**53 in magnitude, since there is no NUMERIC DIGITS. (`C2X` and `X2C`
+  would need strings that hold any byte; RexxAE's are UTF-8 text.)
 
 Still needed: positional PARSE templates, classic stem defaults, interpolation,
 double-quoted escapes, INTERPRET, language error handlers, general module
@@ -435,21 +453,21 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 564 native
+**Totals.** On the supported core compiler, `make test` runs 583 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
 20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
-compares 630 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
+compares 636 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Twenty-nine documented differences are pinned in
+Thirty-six documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: twenty-five compatibility differences, most of
+separately, not counted as parity: thirty compatibility differences, most of
 them suspected RexxJS bugs listed in
-[rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and four RexxAE
+[rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and six RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
-ADDRESS environment. The same 183 function fixtures run natively, through
+ADDRESS environment. The same 185 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
 surfaces protect the containment contract. On 0.1023.0, `make memcheck`
@@ -458,13 +476,14 @@ passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 
 **Examples.** `make remote-test` runs Draw's 77 specs (40 for the drawing
 and its commands, 13 for the pointer and buttons, 18 for SVG, 6 for the
-painted pixels), 18 remote session and protocol specs, and 61 process
+painted pixels), 18 remote session and protocol specs, and 64 process
 checks with Draw headless; `make draw-window-test` drives Draw's window
-through aether-ui's test driver under Xvfb, 17 checks. These pass on
+through aether-ui's test driver under Xvfb, 17 checks. These passed on
 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14), against aether-ui
-f37794e; `make remote-test` also passes on 0.1023.0, macOS arm64, against
-aether-ui a595c744 (2026-12-25), and `make draw-window-test` has not been
-run on macOS (it needs Xvfb). With sae and spraedsheet built beside this checkout,
+f37794e, before scarlet.rexx's three process checks were added;
+`make remote-test`, those included, passes on 0.1023.0, macOS arm64,
+against aether-ui a595c744 (2026-12-25), and `make draw-window-test` has
+not been run on macOS (it needs Xvfb). With sae and spraedsheet built beside this checkout,
 `make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
 that change.
 

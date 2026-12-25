@@ -1,0 +1,152 @@
+// X2D and D2X, classic Rexx's conversions between whole numbers and
+// hexadecimal (TRL 4.4, ANSI X3.274), as RexxAE extensions: RexxJS has
+// neither. Numbers here are doubles, as everywhere in RexxAE, so a result
+// must be a whole number of at most 2**53 in magnitude (classic Rexx bounds
+// it by NUMERIC DIGITS instead, which neither engine has).
+import std.string
+import std.json
+import std.math
+import src.state
+import src.values
+
+exports(call)
+
+const LIMIT = 9007199254740992.0
+const DIGITS = "0123456789ABCDEF"
+
+digit_(c: int) -> int {
+    if c >= 48 && c <= 57 { return c - 48 }
+    if c >= 65 && c <= 70 { return c - 55 }
+    if c >= 97 && c <= 102 { return c - 87 }
+    return -1
+}
+
+// The digits of a hexadecimal string, uppercased, blanks dropped; blanks
+// may only separate groups, and each group after the first is whole bytes
+// (an even number of digits). ok is false for anything else.
+hex_digits_(text: string) -> (string, bool) {
+    n = string.length(text)
+    out = ""
+    group = 0
+    groups = 0
+    i = 0
+    while i < n {
+        c = string.char_at_n(text, n, i)
+        if c == 32 {
+            if group == 0 || i == n - 1 { return "", false }
+            if groups > 0 && group % 2 == 1 { return "", false }
+            groups = groups + 1
+            group = 0
+            while i + 1 < n && string.char_at_n(text, n, i + 1) == 32 { i = i + 1 }
+        } else {
+            d = digit_(c)
+            if d < 0 { return "", false }
+            out = string.concat(out, string.substring(DIGITS, d, d + 1))
+            group = group + 1
+        }
+        i = i + 1
+    }
+    if groups > 0 && group % 2 == 1 { return "", false }
+    return out, true
+}
+
+// A whole number argument, or ok false.
+whole_(value: ptr) -> (float, bool) {
+    t = string.trim(values.text(value))
+    if values.kind(value) != 2 && values.kind(value) != 3 { return 0.0, false }
+    if t == "" || string.string_try_float(t) == 0 { return 0.0, false }
+    x = string.string_get_float(t)
+    if x != x || x > LIMIT || x < 0.0 - LIMIT { return 0.0, false }
+    if math.floor(x) != x { return 0.0, false }
+    return x, true
+}
+
+// Digits as an unsigned number; ok false past 2**53.
+unsigned_(hex: string) -> (float, bool) {
+    v = 0.0
+    n = string.length(hex)
+    i = 0
+    while i < n {
+        v = v * 16.0 + digit_(string.char_at_n(hex, n, i)) * 1.0
+        if v > LIMIT { return 0.0, false }
+        i = i + 1
+    }
+    return v, true
+}
+
+// A non-negative whole number in hexadecimal, uppercase, "0" for zero.
+to_hex_(x: float) -> string {
+    if x < 1.0 { return "0" }
+    out = ""
+    v = x
+    while v >= 1.0 {
+        q = math.floor(v / 16.0)
+        d = (v - q * 16.0) as int
+        out = string.concat(string.substring(DIGITS, d, d + 1), out)
+        v = q
+    }
+    return out
+}
+
+// Each digit d as 15 - d.
+inverted_(hex: string) -> string {
+    out = ""
+    n = string.length(hex)
+    i = 0
+    while i < n {
+        d = 15 - digit_(string.char_at_n(hex, n, i))
+        out = string.concat(out, string.substring(DIGITS, d, d + 1))
+        i = i + 1
+    }
+    return out
+}
+
+// The rightmost `count` digits, padded on the left with `pad`.
+right_(hex: string, count: int, pad: string) -> string {
+    text = hex
+    while string.length(text) < count { text = string.concat(pad, text) }
+    return string.substring(text, string.length(text) - count, string.length(text))
+}
+
+argument_(args: ptr, i: int) -> ptr { return json.json_array_get_raw(args, i) }
+
+call(ctx: ptr, name: string, args: ptr) -> ptr {
+    count = json.json_array_size(args)
+    if name == "X2D" {
+        if count < 1 || count > 2 { state.fail(ctx, "X2D takes a hexadecimal string and an optional length"); return null }
+        hex, ok = hex_digits_(values.text(argument_(args, 0)))
+        if !ok { state.fail(ctx, "X2D: not a hexadecimal string"); return null }
+        if count == 1 {
+            v, fits = unsigned_(hex)
+            if !fits { state.fail(ctx, "X2D: the result is larger than 2**53"); return null }
+            return values.numeric(values.number_text(v))
+        }
+        size, whole = whole_(argument_(args, 1))
+        if !whole || size < 0.0 { state.fail(ctx, "X2D: the length must be a non-negative whole number"); return null }
+        if size == 0.0 { return values.numeric("0") }
+        if size > 1000.0 { state.fail(ctx, "X2D: the length is too large"); return null }
+        // The rightmost digits, as a two's-complement number of that many.
+        digits = right_(hex, size as int, "0")
+        if digit_(string.char_at(digits, 0)) < 8 {
+            v, fits = unsigned_(digits)
+            if !fits { state.fail(ctx, "X2D: the result is larger than 2**53"); return null }
+            return values.numeric(values.number_text(v))
+        }
+        m, fits = unsigned_(inverted_(digits))
+        if !fits || m + 1.0 > LIMIT { state.fail(ctx, "X2D: the result is larger than 2**53"); return null }
+        return values.numeric(values.number_text(0.0 - (m + 1.0)))
+    }
+    if count < 1 || count > 2 { state.fail(ctx, "D2X takes a whole number and an optional length"); return null }
+    x, whole = whole_(argument_(args, 0))
+    if !whole { state.fail(ctx, "D2X: not a whole number of at most 2**53"); return null }
+    if count == 1 {
+        if x < 0.0 { state.fail(ctx, "D2X: a negative number needs a length"); return null }
+        return values.string_value(to_hex_(x))
+    }
+    size, whole_size = whole_(argument_(args, 1))
+    if !whole_size || size < 0.0 { state.fail(ctx, "D2X: the length must be a non-negative whole number"); return null }
+    if size > 1000.0 { state.fail(ctx, "D2X: the length is too large"); return null }
+    if x >= 0.0 { return values.string_value(right_(to_hex_(x), size as int, "0")) }
+    // Two's complement in that many digits: the digits of |x| - 1, inverted.
+    return values.string_value(inverted_(right_(to_hex_(0.0 - x - 1.0), size as int, "0")))
+}

@@ -133,12 +133,17 @@ environment and the functions above: `SVG()` hands it text, and the file
 stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has four:
+[scripts/](scripts) has five:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
-- [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves.
+- [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
+- [scarlet.rexx](scripts/scarlet.rexx) turns every fill near pure red
+  scarlet in one pipe, `SHAPES() |> ARRAY_FILTER(NEAR_RED) |> ARRAY_MAP(SCARLET)`,
+  with internal routines as the filter and the painter (its comment says
+  where it draws the line: red 192 or more, green and blue 80 or less), and
+  says how many it changed.
 
 ## Three ways to run a script
 

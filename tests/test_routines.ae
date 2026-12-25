@@ -62,6 +62,30 @@ migration_output(source: string, expected: ptr, commands: ptr) {
     spec.assert_eq(command_index, count, "command count")
 }
 
+// A program's SAY lines and ADDRESS commands, given as JSON text.
+program_(source: string, said: string, sent: string) {
+    expected, e1 = json.parse(said)
+    defer json.json_free(expected)
+    commands, e2 = json.parse(sent)
+    defer json.json_free(commands)
+    if e1 != "" || e2 != "" { spec.fail("bad JSON in the spec"); return }
+    migration_output(source, expected, commands)
+}
+
+refused_(source: string, why: string) {
+    ctx = engine.rexxae_create(source)
+    defer engine.rexxae_destroy(ctx)
+    status = 3
+    steps = 0
+    while status > 0 && steps < 1000 {
+        status = engine.rexxae_step(ctx, 1)
+        if status == 2 { engine.rexxae_reply(ctx, 0, "", "") }
+        steps = steps + 1
+    }
+    spec.assert_eq(status, -1, source)
+    spec.assert_str_eq(string.from_cstr(engine.rexxae_error(ctx)), why, "why")
+}
+
 main() {
     fw = spec.init()
     contents, read_err = file.read("tests/routine_cases.json")
@@ -219,6 +243,75 @@ main() {
             defer engine.rexxae_destroy(ctx)
             spec.assert_eq(engine.rexxae_step(ctx, 100), 0, "exited")
             spec.assert_eq(engine.rexxae_exit_code(ctx), 9, "exit status")
+        }
+    }
+    spec.describe(fw, "internal routines as functions (TRL): f(x) runs label f and takes its RETURN value") {
+        spec.it("calls a label as a function, in any expression, recursively") callback {
+            program_("LET r = twice('ab')\nSAY r\nEXIT\ntwice:\nPARSE ARG s\nRETURN s s", "[\"ab ab\"]", "[]")
+            program_("SAY 'a' twice('x') 'b'\nEXIT\ntwice:\nPARSE ARG s\nRETURN s s", "[\"a x x b\"]", "[]")
+            program_("LET r = fact(5)\nSAY r\nEXIT\nfact: PROCEDURE\nARG n\nIF n <= 1 THEN RETURN 1\nRETURN n * fact(n - 1)", "[\"120\"]", "[]")
+            program_("LET r = UPPER('ab')\nSAY r\nEXIT\nUPPER:\nRETURN 'mine'", "[\"mine\"]", "[]")
+            program_("LET RESULT = 'kept'\nLET r = f()\nSAY r RESULT\nEXIT\nf:\nRETURN 7", "[\"7 kept\"]", "[]")
+        }
+        spec.it("suspends inside the routine for ADDRESS and resumes the expression once") callback {
+            program_("LET n = 0\nLET r = paint(1) + paint(2)\nSAY r n\nEXIT\npaint:\nARG k\nn = n + 1\nADDRESS DRAW 'set' k\nRETURN k * 10", "[\"30 2\"]", "[[\"draw\", \"set 1\"], [\"draw\", \"set 2\"]]")
+            program_("i = 0\nDO WHILE more(i)\ni = i + 1\nEND\nSAY i\nEXIT\nmore: PROCEDURE\nARG n\nADDRESS APP 'tick' n\nRETURN n < 2", "[\"2\"]", "[[\"app\", \"tick 0\"], [\"app\", \"tick 1\"], [\"app\", \"tick 2\"]]")
+        }
+        spec.it("puts a routine on the right of a pipe") callback {
+            program_("LET r = 'ab' |> twice\nSAY r\nEXIT\ntwice: PROCEDURE\nPARSE ARG s\nRETURN s || s", "[\"abab\"]", "[]")
+            program_("LET r = 'ab' |> join2('-')\nSAY r\nEXIT\njoin2:\nPARSE ARG a, b\nRETURN a || b || a", "[\"ab-ab\"]", "[]")
+            program_("LET r = 'b' |> join2('a', _)\nSAY r\nEXIT\njoin2:\nPARSE ARG a, b\nRETURN a || b || a", "[\"aba\"]", "[]")
+        }
+        spec.it("refuses named arguments to a routine") callback {
+            refused_("LET r = f(x=1)\nEXIT\nf:\nRETURN 1", "host functions and routines currently require positional arguments")
+        }
+    }
+    spec.describe(fw, "ARRAY_FILTER and ARRAY_MAP with a routine or function name") {
+        spec.it("filters and maps with routines, in item order") callback {
+            program_("LET a = [1,2,3,4]\nLET r = a |> ARRAY_FILTER(even) |> ARRAY_MAP(sq)\nSAY JSON_STRINGIFY(r)\nEXIT\neven: PROCEDURE\nARG n\nRETURN n % 2 = 0\nsq: PROCEDURE\nARG n\nRETURN n * n", "[\"[4,16]\"]", "[]")
+            program_("LET n = 0\nLET r = ARRAY_MAP([1,2,3], bump)\nSAY n JSON_STRINGIFY(r)\nEXIT\nbump:\nn = n + 1\nRETURN n * 10", "[\"3 [10,20,30]\"]", "[]")
+        }
+        spec.it("takes a builtin's name, quoted or not") callback {
+            program_("LET a = ['ab','c']\nSAY JSON_STRINGIFY(ARRAY_MAP(a, UPPER)) JSON_STRINGIFY(ARRAY_MAP(a, 'length'))", "[\"[\\\"AB\\\",\\\"C\\\"] [2,1]\"]", "[]")
+            program_("LET a = [1,0,-1]\nSAY JSON_STRINGIFY(ARRAY_FILTER(a, abs))", "[\"[1,-1]\"]", "[]")
+        }
+        spec.it("hands objects to the routine, whose fields read as compound tails") callback {
+            program_("LET a = [{\"fill\":\"red\",\"id\":1},{\"fill\":\"blue\",\"id\":2}]\nLET r = a |> ARRAY_FILTER(reddish) |> ARRAY_MAP(label)\nSAY JSON_STRINGIFY(r)\nEXIT\nreddish: PROCEDURE\nPARSE ARG s\nRETURN s.fill = 'red'\nlabel: PROCEDURE\nARG s\nRETURN s.id s.fill", "[\"[\\\"1 red\\\"]\"]", "[]")
+        }
+        spec.it("suspends in the callback for each command and asks no item twice") callback {
+            program_("LET r = [1,2,3] |> ARRAY_MAP(paint)\nSAY JSON_STRINGIFY(r)\nEXIT\npaint: PROCEDURE\nARG n\nADDRESS DRAW 'set' n\nRETURN n RC", "[\"[\\\"1 0\\\",\\\"2 0\\\",\\\"3 0\\\"]\"]", "[[\"draw\", \"set 1\"], [\"draw\", \"set 2\"], [\"draw\", \"set 3\"]]")
+            program_("LET r = [[1,2],[3]] |> ARRAY_MAP(inner)\nSAY JSON_STRINGIFY(r)\nEXIT\ninner: PROCEDURE\nARG a\nRETURN ARRAY_MAP(a, sq)\nsq: PROCEDURE\nARG x\nADDRESS APP 'sq' x\nRETURN x * x", "[\"[[1,4],[9]]\"]", "[[\"app\", \"sq 1\"], [\"app\", \"sq 2\"], [\"app\", \"sq 3\"]]")
+        }
+        spec.it("calls a host function once per item, in order, across replies") callback {
+            ctx = engine.rexxae_create("LET r = [1,2,3] |> ARRAY_FILTER(TESTHOST)\nSAY JSON_STRINGIFY(r)")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_register_function(ctx, "TESTHOST", 1, 1), 0, "register")
+            replies = ["1", "0", "true"]
+            i = 0
+            while i < 3 {
+                spec.assert_eq(engine.rexxae_step(ctx, 1), 4, "a request per item")
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_arguments_json(ctx)), "[${i + 1}]", "the item, in order")
+                spec.assert_eq(engine.rexxae_reply_value(ctx, replies[i], ""), 0, "reply")
+                i = i + 1
+            }
+            spec.assert_eq(engine.rexxae_step(ctx, 10), 1, "output")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "[1,3]", "kept the items answered 1 or true")
+        }
+        spec.it("refuses an answer that is not 1 or 0, an arrow function and an unknown name") callback {
+            refused_("LET r = ARRAY_FILTER([1,2], bad)\nEXIT\nbad:\nRETURN 'yes'", "ARRAY_FILTER: BAD answered \"yes\" for item 1; it must answer 1 or 0")
+            refused_("LET r = ARRAY_FILTER([1,2,3], two)\nEXIT\ntwo:\nARG n\nRETURN n * 3 - 2", "ARRAY_FILTER: TWO answered \"4\" for item 2; it must answer 1 or 0")
+            refused_("LET r = ARRAY_MAP([1], 'x => x + 1')", "ARRAY_MAP takes the name of a routine or function; JavaScript arrow functions are not supported")
+            refused_("LET r = ARRAY_MAP([1], nosuch)", "unknown or unavailable function: NOSUCH")
+            refused_("LET r = ARRAY_MAP([1], 'a b')", "ARRAY_MAP takes the name of a routine or function, not a b")
+        }
+        spec.it("destroys a context suspended inside a callback") callback {
+            i = 0
+            while i < 30 {
+                ctx = engine.rexxae_create("LET r = [1,2] |> ARRAY_MAP(paint)\nEXIT\npaint: PROCEDURE\nARG n\nADDRESS DRAW 'set' n\nRETURN n")
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "pending command inside the callback")
+                engine.rexxae_destroy(ctx)
+                i = i + 1
+            }
         }
     }
     return spec.run_summary(fw)

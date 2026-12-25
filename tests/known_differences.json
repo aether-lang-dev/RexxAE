@@ -329,6 +329,81 @@
     "reason": "RexxJS's SAY prints the text of an expression without a function call instead of evaluating it (docs/rexxjs-tracking.md, 'SAY evaluates an arithmetic expression'); a pipe to a bare name is no call there. RexxAE evaluates SAY's expression. Assign the pipe with LET for shared syntax."
   },
   {
+    "name": "internal_function_call",
+    "source": "LET r = twice('ab')\nSAY r\nEXIT\ntwice:\nPARSE ARG s\nRETURN s s",
+    "native_output": [
+      "ab ab"
+    ],
+    "reference_output": [
+      "host-result"
+    ],
+    "native_commands": [],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
+    "reason": "Classic Rexx (TRL 4.3) calls an internal routine as a function: f(x) runs label f and takes its RETURN value, searching internal labels, then builtins, then external (here host) functions. RexxAE does; RexxJS sends the clause to the default ADDRESS environment. Suggested RexxJS addition (docs/rexxjs-suggestions.md); until then CALL f x and LET r = RESULT is shared syntax."
+  },
+  {
+    "name": "pipe_to_internal_routine",
+    "source": "LET r = 'ab' |> twice\nSAY r\nEXIT\ntwice:\nPARSE ARG s\nRETURN s s",
+    "native_output": [
+      "ab ab"
+    ],
+    "reference_output": [
+      "host-result"
+    ],
+    "native_commands": [],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
+    "reason": "A pipe is a function call, so its right side reaches an internal routine as f(x) does (internal_function_call); RexxJS sends it to the default ADDRESS environment."
+  },
+  {
+    "name": "array_filter_routine_name",
+    "source": "LET a = [1,2,3,4]\nLET r = ARRAY_FILTER(a, even)\nSAY JSON_STRINGIFY(r)\nEXIT\neven: PROCEDURE\nARG n\nRETURN n % 2 = 0",
+    "native_output": [
+      "[2,4]"
+    ],
+    "reference_output": [
+      "[]"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxAE's ARRAY_FILTER takes the name of a routine, builtin or host function and keeps the items it answers 1 for (0 drops, anything else is an error). RexxJS takes a JavaScript arrow function or expression text, which RexxAE cannot run (no JavaScript runtime; an arrow is refused with an error), and here drops everything. Suggested RexxJS addition: accept a routine name too, so one script runs on both."
+  },
+  {
+    "name": "array_map_routine_name",
+    "source": "LET a = [1,2,3]\nLET r = ARRAY_MAP(a, sq)\nSAY JSON_STRINGIFY(r)\nEXIT\nsq: PROCEDURE\nARG n\nRETURN n * n",
+    "native_output": [
+      "[1,4,9]"
+    ],
+    "reference_output": [
+      "[1,2,3]"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxAE's ARRAY_MAP calls the named routine, builtin or host function on each item and gives its answers; RexxJS takes JavaScript arrow text and here returns the array unchanged. As array_filter_routine_name."
+  },
+  {
+    "name": "array_map_builtin_name",
+    "source": "LET a = JSON_PARSE('[\"ab\",\"c\"]')\nLET r = ARRAY_MAP(a, 'UPPER')\nSAY JSON_STRINGIFY(r)",
+    "native_output": [
+      "[\"AB\",\"C\"]"
+    ],
+    "reference_output": [
+      "[\"ab\",\"c\"]"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "A builtin's name works as the function too in RexxAE; RexxJS reads 'UPPER' as expression text and returns the array unchanged. As array_filter_routine_name."
+  },
+  {
     "name": "extension_cron_valid",
     "kind": "rexxae_extension",
     "source": "LET x = CRON_VALID('0 0 * * *')\nSAY x",
@@ -403,5 +478,43 @@
       ]
     ],
     "reason": "RexxAE extension, not parity: RexxJS has no LOG_INFO (or any LOG_ level function), so its LET sends the unknown call to the default ADDRESS environment as a command. Recorded until RexxJS gains the same function (TODO.md). Logging is off by default, so the native run has no LOG event."
+  },
+  {
+    "name": "extension_x2d",
+    "kind": "rexxae_extension",
+    "source": "LET x = X2D('F081', 4)\nSAY x",
+    "native_output": [
+      "-3967"
+    ],
+    "reference_output": [
+      "host-result"
+    ],
+    "native_commands": [],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
+    "reason": "RexxAE extension, not parity: classic Rexx's X2D (TRL 4.4), with its two's-complement length argument. RexxJS has no X2D, so its LET sends the unknown call to the default ADDRESS environment as a command."
+  },
+  {
+    "name": "extension_d2x",
+    "kind": "rexxae_extension",
+    "source": "LET x = D2X(-127, 4)\nSAY x",
+    "native_output": [
+      "FF81"
+    ],
+    "reference_output": [
+      "host-result"
+    ],
+    "native_commands": [],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
+    "reason": "RexxAE extension, not parity: classic Rexx's D2X (TRL 4.4), with its two's-complement length argument. RexxJS has no D2X, so its LET sends the unknown call to the default ADDRESS environment as a command."
   }
 ]

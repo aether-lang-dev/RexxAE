@@ -7,10 +7,12 @@
     "ARG",
     "ARRAY_AVERAGE",
     "ARRAY_CONCAT",
+    "ARRAY_FILTER",
     "ARRAY_GET",
     "ARRAY_INCLUDES",
     "ARRAY_INDEXOF",
     "ARRAY_LENGTH",
+    "ARRAY_MAP",
     "ARRAY_MAX",
     "ARRAY_MIN",
     "ARRAY_POP",
@@ -109,12 +111,14 @@
   "rexxae_extensions": [
     "CRON_NEXT",
     "CRON_VALID",
+    "D2X",
     "LOG_DEBUG",
     "LOG_ERROR",
     "LOG_FATAL",
     "LOG_INFO",
     "LOG_TRACE",
     "LOG_WARN",
-    "PORT_FOR"
+    "PORT_FOR",
+    "X2D"
   ]
 }

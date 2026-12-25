@@ -202,6 +202,28 @@ comments as blanks there. Pinned: `pipe_in_if_condition`,
 
 ## What RexxJS could take from RexxAE
 
+- **Internal routines as functions** (classic Rexx, TRL 4.3): `f(x)` in an
+  expression runs label `f` and takes its RETURN value, searching internal
+  labels, then builtins, then external functions; a pipe's right side
+  (`x |> f`) is the same call. RexxJS sends such a clause to the default
+  ADDRESS environment. In `interpreter-expression-value-resolution.js`, a
+  FUNCTION_CALL (and PIPE_OP's RPC branch) could look the name up among the
+  program's labels before the builtins, and run it as `CALL` does, taking
+  RETURN's value instead of setting RESULT. Pinned:
+  `internal_function_call`, `pipe_to_internal_routine`.
+- **ARRAY_FILTER and ARRAY_MAP taking a routine name** beside RexxJS's
+  JavaScript arrow text: `SHAPES() |> ARRAY_FILTER(NEAR_RED) |>
+  ARRAY_MAP(SCARLET)`, with `NEAR_RED:` and `SCARLET:` labels in the script
+  (a builtin's or host function's name works too). RexxAE cannot run
+  JavaScript and refuses arrow text; if `interpreter-array-functions.js`
+  treated an argument that is a bare name (`/^[A-Za-z_][\w.!?]*$/`) as a
+  routine or function to call with each item, keeping items it answers 1
+  for, one script would run on both. Pinned: `array_filter_routine_name`,
+  `array_map_routine_name`, `array_map_builtin_name`.
+- `X2D` and `D2X` (classic, TRL 4.4), RexxAE extensions now (`kind`
+  `rexxae_extension`): to add to RexxJS with the same length-argument
+  two's complement, if it wants them.
+
 - `PARSE UPPER`, `PARSE LOWER` and `PARSE PULL` (classic): RexxJS sends these
   clauses to the default ADDRESS environment. Pinned: `parse_pull`,
   `parse_upper_var`.

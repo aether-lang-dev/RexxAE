@@ -230,7 +230,7 @@
    "9"
   ],
   "corpus": "=\\s*[a-z]\\w*\\(",
-  "note": "Classic Rexx calls an internal routine as a function. Neither engine does: RexxAE reports an unknown function; RexxJS sends the clause to the default ADDRESS environment."
+  "note": "Classic Rexx calls an internal routine as a function (TRL 4.3: internal label, then builtin, then external function). RexxAE does, and a routine may issue commands or call the host before it returns; so does a pipe to one. RexxJS sends the clause to the default ADDRESS environment (tests/known_differences.json internal_function_call); a suggested RexxJS addition."
  },
  {
   "area": "Instructions",

@@ -160,6 +160,11 @@ for name, source, output in json.loads(Path(__file__).with_name('select_cases.js
 for name, source, output in json.loads(Path(__file__).with_name('parse_cases.json').read_text()):
     CASES.append(('parse_' + name, source, output, [], 0))
 
+# ARRAY_FILTER and ARRAY_MAP without a function, as RexxJS has them; with a
+# routine name they are RexxAE's (tests/known_differences.json).
+for name, source, output in json.loads(Path(__file__).with_name('each_cases.json').read_text()):
+    CASES.append(('each_' + name, source, output, [], 0))
+
 for name, source, output in json.loads(Path(__file__).with_name('pipe_cases.json').read_text()):
     CASES.append(('pipe_' + name, source, output, [], 0))
 
@@ -451,21 +456,6 @@ class EngineTests(unittest.TestCase):
             for source, reference in zip(PIPE_ERRORS, json.loads(result.stdout)):
                 with self.subTest(reference=source):
                     self.assertIn('Pipe operator |> expects a function on the right side', reference.get('error', ''))
-
-    def test_pipe_to_an_internal_routine_calls_neither(self):
-        # Neither engine calls a label as a function (docs/rexxjs-tracking.md,
-        # "Internal function call of a label"), and a pipe is a function call:
-        # RexxAE refuses the unknown function; RexxJS sends the clause to the
-        # default ADDRESS environment. The routine runs in neither.
-        source = "LET r = 'ab' |> twice\nSAY r\nEXIT\ntwice:\nSAY 'routine ran'\nRETURN 'no'"
-        with self.assertRaisesRegex(RuntimeError, 'unknown or unavailable function: TWICE'):
-            run(source)
-        if args.oracle:
-            result = subprocess.run(
-                ['node', str(Path(__file__).with_name('oracle.cjs')), args.oracle],
-                input=json.dumps([source]), text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout)[0], dict(output=['host-result'], commands=[['default', None]], exit=0))
 
 
 class CancelTests(unittest.TestCase):

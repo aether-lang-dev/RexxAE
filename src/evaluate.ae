@@ -11,13 +11,14 @@ import src.variables
 import src.builtins
 import src.cron
 import src.library
+import src.hex
 
 exports(run, known, cache_result)
 
 const VALUE_FUNCTIONS = " JSON_PARSE JSON_STRINGIFY ARRAY_GET ARRAY_LENGTH ARRAY_PUSH JOIN JSON_GET JSON_KEYS TYPEOF IF ARG "
 // RexxAE extensions: RexxJS has none of these (tests/guest_functions.json
 // lists them apart; they are not counted as parity).
-const EXTENSION_FUNCTIONS = " CRON_NEXT CRON_VALID LOG_TRACE LOG_DEBUG LOG_INFO LOG_WARN LOG_ERROR LOG_FATAL PORT_FOR "
+const EXTENSION_FUNCTIONS = " CRON_NEXT CRON_VALID LOG_TRACE LOG_DEBUG LOG_INFO LOG_WARN LOG_ERROR LOG_FATAL PORT_FOR X2D D2X "
 
 known(name: string) -> bool {
     key = string.concat(string.concat(" ", name), " ")
@@ -345,8 +346,9 @@ call(ctx: ptr, expr: ptr, depth: int) -> ptr {
             return values.string_value(string.concat(string.concat(values.text(shadow), " "), values.text(tail)))
         }
     }
-    routine = 0
-    if state.index(expr, "statement_call") != 0 { routine = state.integer(ctx, string.concat("r:", name)) }
+    // An internal routine first, as TRL searches: f(x) runs label f and
+    // takes its RETURN value, as CALL f x does.
+    routine = state.integer(ctx, string.concat("r:", name))
     nodes = state.field(expr, "args")
     count = json.json_array_size(nodes)
     if count > 256 { state.fail(ctx, "function argument limit exceeded"); return null }
@@ -396,16 +398,28 @@ call(ctx: ptr, expr: ptr, depth: int) -> ptr {
         json.push(args, child)
         i = i + 1
     }
+    if routine == 0 && (name == "ARRAY_FILTER" || name == "ARRAY_MAP") { return each_call_(ctx, name, args, string.from_int(state.index(expr, "id"))) }
+    return dispatch_(ctx, name, args, routine, host, string.from_int(state.index(expr, "id")))
+}
+
+// One call whose arguments are worked out, by TRL's search order: an
+// internal routine (`routine`, its label's pc, or 0), a builtin, then a
+// function the host mounted (`host`, its registration, or null). `node` is
+// where the answer is cached: a routine's RETURN value and a host's reply
+// land there, and the instruction that asked runs again to read it, so no
+// stack of evaluation survives the routine or the host request.
+dispatch_(ctx: ptr, name: string, args: ptr, routine: int, host: ptr, node: string) -> ptr {
     if routine != 0 {
         state.save(ctx, "routine_args", args)
         state.number(ctx, "routine_target", routine)
-        state.write(ctx, "routine_node", string.from_int(state.index(expr, "id")))
+        state.write(ctx, "routine_node", node)
         state.number(ctx, "status", 8)
         return null
     }
     if extension_(name) {
-        if string.starts_with(name, "LOG_") != 0 { return log_call(ctx, name, args, string.from_int(state.index(expr, "id"))) }
+        if string.starts_with(name, "LOG_") != 0 { return log_call(ctx, name, args, node) }
         if name == "PORT_FOR" { return port_call(ctx, args) }
+        if name == "X2D" || name == "D2X" { return hex.call(ctx, name, args) }
         return cron_call(ctx, name, args)
     }
     if known(name) {
@@ -413,6 +427,8 @@ call(ctx: ptr, expr: ptr, depth: int) -> ptr {
         if library.known(name) { return library.call(ctx, name, args) }
         return typed_call(ctx, name, args)
     }
+    count = json.json_array_size(args)
+    if host == null { state.fail(ctx, string.concat("unknown or unavailable function: ", name)); return null }
     if count < state.index(host, "min") || count > state.index(host, "max") { state.fail(ctx, "host function argument count mismatch"); return null }
     raw = json.arr()
     i = 0
@@ -425,9 +441,98 @@ call(ctx: ptr, expr: ptr, depth: int) -> ptr {
     state.save(ctx, "arguments", raw)
     json.json_free(raw)
     state.write(ctx, "function", name)
-    state.write(ctx, "pending_node", string.from_int(state.index(expr, "id")))
+    state.write(ctx, "pending_node", node)
     state.number(ctx, "status", 4)
     return null
+}
+
+// A function name a script gives as a value (ARRAY_FILTER(a, NEAR_RED)):
+// letters, digits, _ . ! ? only, uppercased; "" when it is no name.
+function_name_(text: string) -> string {
+    name = string.to_upper(string.trim(text))
+    n = string.length(name)
+    if n == 0 || n > 250 { return "" }
+    i = 0
+    while i < n {
+        c = string.char_at_n(name, n, i)
+        if !((c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 33 || c == 63) { return "" }
+        i = i + 1
+    }
+    return name
+}
+
+// ARRAY_FILTER(array [, function]) and ARRAY_MAP(array [, function]): the
+// function, named by a value, is called with each item, in order, as
+// f(item) is (an internal routine first, then a builtin, then a host
+// function). FILTER keeps the items it answers 1 (or true) for and drops
+// those it answers 0 (or false) for; MAP gives the answers. Each answer is
+// cached under "<node>:<index>", so a routine that issues commands, or a
+// host function, suspends the instruction and it resumes at the next item;
+// no item is asked twice. Without a function, FILTER keeps the items that
+// are neither null nor "" and MAP copies the array (RexxJS's defaults).
+each_call_(ctx: ptr, name: string, args: ptr, node: string) -> ptr {
+    count = json.json_array_size(args)
+    if count < 1 || count > 2 { state.fail(ctx, string.concat(name, " takes an array and an optional function name")); return null }
+    arr = library.array_arg(ctx, name, argument(args, 0))
+    if arr == null { return null }
+    defer json.json_free(arr)
+    items = values.data(arr)
+    size = json.json_array_size(items)
+    filter = name == "ARRAY_FILTER"
+    result = json.arr()
+    defer state.release_tree(&result)
+    target = ""
+    if count == 2 {
+        given = values.text(argument(args, 1))
+        if string.contains(given, "=>") != 0 { state.fail(ctx, string.concat(name, " takes the name of a routine or function; JavaScript arrow functions are not supported")); return null }
+        target = function_name_(given)
+        if target == "" && string.trim(given) != "" { state.fail(ctx, string.concat(string.concat(name, " takes the name of a routine or function, not "), given)); return null }
+    }
+    if target == "" {
+        i = 0
+        while i < size {
+            item = json.json_array_get_raw(items, i)
+            keep = true
+            if filter && (values.kind(item) == 0 || (values.kind(item) == 3 && values.text(item) == "")) { keep = false }
+            if keep { json.push(result, values.clone(item)) }
+            i = i + 1
+        }
+        return values.wrap(4, state.take_ptr(&result))
+    }
+    routine = state.integer(ctx, string.concat("r:", target))
+    host = state.load(ctx, string.concat("h:", target))
+    defer json.json_free(host)
+    if routine == 0 && (target == "ARRAY_FILTER" || target == "ARRAY_MAP" || target == "IF") { state.fail(ctx, string.concat(string.concat(name, " cannot call "), target)); return null }
+    if routine == 0 && !known(target) && host == null { state.fail(ctx, string.concat("unknown or unavailable function: ", target)); return null }
+    cache = map.map_get_raw(ctx, "cache")
+    i = 0
+    while i < size {
+        key = string.concat(string.concat(node, ":"), string.from_int(i))
+        answer = state.load(cache, key)
+        if answer == null {
+            one = json.arr()
+            json.push(one, values.clone(json.json_array_get_raw(items, i)))
+            answer = dispatch_(ctx, target, one, routine, host, key)
+            json.json_free(one)
+            // Suspended (a routine or the host answers later) or failed.
+            if answer == null { return null }
+        }
+        if filter {
+            k = values.kind(answer)
+            t = values.text(answer)
+            keep = false
+            if (k == 1 && t == "true") || ((k == 2 || k == 3) && t == "1") { keep = true }
+            else if !((k == 1 && t == "false") || ((k == 2 || k == 3) && t == "0")) {
+                json.json_free(answer)
+                state.fail(ctx, "${name}: ${target} answered \"${t}\" for item ${i + 1}; it must answer 1 or 0")
+                return null
+            }
+            if keep { json.push(result, values.clone(json.json_array_get_raw(items, i))) }
+            json.json_free(answer)
+        } else { json.push(result, answer) }
+        i = i + 1
+    }
+    return values.wrap(4, state.take_ptr(&result))
 }
 
 binary(ctx: ptr, expr: ptr, depth: int) -> ptr {

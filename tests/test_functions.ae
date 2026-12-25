@@ -142,5 +142,61 @@ main() {
             }
         }
     }
+    // X2D and D2X (RexxAE extensions; RexxJS has neither). The expected
+    // values are TRL's own examples (2nd ed., 4.4), checked by hand.
+    spec.describe(fw, "X2D and D2X: classic Rexx's hexadecimal conversions") {
+        spec.it("reads hexadecimal as an unsigned whole number") callback {
+            check_expr("X2D('0E')", "14")
+            check_expr("X2D('81')", "129")
+            check_expr("X2D('F81')", "3969")
+            check_expr("X2D('FF81')", "65409")
+            check_expr("X2D('c6 f0')", "50928")
+            check_expr("X2D('')", "0")
+            check_expr("X2D('1FFFFFFFFFFFFF')", "9007199254740991")
+        }
+        spec.it("reads the rightmost N digits as a signed two's-complement number") callback {
+            check_expr("X2D('81', 2)", "-127")
+            check_expr("X2D('81', 4)", "129")
+            check_expr("X2D('F081', 4)", "-3967")
+            check_expr("X2D('F081', 3)", "129")
+            check_expr("X2D('F081', 2)", "-127")
+            check_expr("X2D('F081', 1)", "1")
+            check_expr("X2D('0031', 0)", "0")
+            check_expr("X2D('8000', 4)", "-32768")
+            check_expr("X2D('FFFFFFFFFFFFFFFF', 16)", "-1")
+        }
+        spec.it("writes a whole number in uppercase hexadecimal") callback {
+            check_expr("D2X(9)", "9")
+            check_expr("D2X(129)", "81")
+            check_expr("D2X(0)", "0")
+            check_expr("D2X(9007199254740991)", "1FFFFFFFFFFFFF")
+        }
+        spec.it("pads or cuts to N digits, two's complement for a negative number") callback {
+            check_expr("D2X(129, 1)", "1")
+            check_expr("D2X(129, 2)", "81")
+            check_expr("D2X(129, 4)", "0081")
+            check_expr("D2X(257, 2)", "01")
+            check_expr("D2X(-127, 2)", "81")
+            check_expr("D2X(-127, 4)", "FF81")
+            check_expr("D2X(-1, 3)", "FFF")
+            check_expr("'[' || D2X(12, 0) || ']'", "[]")
+        }
+        spec.it("round-trips through the other") callback {
+            check_expr("X2D(D2X(-3967, 4), 4)", "-3967")
+            check_expr("D2X(X2D('FF81'))", "FF81")
+        }
+        spec.it("refuses what classic Rexx refuses") callback {
+            check_error("SAY X2D('G1')", "X2D: not a hexadecimal string")
+            check_error("SAY X2D('0 E')", "X2D: not a hexadecimal string")
+            check_error("SAY X2D(' 0E')", "X2D: not a hexadecimal string")
+            check_error("SAY X2D('81', -1)", "X2D: the length must be a non-negative whole number")
+            check_error("SAY X2D('40000000000000')", "X2D: the result is larger than 2**53")
+            check_error("SAY D2X(-1)", "D2X: a negative number needs a length")
+            check_error("SAY D2X(1.5)", "D2X: not a whole number of at most 2**53")
+            check_error("SAY D2X('abc')", "D2X: not a whole number of at most 2**53")
+            check_error("SAY D2X(5, 1.5)", "D2X: the length must be a non-negative whole number")
+            check_error("SAY D2X()", "D2X takes a whole number and an optional length")
+        }
+    }
     return spec.run_summary(fw)
 }

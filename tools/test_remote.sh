@@ -197,6 +197,50 @@ check "any SVG file opens: its shapes become objects, and Draw says what it left
 draw: $WORK/other.svg: left out: 1 image" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS DRAW\" do \"'get 1'\" do 'g = RESULT' do \"'get 1 fill'\" do 'f = RESULT' do \"'page'\" do 'SAY g f RESULT'; grep 'left out' \"$WORK/svg3.log\""
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+# scarlet.rexx: SHAPES() |> ARRAY_FILTER(NEAR_RED) |> ARRAY_MAP(SCARLET), on
+# a fresh drawing with clearly red, near-red, orange, blue, unfilled, line
+# and text objects. Exactly the near-red fills become #ff2400.
+"$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/red.txt" > "$WORK/red.log" 2>&1 &
+SVG_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/red.log" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+check "a drawing to paint: thirteen objects" 0 "13" -- \
+    "$SVGSEND" do "ADDRESS DRAW" \
+        do "'add square 60 60 40'; 'set 1 fill red'" \
+        do "'add rect 120 40 60 40'; 'set 2 fill #ef4444'" \
+        do "'add circle 240 60 25'; 'set 3 fill crimson'" \
+        do "'add ellipse 330 60 30 20'; 'set 4 fill #f00'" \
+        do "'add square 420 60 40'; 'set 5 fill #ff0000cc'" \
+        do "'add diamond 60 160 40'" \
+        do "'add triangle 140 160 40'; 'set 7 fill tomato'" \
+        do "'add square 220 160 40'" \
+        do "'add rect 280 140 60 40'; 'set 9 fill none'" \
+        do "'add line 380 140 460 180'; 'set 10 stroke red'" \
+        do "'add text 60 240 Red words'; 'set 11 fill red'" \
+        do "'add polygon 200 220 260 220 230 270'; 'set 12 fill darkred'" \
+        do "'add rect 300 220 60 40'; 'set 13 fill #ff2400'" \
+        do "'count'" do 'SAY RESULT'
+check "scarlet.rexx paints the five near-red fills and nothing else" 0 "5 shapes turned scarlet
+shape-1 square #ff2400
+shape-2 rect #ff2400
+shape-3 circle #ff2400
+shape-4 ellipse #ff2400
+shape-5 square #ff2400
+shape-6 diamond #a855f7
+shape-7 triangle tomato
+shape-8 square #3b82f6
+shape-9 rect none
+shape-10 line none red
+shape-11 text red
+shape-12 polygon darkred
+shape-13 rect #ff2400" -- \
+    sh -c "\"$SVGSEND\" run \"$SCRIPTS/scarlet.rexx\" && \"$SVGSEND\" do 'DO s OVER SHAPES(); IF s.kind = \"line\" THEN SAY s.id s.kind s.fill s.stroke; ELSE SAY s.id s.kind s.fill; END'"
+check "get fill agrees, and a second run changes nothing" 0 "#ff2400 tomato
+0 shapes turned scarlet" -- \
+    sh -c "\"$SVGSEND\" do \"ADDRESS DRAW 'get 3 fill'\" do 'a = RESULT' do \"ADDRESS DRAW 'get 7 fill'\" do 'SAY a RESULT' && \"$SVGSEND\" run \"$SCRIPTS/scarlet.rexx\""
+kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
 printf 'not a drawing\n' > "$WORK/bad.svg"
 check "a .svg file that is not SVG is refused, by name" 1 "draw: $WORK/bad.svg is not an SVG file: it has no <svg>" -- \
     "$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/bad.svg"

@@ -95,9 +95,18 @@ LET answer = RESULT
 RETURN answer
 ```
 
-Positional PARSE templates, omitted positional slots, external script loading,
-internal routines invoked as expression functions and
-SIGNAL/error handlers remain unsupported. CALL to implemented builtins
+Internal routines are also functions, as in classic Rexx: `f(x)` in any
+expression runs label `f` (found before a builtin or host function of that
+name) and takes its RETURN value. The call suspends the expression as a host
+function does: the routine runs as frames of its own, its commands and host
+requests are ordinary events, and its RETURN value is cached for the call's
+node, so the instruction that asked runs again and reads it. ARRAY_FILTER and
+ARRAY_MAP call a named routine per item the same way, caching each answer
+under the call's node and the item's index. RexxJS does neither
+(tests/known_differences.json).
+
+Positional PARSE templates, omitted positional slots, external script loading
+and SIGNAL/error handlers remain unsupported. CALL to implemented builtins
 has a tested subset; the reference uses a separate, less consistent
 conversion path there. Broad converter equivalence is not claimed.
 

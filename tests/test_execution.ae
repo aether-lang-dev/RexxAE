@@ -159,11 +159,15 @@ main() {
                 i = i + 1
             }
         }
-        spec.it("calls no internal routine, as a function call does not") callback {
-            ctx = engine.rexxae_create("LET r = 'ab' |> twice\nEXIT\ntwice:\nARG s\nRETURN s s")
+        spec.it("calls an internal routine on the right, which may issue commands") callback {
+            ctx = engine.rexxae_create("LET r = 'ab' |> twice\nSAY r\nEXIT\ntwice:\nARG s\nADDRESS APP 'saw' s\nRETURN s s")
             defer engine.rexxae_destroy(ctx)
-            spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "error")
-            spec.assert_str_eq(string.from_cstr(engine.rexxae_error(ctx)), "unknown or unavailable function: TWICE", "why")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "the routine's command")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "saw ab", "with the piped value")
+            spec.assert_eq(engine.rexxae_reply(ctx, 0, "", ""), 0, "reply")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 1, "output")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "ab ab", "the routine's RETURN value")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 0, "terminated")
         }
     }
     return spec.run_summary(fw)

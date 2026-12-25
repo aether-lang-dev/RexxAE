@@ -1,14 +1,14 @@
 {
  "rexxjsRevision": "30fce5c60b9d6000e4a1b0892bc9bb1d25517f69",
- "parityPrograms": 630,
+ "parityPrograms": 636,
  "counts": {
   "in both, tested equal by parity": 150,
-  "RexxJS only": 180,
-  "in both, known to differ": 23,
-  "RexxAE-specific (embedding)": 18,
+  "in both, known to differ": 25,
+  "RexxJS only": 178,
+  "RexxAE-specific (embedding)": 20,
   "in both, not covered by a parity program": 13,
-  "in neither (classic Rexx)": 18,
-  "RexxAE only": 4,
+  "in neither (classic Rexx)": 17,
+  "RexxAE only": 5,
   "host-specific to RexxJS, not tracked": 132
  },
  "functions": [
@@ -51,8 +51,8 @@
   {
    "name": "ARRAY_FILTER",
    "library": "array-functions.js",
-   "class": "RexxJS only",
-   "note": ""
+   "class": "in both, known to differ",
+   "note": "Without a function both keep the items that are neither null nor ''. The function is RexxAE's routine, builtin or host function NAME (1 keeps, 0 drops, anything else an error); RexxJS's is JavaScript arrow text, which RexxAE refuses. tests/known_differences.json, rexxjs-suggestions.md."
   },
   {
    "name": "ARRAY_FIND",
@@ -99,8 +99,8 @@
   {
    "name": "ARRAY_MAP",
    "library": "array-functions.js",
-   "class": "RexxJS only",
-   "note": ""
+   "class": "in both, known to differ",
+   "note": "Without a function both copy the array. The function is RexxAE's routine, builtin or host function NAME; RexxJS's is JavaScript arrow text, which RexxAE refuses. tests/known_differences.json, rexxjs-suggestions.md."
   },
   {
    "name": "ARRAY_MAX",
@@ -1585,6 +1585,12 @@
    "note": "RexxAE extension (docs/cron-and-logging.md)"
   },
   {
+   "name": "D2X",
+   "library": "RexxAE",
+   "class": "RexxAE-specific (embedding)",
+   "note": "Classic Rexx (TRL 4.4), a RexxAE extension: RexxJS has no D2X. Whole numbers up to 2**53 (no NUMERIC DIGITS)."
+  },
+  {
    "name": "EXPORT",
    "library": "RexxAE worker",
    "class": "RexxAE-specific (embedding)",
@@ -1631,6 +1637,12 @@
    "library": "RexxAE",
    "class": "RexxAE-specific (embedding)",
    "note": "RexxAE extension (README.md: the port-calculator formula)"
+  },
+  {
+   "name": "X2D",
+   "library": "RexxAE",
+   "class": "RexxAE-specific (embedding)",
+   "note": "Classic Rexx (TRL 4.4), a RexxAE extension: RexxJS has no X2D. Whole numbers up to 2**53 (no NUMERIC DIGITS)."
   }
  ],
  "classicFunctions": [
@@ -1763,8 +1775,8 @@
   {
    "name": "D2X",
    "rexxjs": "no",
-   "rexxae": "no",
-   "class": "in neither (classic Rexx)"
+   "rexxae": "yes",
+   "class": "RexxAE only"
   },
   {
    "name": "DATATYPE",
@@ -2045,8 +2057,8 @@
   {
    "name": "X2D",
    "rexxjs": "no",
-   "rexxae": "no",
-   "class": "in neither (classic Rexx)"
+   "rexxae": "yes",
+   "class": "RexxAE only"
   },
   {
    "name": "XRANGE",
@@ -2243,10 +2255,10 @@
   {
    "area": "Instructions",
    "feature": "Internal function call of a label: f(x)",
-   "note": "Classic Rexx calls an internal routine as a function. Neither engine does: RexxAE reports an unknown function; RexxJS sends the clause to the default ADDRESS environment.",
-   "class": "in neither (classic Rexx)",
+   "note": "Classic Rexx calls an internal routine as a function (TRL 4.3: internal label, then builtin, then external function). RexxAE does, and a routine may issue commands or call the host before it returns; so does a pipe to one. RexxJS sends the clause to the default ADDRESS environment (tests/known_differences.json internal_function_call); a suggested RexxJS addition.",
+   "class": "RexxAE only",
    "probe": "LET r = sq(3)\nSAY r\nEXIT\nsq:\nARG n\nLET v = n * n\nRETURN v",
-   "observed": "RexxJS sent the clause to the default ADDRESS environment; RexxAE error: unknown or unavailable function: SQ"
+   "observed": "RexxJS sent the clause to the default ADDRESS environment"
   },
   {
    "area": "Instructions",

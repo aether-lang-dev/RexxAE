@@ -144,13 +144,15 @@ def build(library, rexxjs):
         functions.append({'name': name, 'library': 'RexxAE' if name != 'EXPORT' else 'RexxAE worker', 'class': EMBED,
                           'note': 'the worker\'s own function: names a label the host may call' if name == 'EXPORT'
                           else 'RexxAE extension (README.md: the port-calculator formula)' if name == 'PORT_FOR'
+                          else notes[name] if name in notes
                           else 'RexxAE extension (docs/cron-and-logging.md)'})
     for name in sorted(native - rexxjs_names):
         functions.append({'name': name, 'library': 'RexxAE', 'class': AE, 'note': notes.get(name, '')})
 
     classic = []
     for name in CLASSIC:
-        in_js, in_ae = name in rexxjs_names, name in native
+        # A classic builtin RexxJS lacks is a RexxAE extension (X2D, D2X).
+        in_js, in_ae = name in rexxjs_names, name in native or name in extensions
         classic.append({'name': name, 'rexxjs': 'yes' if in_js else 'no', 'rexxae': 'yes' if in_ae else 'no',
                         'class': EQ if in_js and in_ae else JS if in_js else AE if in_ae else NEITHER})
 

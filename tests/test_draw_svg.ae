@@ -98,6 +98,39 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "writing the selection alone") {
+        spec.it("writes only what is selected, on a page that just holds it") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 300 200 60")
+            said(d, "add triangle 500 300 50")
+            spec.assert_str_eq(svgout.selection(d), "", "nothing selected, nothing written")
+            said(d, "select 2")
+            spec.assert_str_eq(svgout.selection(d), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"76\" height=\"76\" viewBox=\"262 162 76 76\" data-draw=\"1\">\n  <ellipse id=\"shape-2\" data-kind=\"circle\" cx=\"300\" cy=\"200\" rx=\"30\" ry=\"30\" fill=\"#f07333\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n</svg>\n", "the circle, where it was, its box and a margin the page")
+            spec.assert_true(string.contains(svgout.text(d), "shape-1") == 1, "the whole drawing is still written whole")
+            doc.free(d)
+        }
+        spec.it("writes a selected group with its members, and a connector only with both its ends") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 100 40")
+            said(d, "add square 500 100 40")
+            said(d, "connect 1 2")
+            said(d, "connect 2 3")
+            said(d, "group 1 2")
+            said(d, "select 6 4 5")
+            out = svgout.selection(d)
+            spec.assert_true(string.contains(out, "<g id=\"shape-6\">\n    <rect id=\"shape-1\"") == 1, "the group, its members inside")
+            spec.assert_true(string.contains(out, "id=\"shape-4\" data-kind=\"connector\"") == 1, "the connector between two of them")
+            spec.assert_true(string.contains(out, "shape-5") != 1, "not the one whose other end is left behind")
+            spec.assert_true(string.contains(out, "viewBox=\"72 72 256 56\"") == 1, "the page holds what was written")
+            e = read(out)
+            spec.assert_str_eq("${said(e, "count")} ${said(e, "page")} ${said(e, "get 1 bounds")}", "0|4| 0|256 56| 0|8 8 40 40|", "read back: the four objects, moved to the new page's corner")
+            spec.assert_str_eq("${said(e, "get 4 from")} ${said(e, "get 4 to")}", "0|shape-1| 0|shape-2|", "the connector still joined")
+            doc.free(d)
+            doc.free(e)
+        }
+    }
     spec.describe(fw, "reading what Draw wrote") {
         spec.it("brings back the same drawing: kinds, looks, turns, labels, arrows") callback {
             d = doc.new()

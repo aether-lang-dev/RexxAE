@@ -62,12 +62,13 @@ close(ctx: ptr) { rexxae.rexxae_destroy(ctx) }
 //   SHAPES()     every object, back to front, as an array of objects
 //   SHAPE(id)    one object, or null
 //   SELECTION()  the selected objects' ids, as an array
-//   SVG()        the drawing as SVG text (the application owns the file)
+//   SVG()        the drawing as SVG text (the application owns the file);
+//                SVG('selection') the selected objects alone, "" for none
 mount(ctx: ptr) {
     rexxae.rexxae_register_function(ctx, "SHAPES", 0, 0)
     rexxae.rexxae_register_function(ctx, "SHAPE", 1, 1)
     rexxae.rexxae_register_function(ctx, "SELECTION", 0, 0)
-    rexxae.rexxae_register_function(ctx, "SVG", 0, 0)
+    rexxae.rexxae_register_function(ctx, "SVG", 0, 1)
 }
 
 function_call(drawing: ptr, ctx: ptr) {
@@ -93,7 +94,19 @@ function_call(drawing: ptr, ctx: ptr) {
         return
     }
     if name == "SVG" {
-        text = svgout.text(drawing)
+        text = ""
+        if rexxae.rexxae_argument_type(ctx, 0) < 0 { text = svgout.text(drawing) }
+        else {
+            // The type first: the text is borrowed until the next call on ctx.
+            textual = rexxae.rexxae_argument_type(ctx, 0) == 3
+            what = string.to_lower(string.from_cstr(rexxae.rexxae_argument_text(ctx, 0)))
+            if !textual || what != "selection" {
+                answered(drawing, "SVG: takes nothing, or 'selection'")
+                rexxae.rexxae_reply_value(ctx, "null", "SVG takes nothing, or 'selection'")
+                return
+            }
+            text = svgout.selection(drawing)
+        }
         answered(drawing, "SVG(): ${string.length(text)} characters")
         quoted = json.str(text)
         encoded, _e = json.encode(quoted)

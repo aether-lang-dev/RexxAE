@@ -19,7 +19,8 @@ export DRAW_KEY=$(openssl rand -hex 16)   # the key scripts in other processes u
 draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 ```
 
-`FILE` is read if it is there and written by Save. Any SVG file can be
+`FILE` is read if it is there and written by Save; **Open** and **Save as**
+change which file that is. Any SVG file can be
 opened; [what comes in](#svg) is below.
 
 ## The window
@@ -27,7 +28,7 @@ opened; [what comes in](#svg) is below.
 | Row | Buttons |
 |---|---|
 | What the pointer does | **Select**; **Square Circle Triangle Diamond Rect Ellipse**; **Line**, **Text**, **Connect**; **Elbow** switches new and selected connectors between a straight route and a right-angled one. |
-| What is done to the selection | **Undo Redo** (Ctrl+Z, Ctrl+Shift+Z), **Delete**, **Duplicate** (Ctrl+D), **Front Forward Backward Back**, **Group Ungroup** (Ctrl+G, Ctrl+Shift+G), **Turn** (15 degrees), **Save** (Ctrl+S). |
+| What is done to the selection | **Undo Redo** (Ctrl+Z, Ctrl+Shift+Z), **Delete**, **Duplicate** (Ctrl+D), **Front Forward Backward Back**, **Group Ungroup** (Ctrl+G, Ctrl+Shift+G), **Turn** (15 degrees), **Save** (Ctrl+S), **Save as**, **Open**, **Export** (the selection alone, to an SVG file of its own). |
 | Lining up and looking | **Left Center Right Top Middle Bottom** align; **Spread across**, **Spread down** space centres evenly; **All** selects everything; **Ids** shows or hides each object's number; **Smaller Larger Fit** zoom. |
 | Paint | **Fill/Stroke** chooses which the colour buttons set; nine colours and **None**; **Thinner Thicker**; **Arrow** steps a line's or connector's arrow heads through end, both, start, none; the field sets the selection's label (a text's words) on Return. |
 
@@ -39,6 +40,13 @@ the usual size and a drag draws one from corner to corner; pressing an
 existing object moves it instead. **Line** is a drag, **Text** a click,
 **Connect** a drag from one object to another. Each gesture, and each
 button, is one step for Undo (100 are kept).
+
+**Open** reads another file, which becomes the one Save writes; a file
+that is not a drawing is refused and the drawing left as it was, and the
+steps kept for Undo are dropped, being another drawing's. **Save as**
+writes under a new name, SVG for `.svg` and the plain text format
+otherwise. **Export** writes the selection alone as SVG, a connector only
+with both the objects it joins, and leaves the application's file alone.
 
 The status line says how many objects there are, whether they are saved,
 the tool, how many are selected, and the last thing a script or the
@@ -114,7 +122,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `SHAPES()` | Every object, back to front, as an array of `{id, kind, x, y, size, w, h, z, fill, stroke, width, opacity, angle}`, with `text`, `parent`, `from`, `to`, `route`, `arrow` and `selected` where they apply, for `DO s OVER SHAPES()`. |
 | `SHAPE(id)` | One object, or null. |
 | `SELECTION()` | The selected objects' ids, as an array. |
-| `SVG()` | The drawing as SVG text. |
+| `SVG()`, `SVG('selection')` | The drawing as SVG text; the selected objects alone, on a page that just holds them (empty when nothing is selected). |
 | `ADDRESS SYSTEM 'id'`, or any other environment | Refused with `RC` 13. |
 
 An object's id is `shape-` and the number the canvas shows on it; commands
@@ -220,9 +228,9 @@ triangle 300 100 50
 Not in this version: multi-select by shift-click (use a band, or **All**),
 editing a path's or polygon's points with the pointer, freehand drawing,
 panning (zoom is about the page's centre), dashed strokes, gradients,
-images, layers by name (the back-to-front order and groups stand in), and
-opening or saving another file from the window (the file is the one on the
-command line). Connectors are attached to objects, not to chosen points
+images, and layers by name (the back-to-front order and groups stand in).
+**Open** with changes not saved asks by being pressed twice, not with a
+dialog. Connectors are attached to objects, not to chosen points
 on them, and take the box of a turned object, not its outline.
 
 ## Building and testing
@@ -248,7 +256,8 @@ is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 - `make draw-window-test`: the window itself, on a virtual display
   (`xvfb-run`), through aether-ui's test driver: buttons pressed, shapes
   placed, dragged, connected, grouped and undone, and the saved SVG read
-  back ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).
+  back; then Open, Save as and Export, their file dialogs answered by the
+  driver (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer?kind=open|save&value=PATH`) ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).
   It rebuilds Draw with `AETHER_UI_WITH_DRIVER=1`; by hand, run that
   build with `AETHER_UI_TEST_PORT=9222` and use `POST /widget/{id}/click`,
   `POST /canvas/1/click|move|release?x=&y=`, `GET /widgets` and

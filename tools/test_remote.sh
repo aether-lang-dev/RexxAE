@@ -166,6 +166,10 @@ check "SVG() gives a script the drawing as SVG text" 0 "an svg document
 with the label
 and a connector" -- \
     "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
+check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
+    "$SVGSEND" do "ADDRESS DRAW 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
+check "SVG of anything else is refused, and ends the script" 1 "line 1: SVG takes nothing, or 'selection'" -- \
+    "$SVGSEND" do "x = SVG('everything')" do "SAY 'not reached'"
 check "the selection is a script's to set and read" 0 "2
 shape-3
 shape-1" -- \

@@ -474,16 +474,16 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 77 specs (40 for the drawing
-and its commands, 13 for the pointer and buttons, 18 for SVG, 6 for the
-painted pixels), 18 remote session and protocol specs, and 64 process
+**Examples.** `make remote-test` runs Draw's 79 specs (40 for the drawing
+and its commands, 13 for the pointer and buttons, 20 for SVG, 6 for the
+painted pixels), 18 remote session and protocol specs, and 66 process
 checks with Draw headless; `make draw-window-test` drives Draw's window
-through aether-ui's test driver under Xvfb, 17 checks. These passed on
-0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14), against aether-ui
-f37794e, before scarlet.rexx's three process checks were added;
-`make remote-test`, those included, passes on 0.1023.0, macOS arm64,
-against aether-ui a595c744 (2026-12-25), and `make draw-window-test` has
-not been run on macOS (it needs Xvfb). With sae and spraedsheet built beside this checkout,
+through aether-ui's test driver under Xvfb, 30 checks, Open, Save as and
+Export among them. All of these pass on 0.1023.0, Linux x86_64 (Ubuntu
+24.04, GTK 4.14), against aether-ui ef0f45c (2026-12-25). On macOS arm64
+`make remote-test` last passed before Open, Save as, Export and
+`SVG('selection')` were added (77 specs, 64 process checks, aether-ui
+a595c744), and `make draw-window-test` has not been run (it needs Xvfb). With sae and spraedsheet built beside this checkout,
 `make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
 that change.
 

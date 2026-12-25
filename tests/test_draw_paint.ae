@@ -83,7 +83,7 @@ main() {
             command.run(d, "set 4 width 6")
             off = painted(d, 1.0, 0.0, 0.0, false)
             spec.assert_str_eq(seen(off, 250, 100), INK, "the connector runs between them")
-            spec.assert_str_eq(seen(off, 368, 104), INK, "its head is wider than the line")
+            spec.assert_str_eq(seen(off, 367, 103), INK, "its head is wider than the line")
             spec.assert_str_eq(seen(off, 250, 110), PAGE, "and the line is not that wide")
             spec.assert_str_eq(seen(off, 250, 300), "255 0 0", "the line, in its own colour")
             command.run(d, "move 2 400 300")

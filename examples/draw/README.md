@@ -66,7 +66,8 @@ shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
 While the canvas has the keyboard, Delete removes the selection, the arrow
 keys nudge it by one (by ten with shift), and Escape selects nothing. The
-wheel pushes the page about; a pinch, or Ctrl with the wheel, zooms about
+wheel pushes the page up and down, and sideways with shift; a pinch, or
+Ctrl with the wheel, zooms about
 the pointer; the zoom commands zoom about the canvas's middle, and Fit
 puts the whole page back.
 With a shape tool, a click places a shape of the usual size and a drag
@@ -109,7 +110,8 @@ otherwise. **Export** writes the selection alone as SVG, a connector only
 with both the objects it joins, and leaves the application's file alone.
 Shortcuts: Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D duplicate, Ctrl+G
 and Ctrl+Shift+G group and ungroup, Ctrl+S save, Ctrl+O open, Ctrl+I
-properties.
+properties, and Ctrl+Shift+M turns the menu-bar setting over, which is the
+way back if a menu bar does not show.
 
 The status line says how many objects there are, whether they are saved,
 the tool, how many are selected, and the last thing a script or the

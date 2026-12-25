@@ -277,10 +277,16 @@ before(a: string, b: string) -> bool {
     return la < lb
 }
 
-// An element and everything in it, written out again.
+// An element and everything in it, written out again. A <use> with both
+// a transform and an x or y is written with the transform on a <g> around
+// it: SVG applies the transform outside the move to (x, y), and AeVG's
+// loader (25f41a2) applies them the other way round when both are on the
+// <use>. Written this way every reader agrees.
 markup_of(node: ptr) -> string {
     tag = parser.node_tag(node)
     if tag == "" { return "" }
+    split = tag == "use" && parser.node_attr(node, "transform") != "" &&
+        (number(node, "x", 0.0) != 0.0 || number(node, "y", 0.0) != 0.0)
     out = "<${tag}"
     attrs = parser.node_attrs(node)
     names, kerr = map.keys(attrs)
@@ -295,15 +301,16 @@ markup_of(node: ptr) -> string {
                 name = map.keys_get(names, k)
                 if before(last, name) && (next == "" || before(name, next)) { next = name }
             }
-            out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\""
+            if !(split && next == "transform") { out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\"" }
             last = next
         }
         map.map_keys_free(names)
     }
     inner = parser.node_text(node)
     for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
-    if inner == "" { return "${out}/>" }
-    return "${out}>${inner}</${tag}>"
+    if inner == "" { out = "${out}/>" } else { out = "${out}>${inner}</${tag}>" }
+    if split { return "<g transform=\"${quoted(parser.node_attr(node, "transform"))}\">${out}</g>" }
+    return out
 }
 
 // Whether a tag defines something others refer to, and draws nothing itself.

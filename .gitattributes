@@ -1,0 +1,4 @@
+# Sources and fixtures are compared byte for byte by the specs: a CRLF
+# checkout (Git for Windows' default) fails them.
+* text=auto eol=lf
+*.png binary

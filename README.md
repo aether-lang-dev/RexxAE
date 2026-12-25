@@ -475,34 +475,38 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 124 specs (54 for the drawing
+**Examples.** `make remote-test` runs Draw's 126 specs (54 for the drawing
 and its commands, 18 for the pointer, 12 for settings, the view,
-properties and the Objects table's rows, 26 for SVG, 7 for the painted
+properties and the Objects table's rows, 27 for SVG, 8 for the painted
 pixels, 7 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Draw headless;
 `make draw-window-test` drives Draw's window through aether-ui's test
-driver, 86 checks over three starts (the icon strip and popups, the
+driver, 88 checks over three starts (the icon strip and popups, the
 pointer, keys, wheel and pinch, the properties overlay and Objects table;
-Open, Save as, Export and SVG kept whole; the menu bar). All of these pass
-on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui ef0f45c (2026-12-25). Nothing of the icon strip, the menus by
-setting, names, the properties overlay, the Objects table, point handles,
-connector sides, canvas keys, wheel and pinch, or SVG kept whole has been
-run on
-macOS or Windows. What was measured there is the version before this
-one (79 specs, 66 process checks, 30 window checks): all passing on macOS
-arm64, the window test on the real AppKit window, and on CachyOS (GTK
-4.24), with the native Open and Save dialogs checked by hand on macOS
-only. On Windows 11 (MSYS2) the Makefile builds and the engine's 628
-native specs pass, `make test` failing one Python case (`number_text`:
-MinGW's `pow(10, 300)` is a few ulps off); of that earlier version the
-window's 30 checks passed and `make remote-test` failed 1 remote spec and
-4 process checks (the time limit reached before the step limit, and native
-paths where the expected text had the shell's). The tests now allow for
-both, which has not been run on Windows, and a courier path there still
-mixes `\` and `/` in one expected line. With sae and spraedsheet built beside this checkout,
-`make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
-that change.
+Open, Save as, Export and SVG kept whole; the menu bar). These pass on
+0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+aether-ui 25f41a2 (2026-12-25). The version before this one (124 specs, 86
+window checks) passed on the same Aether against the same aether-ui on
+macOS arm64 (the window test on the real AppKit window), on CachyOS (GTK
+4.24) and on Ubuntu 22.04 (GTK 4.6) under Xvfb. On Windows 11 (MSYS2), of
+that version, the Makefile builds, the 583 native specs and containment
+pass, and `make test` fails two cases: `number_text` (MinGW's
+`pow(10, 300)` is a few ulps off) and the resource-cleanup harness (ctypes
+finds the runtime's symbols in `aether.dll`, not the library).
+`make remote-test` passes its Draw and remote specs and 69 of 70 process
+checks, the one left a courier path that mixes `\` and `/`.
+`make draw-window-test` failed there because the harness read Draw's
+settings from `$HOME/.local/share` rather than `%APPDATA%` and left the
+first Draw running; with both corrected by hand it passed 86 of 86. Those
+two corrections are now in the script, and Draw now attaches its menu bar
+to the window on Windows, where the setting showed none; neither has been
+run on Windows since. By hand on Win32: the canvas takes the keyboard on a
+click, the wheel pans and Ctrl with it zooms about the pointer, gradients
+and `<use>` are painted. Not yet checked by hand on macOS: the system
+menu bar, canvas focus, a trackpad's pan and pinch, a Retina display. With
+sae and spraedsheet built beside this checkout, `make remote-sheet-test`
+adds 11, last run on 0.1020.0, macOS arm64, before Draw became a
+diagramming tool.
 
 **Documents.** [design.md](docs/design.md),
 [compatibility-baseline.md](docs/compatibility-baseline.md),

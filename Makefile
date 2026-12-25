@@ -258,9 +258,15 @@ build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
 # `make test`; `make remote-test`
 # runs the specs, which need no aether-ui, and then the processes
 # (tools/test_remote.sh), with Draw headless.
-.PHONY: remote remote-test remote-sheet-test
-REMOTE_SRC := $(wildcard examples/remote/*.ae) examples/draw/doc.ae
-remote: build/draw/draw build/rexx build/remote/test_remote build/remote/test_draw_doc
+.PHONY: remote remote-test remote-sheet-test draw-window-test
+# The drawing without its window: what the remote session and the specs
+# use, none of which needs aether-ui.
+DRAW_PURE := examples/draw/doc.ae examples/draw/geom.ae examples/draw/command.ae examples/draw/svgout.ae
+REMOTE_SRC := $(wildcard examples/remote/*.ae) $(DRAW_PURE)
+# The window's own modules, and the specs that need aether-ui's AeVG on the
+# module path (never a display): the SVG reader and the painter.
+DRAW_SPECS := build/remote/test_draw_doc build/remote/test_draw_pointer build/remote/test_draw_svg build/remote/test_draw_paint
+remote: build/draw/draw build/rexx build/remote/test_remote $(DRAW_SPECS)
 
 build/remote:
 	mkdir -p $@
@@ -271,13 +277,35 @@ build/rexx: examples/remote/rexx.ae $(REMOTE_SRC) $(LIB)
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
-build/remote/test_draw_doc: tests/test_draw_doc.ae examples/draw/doc.ae | build/remote
+build/remote/test_draw_doc: tests/test_draw_doc.ae $(DRAW_PURE) | build/remote
 	$(AE) build $< -o $@
+
+build/remote/test_draw_pointer: tests/test_draw_pointer.ae $(DRAW_PURE) examples/draw/pointer.ae examples/draw/edit.ae | build/remote
+	$(AE) build $< -o $@
+
+build/remote/test_draw_svg: tests/test_draw_svg.ae $(DRAW_PURE) examples/draw/svgin.ae | build/remote
+	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
+	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) -o $@
+
+# AeVG with no toolkit linked wants its text-metrics stub.
+build/remote/test_draw_paint: tests/test_draw_paint.ae $(DRAW_PURE) examples/draw/paint.ae | build/remote
+	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
+	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
 remote-test: remote
 	./build/remote/test_draw_doc
+	./build/remote/test_draw_pointer
+	./build/remote/test_draw_svg
+	./build/remote/test_draw_paint
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/draw/draw
+
+# The window itself, through aether-ui's test driver on a virtual display:
+# buttons pressed, shapes dragged, the saved SVG read back. Rebuilds Draw
+# with the driver compiled in. Needs xvfb-run and python3; exits 3 without.
+draw-window-test: build/rexx
+	$(MAKE) -B build/draw/draw AETHER_UI_WITH_DRIVER=1
+	sh tools/test_draw_window.sh build/draw/draw
 
 # rexx reaching Spraedsheet, a sae application, at its port with the key
 # from its courier file, and Draw beside it at its port. Needs a built sae and a spraedsheet checkout (SAE_DIR,

@@ -1,13 +1,25 @@
-// The drawing example's model (examples/draw/doc.ae), without a window or
-// Rexx: commands as ADDRESS sends them, the saved text, hit-testing.
+// The drawing example's model (examples/draw/doc.ae) and its command
+// language (examples/draw/command.ae), without a window or Rexx: commands
+// as ADDRESS sends them, the back-to-front order, groups, connectors,
+// undo, the plain text file, hit-testing. Needs no aether-ui.
 import std.spec
 import std.string
 import examples.draw.doc
+import examples.draw.command
 
 // What a command answers, as "rc|result|error".
 said(d: ptr, text: string) -> string {
-    rc, result, error = doc.command(d, text)
+    rc, result, error = command.run(d, text)
     return "${rc}|${result}|${error}"
+}
+
+// A drawing with a square (1), a circle (2) and a triangle (3).
+three() -> ptr {
+    d = doc.new()
+    said(d, "add square 100 100 40")
+    said(d, "add circle 200 150 30")
+    said(d, "add triangle 300 100 50")
+    return d
 }
 
 main() {
@@ -23,6 +35,28 @@ main() {
             spec.assert_str_eq(said(d, "get shape-2"), "0|circle 200 150 30|", "get, by id")
             spec.assert_str_eq(said(d, "get SHAPE-2"), "0|circle 200 150 30|", "the prefix in any case")
             spec.assert_str_eq(said(d, "get 2"), "0|circle 200 150 30|", "or just the number")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-2 shape-3|", "every id, back to front")
+            doc.free(d)
+        }
+        spec.it("adds every kind, each by the numbers that kind takes") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "add diamond 100 100 40"), "0|shape-1|", "a diamond, by centre and size")
+            spec.assert_str_eq(said(d, "add rect 10 20 100 50"), "0|shape-2|", "a rect, by left, top, width, height")
+            spec.assert_str_eq(said(d, "get 2"), "0|rect 60 45 100 50|", "described by its centre and both sizes")
+            spec.assert_str_eq(said(d, "add ellipse 300 200 60 30"), "0|shape-3|", "an ellipse, by centre and radii")
+            spec.assert_str_eq(said(d, "get 3 bounds"), "0|240 170 120 60|", "its box on the page")
+            spec.assert_str_eq(said(d, "add line 10 10 110 60"), "0|shape-4|", "a line")
+            spec.assert_str_eq(said(d, "get 4 points"), "0|10,10 110,60|", "its points")
+            spec.assert_str_eq(said(d, "add polyline 10 300 60 250 110 300"), "0|shape-5|", "a polyline")
+            spec.assert_str_eq(said(d, "add polygon 400 300 450 300 425 350"), "0|shape-6|", "a polygon")
+            spec.assert_str_eq(said(d, "add path M 10 200 C 40 150 80 250 110 200 L 110 230 Z"), "0|shape-7|", "a path")
+            spec.assert_str_eq(said(d, "get 7 d"), "0|M 10 200 C 40 150 80 250 110 200 L 110 230 Z|", "its d, as given")
+            spec.assert_str_eq(said(d, "add text 200 300 Hello,  world"), "0|shape-8|", "text")
+            spec.assert_str_eq(said(d, "get 8 text"), "0|Hello,  world|", "its words, as typed")
+            spec.assert_str_eq(said(d, "add rect 10.5 20.25 100 50"), "0|shape-9|", "decimals")
+            spec.assert_str_eq(said(d, "get 9 bounds"), "0|10.5 20.25 100 50|", "kept to two places")
+            spec.assert_str_eq(said(d, "count"), "0|9|", "all of them")
+            spec.assert_str_eq(said(d, "count line"), "0|1|", "by kind")
             doc.free(d)
         }
         spec.it("moves, resizes and deletes; numbers stay with their shapes") callback {
@@ -30,9 +64,13 @@ main() {
             said(d, "add square 100 100 40")
             said(d, "add circle 200 150 30")
             spec.assert_str_eq(said(d, "move shape-1 50 60"), "0||", "move")
+            spec.assert_str_eq(said(d, "nudge 1 5 -10"), "0||", "nudge")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 55 50 40|", "moved, then nudged")
             spec.assert_str_eq(said(d, "resize 2 80"), "0||", "resize")
             spec.assert_str_eq(said(d, "delete shape-1"), "0||", "delete")
             spec.assert_str_eq(said(d, "get 2"), "0|circle 200 150 80|", "2 is still 2")
+            spec.assert_str_eq(said(d, "resize 2 80 40"), "0||", "resize to a width and a height")
+            spec.assert_str_eq(said(d, "get 2"), "0|circle 200 150 80 40|", "no longer one size")
             spec.assert_str_eq(said(d, "add triangle 10 10 10"), "0|shape-3|", "numbers are not reused")
             spec.assert_str_eq(said(d, "clear"), "0||", "clear")
             spec.assert_str_eq(said(d, "count"), "0|0|", "empty")
@@ -42,34 +80,460 @@ main() {
             spec.assert_false(doc.take_save(d), "asked once")
             doc.free(d)
         }
+        spec.it("moves and resizes lines and paths by their points") callback {
+            d = doc.new()
+            said(d, "add line 10 10 110 60")
+            spec.assert_str_eq(said(d, "move 1 100 100"), "0||", "its box's centre to 100 100")
+            spec.assert_str_eq(said(d, "get 1 points"), "0|50,75 150,125|", "both points moved")
+            spec.assert_str_eq(said(d, "resize 1 200 100"), "0||", "resize")
+            spec.assert_str_eq(said(d, "get 1 points"), "0|0,50 200,150|", "scaled about the centre")
+            said(d, "add path M 100 100 L 200 100 L 200 200 Z")
+            spec.assert_str_eq(said(d, "nudge 2 10 20"), "0||", "nudge a path")
+            spec.assert_str_eq(said(d, "get 2 d"), "0|M 110 120 L 210 120 L 210 220 Z|", "every point moved")
+            doc.free(d)
+        }
         spec.it("says no with RC 4, leaving the drawing as it was") callback {
             d = doc.new()
             said(d, "add square 100 100 40")
-            v = doc.version(d)
+            v = doc.edits(d)
             spec.assert_str_eq(said(d, "get shape-9"), "4||no shape-9", "no such shape")
             spec.assert_str_eq(said(d, "move 1 9000 10"), "4||the centre must be on the canvas, 0..640 by 0..420", "off the canvas")
+            spec.assert_str_eq(said(d, "nudge 1 0 900"), "4||the centre must be on the canvas, 0..640 by 0..420", "nudged off the canvas")
             spec.assert_str_eq(said(d, "resize 1 2"), "4||the size must be 4..400", "too small")
+            spec.assert_str_eq(said(d, "resize 1 0 10"), "4||the width and height must be 1..4000", "no width")
             spec.assert_str_eq(said(d, "add circle -5 10 10"), "4||the centre must be on the canvas, 0..640 by 0..420", "add off the canvas")
-            spec.assert_eq(doc.version(d), v, "unchanged")
-            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "still there")
+            spec.assert_str_eq(said(d, "add rect 10 10 0 5"), "4||the width and height must be 1..4000", "a rect with no width")
+            spec.assert_str_eq(said(d, "add line 5000 5000 5010 5010"), "4||the centre must be on the canvas, 0..640 by 0..420", "a line off the canvas")
+            spec.assert_str_eq(said(d, "add path L 1 1"), "4||a path starts with M", "a path with no start")
+            spec.assert_str_eq(said(d, "add path M 1 1 A 5 5 0 0 1 9 9"), "4||a path is M, L, C, Q and Z, each followed by its numbers", "a command paths here do not have")
+            spec.assert_str_eq(said(d, "add path M 1 1 L 5"), "4||L takes 2 numbers", "a number short")
+            spec.assert_str_eq(said(d, "add path M 1 1"), "4||a path needs a line or a curve after its M", "only a start")
+            spec.assert_str_eq(said(d, "set 1 opacity 2"), "4||the opacity must be 0..1", "opacity out of range")
+            spec.assert_str_eq(said(d, "set 1 arrow end"), "4||only a line, polyline or connector has arrows", "an arrow on a square")
+            spec.assert_str_eq(said(d, "rotate 9 10"), "4||no shape-9", "rotate nothing")
+            spec.assert_str_eq(said(d, "undo"), "0||", "the one add is all there is to undo")
+            spec.assert_str_eq(said(d, "undo"), "4||nothing to undo", "and then nothing")
+            spec.assert_str_eq(said(d, "redo"), "0||", "redo brings it back")
+            spec.assert_str_eq(said(d, "redo"), "4||nothing to redo", "once")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "still there, as it was")
+            spec.assert_eq(doc.edits(d) > v, true, "only the undo and redo counted as changes")
             doc.free(d)
         }
         spec.it("answers RC 8 to what it does not understand") callback {
             d = doc.new()
-            spec.assert_str_eq(said(d, "paint 1"), "8||unknown command 'paint' (add, move, resize, delete, get, count, clear, save)", "verb")
-            spec.assert_str_eq(said(d, "add hexagon 1 1 10"), "8||the kinds are square, circle and triangle", "kind")
-            spec.assert_str_eq(said(d, "add square 1 1"), "8||add takes KIND X Y SIZE", "too few")
-            spec.assert_str_eq(said(d, "add square 1 1 ten"), "8||add takes KIND X Y SIZE", "not a number")
+            spec.assert_str_eq(said(d, "paint 1"), "8||unknown command 'paint' (${command.verbs()})", "verb")
+            spec.assert_str_eq(said(d, "add hexagon 1 1 10"), "8||the kinds are square, circle, triangle, diamond, rect, ellipse, line, polyline, polygon, path and text", "kind")
+            spec.assert_str_eq(said(d, "add square 1 1"), "8||add square takes X Y SIZE", "too few")
+            spec.assert_str_eq(said(d, "add square 1 1 ten"), "8||add square takes X Y SIZE", "not a number")
+            spec.assert_str_eq(said(d, "add square 1 1 1e3"), "8||add square takes X Y SIZE", "an exponent is not a number here")
+            spec.assert_str_eq(said(d, "add square 1 1 nan"), "8||add square takes X Y SIZE", "nor is nan")
+            spec.assert_str_eq(said(d, "add rect 1 1 10"), "8||add rect takes X Y W H", "a rect's four")
+            spec.assert_str_eq(said(d, "add ellipse 1 1 10"), "8||add ellipse takes CX CY RX RY", "an ellipse's four")
+            spec.assert_str_eq(said(d, "add line 1 1 10"), "8||add line takes X1 Y1 X2 Y2", "a line's four")
+            spec.assert_str_eq(said(d, "add polygon 1 1 10 10 5"), "8||add polygon takes X Y pairs", "an odd number")
+            spec.assert_str_eq(said(d, "add text 1 1"), "8||add text takes X Y and the words", "text with no words")
             spec.assert_str_eq(said(d, "move one 1 1"), "8||move takes a shape first, such as shape-1", "no shape")
             spec.assert_str_eq(said(d, "get shape-"), "8||get takes a shape first, such as shape-1", "no number after the prefix")
             spec.assert_str_eq(said(d, "get shape-0"), "8||get takes a shape first, such as shape-1", "numbers start at 1")
             spec.assert_str_eq(said(d, "get circle-1"), "8||get takes a shape first, such as shape-1", "another prefix")
-            spec.assert_str_eq(said(d, "count hexagon"), "8||count takes nothing, or square, circle or triangle", "count kind")
-            spec.assert_str_eq(said(d, ""), "8||unknown command '' (add, move, resize, delete, get, count, clear, save)", "empty")
+            spec.assert_str_eq(said(d, "get -1"), "8||get takes a shape first, such as shape-1", "a sign")
+            spec.assert_str_eq(said(d, "count hexagon"), "8||count takes nothing, or a kind: square, circle, triangle, diamond, rect, ellipse, line, polyline, polygon, path and text, connector or group", "count kind")
+            spec.assert_str_eq(said(d, ""), "8||unknown command '' (${command.verbs()})", "empty")
+            spec.assert_str_eq(said(d, "undo now"), "8||undo takes nothing", "undo with a word")
+            spec.assert_str_eq(said(d, "align sideways 1 2"), "8||align takes left, right, top, bottom, center or middle", "align how")
+            spec.assert_str_eq(said(d, "group"), "8||group takes shapes, such as shape-1", "group nothing")
+            spec.assert_str_eq(said(d, "select some"), "8||select takes shapes, such as shape-1, or all or none", "select what")
+            spec.assert_str_eq(said(d, "connect 1"), "8||connect takes SHAPE SHAPE, then straight or elbow", "one end")
+            spec.assert_str_eq(said(d, "connect 1 2 wavy"), "8||connect takes SHAPE SHAPE, then straight or elbow", "a route there is not")
+            said(d, "add square 100 100 40")
+            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, stroke, width, opacity, text, font, rx, arrow, route, angle", "a property there is not")
+            spec.assert_str_eq(said(d, "set 1 fill #12"), "8||a colour is none, #rgb, #rrggbb or a name", "a colour that is not one")
+            spec.assert_str_eq(said(d, "set 1 fill url(#g)"), "8||a colour is none, #rgb, #rrggbb or a name", "nor a reference")
+            spec.assert_str_eq(said(d, "set 1 width wide"), "8||width takes a number", "a width that is not a number")
+            spec.assert_str_eq(said(d, "get 1 colour"), "8||no property 'colour'", "get a property there is not")
+            spec.assert_str_eq(said(d, "page 100"), "8||page takes nothing, or W H", "half a page")
             doc.free(d)
         }
     }
-    spec.describe(fw, "the saved text") {
+    spec.describe(fw, "how objects look") {
+        spec.it("sets and gets each property") callback {
+            d = three()
+            spec.assert_str_eq(said(d, "get 1 fill"), "0|#3b82f6|", "a square starts blue")
+            spec.assert_str_eq(said(d, "set 1 fill #FF0000"), "0||", "fill")
+            spec.assert_str_eq(said(d, "get 1 fill"), "0|#ff0000|", "kept in lower case")
+            spec.assert_str_eq(said(d, "set 1 stroke none"), "0||", "no stroke")
+            spec.assert_str_eq(said(d, "set 1 fill SteelBlue"), "0||", "a colour by name")
+            spec.assert_str_eq(said(d, "set 1 width 3.5"), "0||", "width")
+            spec.assert_str_eq(said(d, "set 1 opacity 0.5"), "0||", "opacity")
+            spec.assert_str_eq(said(d, "set 1 text Start  here"), "0||", "a label")
+            spec.assert_str_eq(said(d, "set 1 font 20"), "0||", "its size")
+            spec.assert_str_eq(said(d, "set 1 rx 6"), "0||", "rounded corners")
+            spec.assert_str_eq("${said(d, "get 1 fill")} ${said(d, "get 1 stroke")} ${said(d, "get 1 width")} ${said(d, "get 1 opacity")}", "0|steelblue| 0|none| 0|3.5| 0|0.5|", "as set")
+            spec.assert_str_eq("${said(d, "get 1 text")} ${said(d, "get 1 font")} ${said(d, "get 1 rx")}", "0|Start  here| 0|20| 0|6|", "the label as typed")
+            spec.assert_str_eq(said(d, "set 2 rx 4"), "4||only a rect or square has rounded corners", "not on a circle")
+            spec.assert_str_eq("${said(d, "get 2 kind")} ${said(d, "get 2 x")} ${said(d, "get 2 y")} ${said(d, "get 2 w")} ${said(d, "get 2 size")} ${said(d, "get 2 z")}", "0|circle| 0|200| 0|150| 0|30| 0|30| 0|2|", "what a shape is and where")
+            doc.free(d)
+        }
+        spec.it("turns an object about its centre") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 100 40")
+            spec.assert_str_eq(said(d, "rotate 1 90"), "0||", "a quarter turn")
+            spec.assert_str_eq(said(d, "get 1 angle"), "0|90|", "kept")
+            spec.assert_str_eq(said(d, "get 1"), "0|rect 150 120 100 40|", "its own width and height do not change")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|130 70 40 100|", "the box it fills on the page does")
+            spec.assert_str_eq(said(d, "rotate 1 -90"), "0||", "the other way")
+            spec.assert_str_eq(said(d, "get 1 angle"), "0|270|", "kept within 0..360")
+            spec.assert_str_eq(said(d, "set 1 angle 0"), "0||", "angle is a property too")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|100 100 100 40|", "level again")
+            doc.free(d)
+        }
+        spec.it("gives every object as JSON, with what applies to its kind") callback {
+            d = doc.new()
+            said(d, "add circle 200 150 30")
+            said(d, "add triangle 300 100 50")
+            said(d, "connect 1 2 elbow")
+            said(d, "set 3 text to \"B\"")
+            said(d, "select 2")
+            spec.assert_str_eq(doc.shape_json(d, 1), "{\"id\":\"shape-1\",\"kind\":\"circle\",\"x\":200,\"y\":150,\"size\":30,\"w\":30,\"h\":30,\"z\":1,\"fill\":\"#f07333\",\"stroke\":\"#1e293b\",\"width\":1.5,\"opacity\":1,\"angle\":0}", "a shape")
+            spec.assert_str_eq(doc.shape_json(d, 3), "{\"id\":\"shape-3\",\"kind\":\"connector\",\"x\":245,\"y\":125,\"size\":60,\"w\":60,\"h\":50,\"z\":3,\"fill\":\"none\",\"stroke\":\"#1e293b\",\"width\":2,\"opacity\":1,\"angle\":0,\"text\":\"to \\\"B\\\"\",\"from\":\"shape-1\",\"to\":\"shape-2\",\"route\":\"elbow\",\"arrow\":\"end\"}", "a connector, its label quoted")
+            spec.assert_true(string.contains(doc.shape_json(d, 2), ",\"selected\":true}") == 1, "the selected one says so")
+            spec.assert_true(string.starts_with(doc.shapes_json(d), "[{\"id\":\"shape-1\"") == 1 && string.contains(doc.shapes_json(d), "},{\"id\":\"shape-2\"") == 1, "all of them, back to front")
+            spec.assert_str_eq(doc.shape_json(d, 7), "null", "none")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "back to front") {
+        spec.it("brings to the front and sends to the back, all the way or one place") callback {
+            d = three()
+            spec.assert_str_eq(said(d, "front 1"), "0||", "front")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-3 shape-1|", "1 is last, so on top")
+            spec.assert_str_eq(said(d, "back 3"), "0||", "back")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-3 shape-2 shape-1|", "3 is first")
+            spec.assert_str_eq(said(d, "forward 3"), "0||", "forward")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-3 shape-1|", "3 up one")
+            spec.assert_str_eq(said(d, "backward 1"), "0||", "backward")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-1 shape-3|", "1 down one")
+            spec.assert_str_eq(said(d, "get 1 z"), "0|2|", "its place")
+            spec.assert_str_eq(said(d, "front 3"), "0||", "already at the front: done, nothing to do")
+            spec.assert_str_eq(said(d, "backward 2"), "0||", "already at the back")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-1 shape-3|", "unchanged")
+            spec.assert_str_eq(said(d, "front 9"), "4||no shape-9", "no such shape")
+            doc.free(d)
+        }
+        spec.it("points at the front-most object, by its outline") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 110 110 40")
+            spec.assert_eq(doc.shape_at(d, 85.0, 85.0), 1, "only the square")
+            spec.assert_eq(doc.shape_at(d, 110.0, 110.0), 2, "the circle is on top")
+            spec.assert_eq(doc.shape_at(d, 128.0, 128.0), 0, "in the circle's box, outside the circle")
+            spec.assert_eq(doc.shape_at(d, 300.0, 300.0), 0, "nothing")
+            spec.assert_str_eq(said(d, "back 2"), "0||", "send the circle back")
+            spec.assert_eq(doc.shape_at(d, 110.0, 110.0), 1, "now the square is on top")
+            spec.assert_str_eq(said(d, "at 110 110"), "0|shape-1|", "the same, as a command")
+            spec.assert_str_eq(said(d, "at 300 300"), "0||", "nothing there")
+            doc.free(d)
+        }
+        spec.it("points at triangles, lines and turned shapes where they are") callback {
+            d = doc.new()
+            said(d, "add triangle 100 100 80")
+            spec.assert_eq(doc.shape_at(d, 100.0, 120.0), 1, "inside the triangle")
+            spec.assert_eq(doc.shape_at(d, 65.0, 65.0), 0, "its box's corner is outside it")
+            said(d, "rotate 1 180")
+            spec.assert_eq(doc.shape_at(d, 65.0, 65.0), 1, "turned over, that corner is in")
+            said(d, "add line 200 200 300 200")
+            spec.assert_eq(doc.shape_at(d, 250.0, 202.0), 2, "near the line")
+            spec.assert_eq(doc.shape_at(d, 250.0, 215.0), 0, "not that near")
+            said(d, "add polygon 400 100 500 100 450 200")
+            spec.assert_eq(doc.shape_at(d, 450.0, 130.0), 3, "inside a polygon")
+            said(d, "set 3 fill none")
+            spec.assert_eq(doc.shape_at(d, 450.0, 130.0), 0, "an unfilled one is only its edge")
+            spec.assert_eq(doc.shape_at(d, 450.0, 101.0), 3, "which is still there")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "connectors") {
+        spec.it("join two shapes, edge to edge, and follow them") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 100 40")
+            spec.assert_str_eq(said(d, "connect 1 2"), "0|shape-3|", "connect")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|120,100 280,100|", "from edge to edge")
+            spec.assert_str_eq(said(d, "get 3 from"), "0|shape-1|", "from")
+            spec.assert_str_eq(said(d, "get 3 to"), "0|shape-2|", "to")
+            spec.assert_str_eq(said(d, "move 2 100 300"), "0||", "move an end")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|100,120 100,280|", "the connector follows")
+            spec.assert_str_eq(said(d, "at 100 200"), "0|shape-3|", "and can be pointed at")
+            doc.free(d)
+        }
+        spec.it("leave a circle at its edge, not its box's") callback {
+            d = doc.new()
+            said(d, "add circle 100 100 100")
+            said(d, "add circle 300 300 100")
+            said(d, "connect 1 2")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|135.36,135.36 264.64,264.64|", "on the circles")
+            doc.free(d)
+        }
+        spec.it("take an elbow route, square to the sides") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 200 40")
+            spec.assert_str_eq(said(d, "connect 1 2 elbow"), "0|shape-3|", "connect")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|120,100 200,100 200,200 280,200|", "out of the side, across, in at the side")
+            spec.assert_str_eq(said(d, "move 2 150 350"), "0||", "now mostly below")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|100,120 100,225 150,225 150,330|", "out of the bottom, in at the top")
+            spec.assert_str_eq(said(d, "set 3 route straight"), "0||", "change the route")
+            spec.assert_str_eq(said(d, "get 3 route"), "0|straight|", "changed")
+            doc.free(d)
+        }
+        spec.it("go when a shape they join goes, and cannot be moved themselves") callback {
+            d = three()
+            said(d, "connect 1 2")
+            said(d, "connect 2 3")
+            spec.assert_str_eq(said(d, "move 4 10 10"), "4||a connector follows the shapes it joins", "move")
+            spec.assert_str_eq(said(d, "resize 4 10 10"), "4||a connector follows the shapes it joins", "resize")
+            spec.assert_str_eq(said(d, "connect 1 1"), "4||a connector joins two different shapes", "to itself")
+            spec.assert_str_eq(said(d, "connect 1 4"), "4||a connector cannot join a connector", "to a connector")
+            spec.assert_str_eq(said(d, "connect 1 9"), "4||no shape-9", "to nothing")
+            spec.assert_str_eq(said(d, "delete 1"), "0||", "delete an end")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-3 shape-5|", "its connector went with it; the other stays")
+            doc.free(d)
+        }
+        spec.it("have arrows, as lines do") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 100 40")
+            said(d, "connect 1 2")
+            spec.assert_str_eq(said(d, "get 3 arrow"), "0|end|", "a connector points at its end")
+            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), true) != null, "a head at the end")
+            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), false) == null, "none at the start")
+            spec.assert_str_eq(said(d, "set 3 arrow BOTH"), "0||", "both")
+            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), false) != null, "now one at the start")
+            said(d, "add line 10 10 50 10")
+            spec.assert_str_eq(said(d, "get 4 arrow"), "0|none|", "a line starts with none")
+            spec.assert_str_eq(said(d, "set 4 arrow sideways"), "8||the arrows are none, start, end and both", "no such arrow")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "groups") {
+        spec.it("hold shapes, which move, resize and turn together") callback {
+            d = three()
+            spec.assert_str_eq(said(d, "group 1 2"), "0|shape-4|", "group")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-4 shape-1 shape-2 shape-3|", "the group sits before its members")
+            spec.assert_str_eq(said(d, "get 1 parent"), "0|shape-4|", "a member knows its group")
+            spec.assert_str_eq(said(d, "get 4"), "0|group 147.5 122.5 135 85|", "the group is its members' box")
+            spec.assert_str_eq(said(d, "nudge 4 10 10"), "0||", "move the group")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "get 2")}", "0|square 110 110 40| 0|circle 210 160 30|", "both moved")
+            spec.assert_str_eq(said(d, "resize 4 270 170"), "0||", "twice the size")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "get 2")}", "0|square 62.5 87.5 80| 0|circle 262.5 187.5 60|", "members scaled about the group's centre")
+            spec.assert_eq(doc.top_of(d, 1), 4, "pointing at a member finds its group")
+            spec.assert_eq(doc.top_of(d, 3), 3, "an object in no group is its own top")
+            doc.free(d)
+        }
+        spec.it("turn their members about the group's centre") callback {
+            d = doc.new()
+            said(d, "add square 100 100 20")
+            said(d, "add square 200 100 20")
+            said(d, "group 1 2")
+            spec.assert_str_eq(said(d, "rotate 3 90"), "0||", "a quarter turn")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 1 y")} ${said(d, "get 1 angle")}", "0|150| 0|50| 0|90|", "the left one is now above, itself turned")
+            spec.assert_str_eq("${said(d, "get 2 x")} ${said(d, "get 2 y")}", "0|150| 0|150|", "the right one below")
+            doc.free(d)
+        }
+        spec.it("move back to front as one, and their members within them") callback {
+            d = three()
+            said(d, "add diamond 400 300 40")
+            said(d, "group 2 3")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-5 shape-2 shape-3 shape-4|", "grouped in place")
+            spec.assert_str_eq(said(d, "front 5"), "0||", "the group to the front")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-4 shape-5 shape-2 shape-3|", "with its members")
+            spec.assert_str_eq(said(d, "front 2"), "0||", "a member to the front")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-4 shape-5 shape-3 shape-2|", "of its group, not of the drawing")
+            spec.assert_str_eq(said(d, "backward 5"), "0||", "the group back one")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-5 shape-3 shape-2 shape-4|", "past one object")
+            spec.assert_str_eq(said(d, "forward 1"), "0||", "an object forward one")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-5 shape-3 shape-2 shape-1 shape-4|", "past the whole group")
+            doc.free(d)
+        }
+        spec.it("gather members from anywhere in the order, at the front-most one's place") callback {
+            d = three()
+            said(d, "add diamond 400 300 40")
+            spec.assert_str_eq(said(d, "group 1 3"), "0|shape-5|", "group the first and third")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-5 shape-1 shape-3 shape-4|", "where the third was, in their order")
+            doc.free(d)
+        }
+        spec.it("nest, and come apart one level at a time") callback {
+            d = three()
+            said(d, "group 1 2")
+            spec.assert_str_eq(said(d, "group 4 3"), "0|shape-5|", "a group of a group and a shape")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-5 shape-4 shape-1 shape-2 shape-3|", "nested in order")
+            spec.assert_eq(doc.top_of(d, 1), 5, "the outermost group")
+            spec.assert_str_eq(said(d, "group 1 3"), "4||the shapes to group must be in the same group, or in none", "not across groups")
+            spec.assert_str_eq(said(d, "ungroup 5"), "0||", "ungroup the outer")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-4 shape-1 shape-2 shape-3|", "the inner group stays")
+            spec.assert_str_eq(said(d, "get 4 parent"), "0||", "and is in no group now")
+            spec.assert_str_eq(said(d, "ungroup 3"), "4||shape-3 is not a group", "a shape is not a group")
+            spec.assert_str_eq(said(d, "group 1"), "4||a group needs two shapes or more", "one is not a group")
+            spec.assert_str_eq(said(d, "group 1 1"), "4||shape-1 is given twice", "twice")
+            doc.free(d)
+        }
+        spec.it("go with their members, and when the last member goes") callback {
+            d = three()
+            said(d, "group 1 2")
+            said(d, "connect 4 3")
+            spec.assert_str_eq(said(d, "delete 1"), "0||", "delete a member")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-4 shape-2 shape-3 shape-5|", "the group stays with the other")
+            spec.assert_str_eq(said(d, "delete 2"), "0||", "delete the last member")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-3|", "the empty group went, and the connector to it")
+            d2 = three()
+            said(d2, "group 1 2")
+            spec.assert_str_eq(said(d2, "delete 4"), "0||", "delete a group")
+            spec.assert_str_eq(said(d2, "ids"), "0|shape-3|", "its members go with it")
+            doc.free(d)
+            doc.free(d2)
+        }
+        spec.it("are copied whole, connectors among their members too") callback {
+            d = three()
+            said(d, "connect 1 2")
+            said(d, "group 1 2 4")
+            spec.assert_str_eq(said(d, "duplicate 5 100 100"), "0|shape-6|", "duplicate the group")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-3 shape-5 shape-1 shape-2 shape-4 shape-6 shape-7 shape-8 shape-9|", "the copy in front of the original")
+            spec.assert_str_eq("${said(d, "get 9 from")} ${said(d, "get 9 to")} ${said(d, "get 9 parent")}", "0|shape-7| 0|shape-8| 0|shape-6|", "the copy's connector joins the copies")
+            spec.assert_str_eq(said(d, "get 7"), "0|square 200 200 40|", "moved by what was asked")
+            spec.assert_str_eq(said(d, "duplicate 3"), "0|shape-10|", "a shape, by the usual step")
+            spec.assert_str_eq(said(d, "get 10"), "0|triangle 320 120 50|", "20 down and right")
+            spec.assert_str_eq(said(d, "duplicate 3 900 0"), "4||the centre must be on the canvas, 0..640 by 0..420", "not off the canvas")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "lining up") {
+        spec.it("aligns edges and centres to the box around the shapes") callback {
+            d = three()
+            spec.assert_str_eq(said(d, "align left 1 2 3"), "0||", "left")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} ${said(d, "get 2 bounds")} ${said(d, "get 3 bounds")}", "0|80 80 40 40| 0|80 135 30 30| 0|80 75 50 50|", "left edges at the left-most")
+            spec.assert_str_eq(said(d, "align middle 1 2 3"), "0||", "middle")
+            spec.assert_str_eq("${said(d, "get 1 y")} ${said(d, "get 2 y")} ${said(d, "get 3 y")}", "0|120| 0|120| 0|120|", "centres on one line")
+            spec.assert_str_eq(said(d, "align top 1"), "4||align needs two shapes or more", "one shape")
+            spec.assert_str_eq(said(d, "align top 1 9"), "4||no shape-9", "a shape there is not")
+            doc.free(d)
+        }
+        spec.it("spreads centres evenly between the outermost") callback {
+            d = doc.new()
+            said(d, "add square 100 100 20")
+            said(d, "add square 130 200 20")
+            said(d, "add square 400 300 20")
+            spec.assert_str_eq(said(d, "distribute horizontal 3 1 2"), "0||", "across, in any order given")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 2 x")} ${said(d, "get 3 x")}", "0|100| 0|250| 0|400|", "the middle one halfway")
+            spec.assert_str_eq(said(d, "distribute vertical 1 2 3"), "0||", "down")
+            spec.assert_str_eq("${said(d, "get 1 y")} ${said(d, "get 2 y")} ${said(d, "get 3 y")}", "0|100| 0|200| 0|300|", "already even")
+            spec.assert_str_eq(said(d, "distribute vertical 1 2"), "4||distribute needs three shapes or more", "two shapes")
+            spec.assert_str_eq(said(d, "distribute diagonal 1 2 3"), "8||distribute takes horizontal or vertical", "no such way")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the selection") {
+        spec.it("is set and read by scripts, and is not part of the picture") callback {
+            d = three()
+            v = doc.edits(d)
+            spec.assert_str_eq(said(d, "selection"), "0||", "nothing at first")
+            spec.assert_str_eq(said(d, "select 3 1"), "0||", "select two")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1 shape-3|", "back to front")
+            spec.assert_str_eq(said(d, "select 2"), "0||", "select replaces")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-2|", "just the one")
+            spec.assert_str_eq(said(d, "select all"), "0||", "all")
+            spec.assert_eq(doc.selected_count(d), 3, "all three")
+            spec.assert_str_eq(said(d, "select 9"), "4||no shape-9", "a shape there is not")
+            spec.assert_eq(doc.selected_count(d), 3, "leaves the selection")
+            spec.assert_str_eq(said(d, "select none"), "0||", "none")
+            spec.assert_eq(doc.selected_count(d), 0, "none")
+            spec.assert_eq(doc.edits(d), v, "selecting is no edit: nothing to save or undo")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo takes back the last add, not a selection")
+            spec.assert_str_eq(said(d, "count"), "0|2|", "the triangle is gone")
+            doc.free(d)
+        }
+        spec.it("selects groups, not their members, with all") callback {
+            d = three()
+            said(d, "group 1 2")
+            said(d, "select all")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-4 shape-3|", "the group and the loose shape")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "undo") {
+        spec.it("takes back one command at a time, and redo makes it again") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "move 1 200 200")
+            said(d, "set 1 fill red")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo the colour")
+            spec.assert_str_eq(said(d, "get 1 fill"), "0|#3b82f6|", "blue again")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo the move")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "back where it was")
+            spec.assert_str_eq(said(d, "redo"), "0||", "redo the move")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 200 200 40|", "moved again")
+            spec.assert_str_eq(said(d, "add circle 50 50 20"), "0|shape-2|", "a new change")
+            spec.assert_str_eq(said(d, "redo"), "4||nothing to redo", "drops what was undone")
+            doc.free(d)
+        }
+        spec.it("brings back deleted shapes with their numbers, connectors and groups") callback {
+            d = three()
+            said(d, "connect 1 2")
+            said(d, "group 1 2 4")
+            before = doc.shapes_json(d)
+            said(d, "delete 5")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-3|", "gone")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo")
+            spec.assert_str_eq(doc.shapes_json(d), before, "exactly as it was")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo the group")
+            spec.assert_str_eq(said(d, "add diamond 50 50 20"), "0|shape-5|", "a number freed by undo is given again")
+            doc.free(d)
+        }
+        spec.it("takes back clear and a page change, and nothing a refused command did") callback {
+            d = three()
+            said(d, "page 800 600")
+            said(d, "clear")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo clear")
+            spec.assert_str_eq(said(d, "count"), "0|3|", "all back")
+            spec.assert_str_eq(said(d, "undo"), "0||", "undo the page")
+            spec.assert_str_eq(said(d, "page"), "0|640 420|", "the page as it was")
+            said(d, "move 1 9000 9000")
+            said(d, "get 1")
+            spec.assert_str_eq(said(d, "undo"), "0||", "what is undone next is the third add")
+            spec.assert_str_eq(said(d, "count"), "0|2|", "a refusal and a question left nothing to undo")
+            doc.free(d)
+        }
+        spec.it("keeps a gesture's many changes as one step") callback {
+            d = three()
+            doc.begin(d)
+            doc.move_by(d, 1, 5.0, 5.0)
+            doc.move_by(d, 1, 5.0, 5.0)
+            doc.move_by(d, 2, 1.0, 1.0)
+            doc.commit(d)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 110 110 40|", "moved twice")
+            spec.assert_true(doc.undo(d), "one undo")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "get 2")}", "0|square 100 100 40| 0|circle 200 150 30|", "takes all of it back")
+            doc.begin(d)
+            doc.commit(d)
+            spec.assert_true(doc.undo(d), "a gesture that changed nothing left no step: this undoes the third add")
+            spec.assert_eq(doc.count(d), 2, "the triangle")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the page") {
+        spec.it("has a size the drawing must stay on") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "page"), "0|640 420|", "as it starts")
+            spec.assert_str_eq(said(d, "page 1000 800"), "0||", "a bigger page")
+            spec.assert_str_eq(said(d, "add square 900 700 40"), "0|shape-1|", "takes shapes further out")
+            spec.assert_str_eq(said(d, "add square 1100 700 40"), "4||the centre must be on the canvas, 0..1000 by 0..800", "but not off it")
+            spec.assert_str_eq(said(d, "page 5 5"), "4||the page must be 16..4000 each way", "too small")
+            spec.assert_str_eq(said(d, "bounds"), "0|880 680 40 40|", "the box around everything drawn")
+            spec.assert_str_eq(said(d, "bounds 1"), "0|880 680 40 40|", "or around one shape")
+            spec.assert_str_eq(said(d, "bounds 7"), "4||no shape-7", "none")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the plain text file") {
         spec.it("writes one line a shape and reads it back, numbered afresh") callback {
             d = doc.new()
             said(d, "add square 120 80 40")
@@ -78,20 +542,30 @@ main() {
             said(d, "add triangle 300 100 50")
             text = doc.save_text(d)
             spec.assert_str_eq(text, "circle 200 150 30\ntriangle 300 100 50\n", "saved")
+            spec.assert_str_eq(doc.text_savable(d), "", "nothing it cannot hold")
             e = doc.new()
             spec.assert_str_eq(doc.load_text(e, "# a drawing\n\n${text}"), "", "loaded")
             spec.assert_str_eq(said(e, "get 1"), "0|circle 200 150 30|", "renumbered")
-            spec.assert_str_eq(doc.shapes_json(e), "[{\"id\":\"shape-1\",\"kind\":\"circle\",\"x\":200,\"y\":150,\"size\":30},{\"id\":\"shape-2\",\"kind\":\"triangle\",\"x\":300,\"y\":100,\"size\":50}]", "as JSON")
-            spec.assert_str_eq(doc.shape_json(e, 2), "{\"id\":\"shape-2\",\"kind\":\"triangle\",\"x\":300,\"y\":100,\"size\":50}", "one")
-            spec.assert_str_eq(doc.shape_json(e, 7), "null", "none")
+            spec.assert_str_eq(said(e, "get 2"), "0|triangle 300 100 50|", "in order")
             doc.free(d)
             doc.free(e)
+        }
+        spec.it("says what it cannot hold") callback {
+            d = three()
+            said(d, "add rect 10 10 50 30")
+            spec.assert_str_eq(doc.text_savable(d), "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep shape-4, a rect", "a rect")
+            said(d, "delete 4")
+            said(d, "rotate 1 10")
+            spec.assert_str_eq(doc.text_savable(d), "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep shape-1, a square", "a turned square")
+            doc.free(d)
         }
         spec.it("refuses a bad line by number and leaves the drawing empty") callback {
             d = doc.new()
             spec.assert_str_eq(doc.load_text(d, "square 1 1 10\nsquare 2 2\n"), "line 2: expected KIND X Y SIZE", "short line")
             spec.assert_eq(doc.count(d), 0, "empty")
-            spec.assert_str_eq(doc.load_text(d, "blob 1 1 10\n"), "line 1: the kinds are square, circle and triangle", "kind")
+            spec.assert_str_eq(doc.load_text(d, "blob 1 1 10\n"), "line 1: the kinds are square, circle, triangle and diamond", "kind")
+            spec.assert_str_eq(doc.load_text(d, "square 1 1 10 extra\n"), "line 1: expected KIND X Y SIZE", "a word too many")
+            spec.assert_str_eq(doc.load_text(d, "square 9000 1 10\n"), "line 1: the centre must be on the canvas, 0..640 by 0..420", "off the canvas")
             spec.assert_str_eq(doc.load_text(d, ""), "", "an empty file is an empty drawing")
             doc.free(d)
         }
@@ -135,17 +609,6 @@ main() {
             spec.assert_str_eq(doc.take_scripts(d), "x = 1\n", "the script")
             spec.assert_str_eq(doc.take_scripts(d), "", "taken")
             spec.assert_str_eq(doc.take_journal(d), "     1 *-* x = 1\n", "the trace, on its own")
-            doc.free(d)
-        }
-    }
-    spec.describe(fw, "pointing at shapes") {
-        spec.it("finds the topmost shape under a point") callback {
-            d = doc.new()
-            said(d, "add square 100 100 40")
-            said(d, "add circle 110 110 40")
-            spec.assert_eq(doc.shape_at(d, 85, 85), 1, "only the square")
-            spec.assert_eq(doc.shape_at(d, 110, 110), 2, "the circle is on top")
-            spec.assert_eq(doc.shape_at(d, 300, 300), 0, "nothing")
             doc.free(d)
         }
     }

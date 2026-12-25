@@ -43,7 +43,7 @@ PIC="$WORK/pic.txt"
 printf 'square 100 100 40\n' > "$PIC"
 "$APP" --port:"$PNAME" --auth:draw --headless "$PIC" > "$WORK/app.log" 2>&1 &
 APP_PID=$!
-trap 'kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill "$APP_PID" "${SVG_PID:-}" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 
 tries=0
 while ! grep -q 'listening' "$WORK/app.log" 2>/dev/null; do
@@ -99,7 +99,7 @@ shape-5 at 480
 the drawing has 5 shapes" -- \
     sh -c "\"$SEND\" run - < \"$SCRIPTS/row.rexx\""
 check "a value comes back as JSON" 0 '5
-{"id":"shape-1","kind":"square","x":100,"y":100,"size":40}' -- \
+{"id":"shape-1","kind":"square","x":100,"y":100,"size":40,"w":40,"h":40,"z":1,"fill":"#3b82f6","stroke":"#1e293b","width":1.5,"opacity":1,"angle":0}' -- \
     "$SEND" value 'ARRAY_LENGTH(SHAPES())' value 'SHAPE(1)'
 check "a script reads the drawing through SHAPES()" 0 "1 squares, 0 circles, 4 triangles" -- \
     "$SEND" run "$SCRIPTS/report.rexx"
@@ -141,6 +141,72 @@ triangle 440 70 50
 triangle 560 70 50
 circle 80 170 30" -- \
     sh -c "\"$SEND\" run \"$SCRIPTS/tidy.rexx\" && sleep 0.3 && cat \"$PIC\""
+
+# A second Draw whose file is SVG: a script draws a diagram there, saves
+# it, and a third Draw opens what was saved.
+SVGNAME="rexxae-remote-svg-$$"
+SVGPIC="$WORK/flow.svg"
+"$APP" --port:"$SVGNAME" --auth:draw --headless "$SVGPIC" > "$WORK/svg.log" 2>&1 &
+SVG_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/svg.log" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+SVGSEND="$WORK/svgsend"
+printf '#!/bin/sh\nexec "%s" send --port:%s --auth:draw "$@"\n' "$REXX" "$SVGNAME" > "$SVGSEND"
+chmod +x "$SVGSEND"
+check "a script draws a flowchart: boxes, labels, connectors, a group, and saves it" 0 "3 boxes, 2 connectors, 1 group
+saved" -- \
+    "$SVGSEND" run "$SCRIPTS/flowchart.rexx"
+check "connectors follow a shape a script moves; back to front is a script's to change" 0 "140,100 230,100
+128,120 230,173.68
+shape-3 shape-4 shape-5 shape-6 shape-1 shape-2" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'get 4 points'" do 'SAY RESULT' do "'move 2 280 200'" do "'get 4 points'" do 'SAY RESULT' do "'undo'" do "'front 6'" do "'ids'" do 'SAY RESULT'
+check "SVG() gives a script the drawing as SVG text" 0 "an svg document
+with the label
+and a connector" -- \
+    "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
+check "the selection is a script's to set and read" 0 "2
+shape-3
+shape-1" -- \
+    "$SVGSEND" do "ADDRESS DRAW 'select 1 3'" do 'SAY ARRAY_LENGTH(SELECTION())' do 'DO s OVER SELECTION(); SAY s; END'
+sleep 0.3
+check "the saved file is SVG any viewer shows" 0 "1
+1
+2" -- \
+    sh -c "grep -c '<svg xmlns=\"http://www.w3.org/2000/svg\"' \"$SVGPIC\"; grep -c '<rect id=' \"$SVGPIC\"; grep -c 'data-kind=\"connector\"' \"$SVGPIC\""
+kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+"$APP" --port:"$SVGNAME" --auth:draw --headless "$SVGPIC" > "$WORK/svg2.log" 2>&1 &
+SVG_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/svg2.log" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+check "opened again, the drawing is what was saved: kinds, labels, connectors still joined" 0 "6 rect Start connector shape-1 shape-2
+group" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'count'" do 'n = RESULT' do "'get 1 kind'" do 'k = RESULT' do "'get 1 text'" do 't = RESULT' do "'get 5 kind'" do 'c = RESULT' do "'get 5 from'" do 'f = RESULT' do "'get 5 to'" do 'SAY n k t c f RESULT' do "'get 3 kind'" do 'SAY RESULT'
+kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+printf '<svg width="100" height="80"><rect x="10" y="10" width="30" height="20" fill="red"/><image href="a.png"/></svg>' > "$WORK/other.svg"
+"$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/other.svg" > "$WORK/svg3.log" 2>&1 &
+SVG_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/svg3.log" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+check "any SVG file opens: its shapes become objects, and Draw says what it left out" 0 "rect 25 20 30 20 red 100 80
+draw: $WORK/other.svg: left out: 1 image" -- \
+    sh -c "\"$SVGSEND\" do \"ADDRESS DRAW\" do \"'get 1'\" do 'g = RESULT' do \"'get 1 fill'\" do 'f = RESULT' do \"'page'\" do 'SAY g f RESULT'; grep 'left out' \"$WORK/svg3.log\""
+kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+printf 'not a drawing\n' > "$WORK/bad.svg"
+check "a .svg file that is not SVG is refused, by name" 1 "draw: $WORK/bad.svg is not an SVG file: it has no <svg>" -- \
+    "$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/bad.svg"
+check "a plain text file cannot keep what only SVG holds; Draw says so and leaves the file" 0 "0
+square 80 70 40" -- \
+    sh -c "\"$SEND\" do \"ADDRESS DRAW 'add rect 10 10 50 30'\" do \"'save'\" do 'SAY RC'; sleep 0.3; head -1 \"$PIC\""
+check "and its log names the shape and the way out" 0 "1" -- \
+    sh -c "grep -c 'name the file .svg to keep shape-7, a rect' \"$WORK/app.log\""
+check "undone, it saves as before" 0 "6" -- \
+    sh -c "\"$SEND\" do \"ADDRESS DRAW 'undo'\" do \"'save'\" do \"'count'\" do 'SAY RESULT'"
 
 # Without the key: a line in clear, and a controller holding another key.
 check "a line in clear is refused, in clear" 0 "REFUSED a frame that does not open with the application's key (malformed)" -- \

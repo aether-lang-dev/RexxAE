@@ -1,0 +1,158 @@
+// The drawing as SVG: what Draw saves, and what a script gets from SVG().
+// Plain SVG 1.1 that any viewer shows; the data- attributes carry what SVG
+// has no word for (a connector's ends, which shape a label belongs to), so
+// that svgin.ae reads back exactly the drawing that was written.
+//
+//   id="shape-N"            the object's id
+//   data-kind="square"      its kind, where the element alone does not say
+//   data-label="..."        a box's or connector's label
+//   data-from, data-to, data-route, data-arrow    a connector's ends and look
+//   data-part-of="shape-N"  an element drawn for another object (its label,
+//                           an arrow head): shown by viewers, skipped on reading
+//
+// Nothing here knows about files or windows.
+import std.floatarr
+import std.intarr
+import std.string
+import examples.draw.doc
+import examples.draw.geom
+
+exports(text, escape)
+
+// Text made safe between tags and inside a double-quoted attribute.
+escape(raw: string) -> string {
+    out = string.replace_all(raw, "&", "&amp;")
+    out = string.replace_all(out, "<", "&lt;")
+    out = string.replace_all(out, ">", "&gt;")
+    return string.replace_all(out, "\"", "&quot;")
+}
+
+n(v: float) -> string { return geom.num(v) }
+
+// The paint attributes every drawn object carries.
+paint(s: ptr) -> string {
+    out = " fill=\"${doc.s_fill(s)}\" stroke=\"${doc.s_stroke(s)}\" stroke-width=\"${n(doc.s_width(s))}\""
+    if doc.s_opacity(s) != 1.0 { out = "${out} opacity=\"${n(doc.s_opacity(s))}\"" }
+    return out
+}
+
+// The turn about its box's centre, when it has one.
+turn(s: ptr) -> string {
+    if doc.s_angle(s) == 0.0 { return "" }
+    return " transform=\"rotate(${n(doc.s_angle(s))} ${n(doc.s_cx(s))} ${n(doc.s_cy(s))})\""
+}
+
+label_attr(s: ptr) -> string {
+    if doc.s_text(s) == "" { return "" }
+    return " data-label=\"${escape(doc.s_text(s))}\""
+}
+
+head(s: ptr, tag: string) -> string {
+    return "<${tag} id=\"${doc.id_text(doc.s_id(s))}\" data-kind=\"${doc.s_kind(s)}\""
+}
+
+// A label, centred on (cx, cy), drawn for the object `s`.
+label(s: ptr, cx: float, cy: float, pad: string) -> string {
+    if doc.s_text(s) == "" { return "" }
+    size = doc.s_font(s)
+    return "${pad}<text data-part-of=\"${doc.id_text(doc.s_id(s))}\" x=\"${n(cx)}\" y=\"${n(cy + size * 0.35)}\" font-family=\"sans-serif\" font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"#111827\"${turn(s)}>${escape(doc.s_text(s))}</text>\n"
+}
+
+// An arrow head as a filled path drawn for `s`, "" when it has none there.
+arrow(d: ptr, s: ptr, at_end: bool, pad: string) -> string {
+    p = doc.arrow_at(d, s, at_end)
+    if p == null { return "" }
+    out = "${pad}<path data-part-of=\"${doc.id_text(doc.s_id(s))}\" d=\"M ${n(floatarr.floatarr_get_raw(p, 0))} ${n(floatarr.floatarr_get_raw(p, 1))} L ${n(floatarr.floatarr_get_raw(p, 2))} ${n(floatarr.floatarr_get_raw(p, 3))} L ${n(floatarr.floatarr_get_raw(p, 4))} ${n(floatarr.floatarr_get_raw(p, 5))} Z\" fill=\"${doc.s_stroke(s)}\" stroke=\"none\"${turn(s)}/>\n"
+    floatarr.floatarr_free(p)
+    return out
+}
+
+// One object that is not a group, with the parts drawn for it.
+element(d: ptr, s: ptr, pad: string) -> string {
+    kind = doc.s_kind(s)
+    x = doc.s_x(s)
+    y = doc.s_y(s)
+    w = doc.s_w(s)
+    h = doc.s_h(s)
+    out = ""
+    if kind == "square" || kind == "rect" {
+        out = "${pad}${head(s, "rect")} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\""
+        if doc.s_rx(s) != 0.0 { out = "${out} rx=\"${n(doc.s_rx(s))}\"" }
+    } else if kind == "circle" || kind == "ellipse" {
+        out = "${pad}${head(s, "ellipse")} cx=\"${n(x + w / 2.0)}\" cy=\"${n(y + h / 2.0)}\" rx=\"${n(w / 2.0)}\" ry=\"${n(h / 2.0)}\""
+    } else if kind == "triangle" || kind == "diamond" {
+        o = doc.outline(s)
+        out = "${pad}${head(s, "polygon")} points=\"${geom.pts_text(o)}\""
+        floatarr.floatarr_free(o)
+    } else if kind == "line" {
+        p = doc.s_pts(s)
+        out = "${pad}${head(s, "line")} x1=\"${n(floatarr.floatarr_get_raw(p, 0))}\" y1=\"${n(floatarr.floatarr_get_raw(p, 1))}\" x2=\"${n(floatarr.floatarr_get_raw(p, 2))}\" y2=\"${n(floatarr.floatarr_get_raw(p, 3))}\""
+    } else if kind == "polyline" || kind == "polygon" {
+        out = "${pad}${head(s, kind)} points=\"${geom.pts_text(doc.s_pts(s))}\""
+    } else if kind == "path" {
+        out = "${pad}${head(s, "path")} d=\"${doc.path_d(s)}\""
+    } else if kind == "text" {
+        return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" font-family=\"sans-serif\" font-size=\"${n(doc.s_font(s))}\"${paint(s)}${turn(s)}>${escape(doc.s_text(s))}</text>\n"
+    } else if kind == "connector" {
+        p = doc.route(d, s)
+        dd = ""
+        for (i = 0; i < floatarr.floatarr_size(p) / 2; i++) {
+            op = "L"
+            if i == 0 { op = "M" }
+            if i > 0 { dd = "${dd} " }
+            dd = "${dd}${op} ${n(floatarr.floatarr_get_raw(p, i * 2))} ${n(floatarr.floatarr_get_raw(p, i * 2 + 1))}"
+        }
+        out = "${pad}${head(s, "path")} data-from=\"${doc.id_text(doc.s_from(s))}\" data-to=\"${doc.id_text(doc.s_to(s))}\" data-route=\"${doc.s_route(s)}\" d=\"${dd}\""
+        floatarr.floatarr_free(p)
+        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${label_attr(s)}${paint(s)}/>\n"
+        lx, ly = doc.label_at(d, s)
+        return "${out}${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}${label(s, lx, ly, pad)}"
+    }
+    if kind == "line" || kind == "polyline" {
+        return "${out} data-arrow=\"${doc.s_arrow(s)}\"${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
+    }
+    out = "${out}${label_attr(s)}${paint(s)}${turn(s)}/>\n"
+    if doc.is_box(kind) {
+        lx, ly = doc.label_at(d, s)
+        out = "${out}${label(s, lx, ly, pad)}"
+    }
+    return out
+}
+
+spaces(depth: int) -> string {
+    out = ""
+    for (i = 0; i < depth; i++) { out = "${out}  " }
+    return out
+}
+
+// The whole drawing as an SVG document.
+text(d: ptr) -> string {
+    w = n(doc.page_w(d))
+    h = n(doc.page_h(d))
+    out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${w}\" height=\"${h}\" viewBox=\"0 0 ${w} ${h}\" data-draw=\"1\">\n"
+    count = doc.count(d)
+    open = intarr.intarr_new_raw(count + 1) // the groups still open, outermost first
+    depth = 0
+    for (i = 0; i < count; i++) {
+        s = doc.nth(d, i)
+        while depth > 0 && intarr.intarr_get_raw(open, depth - 1) != doc.s_parent(s) {
+            depth = depth - 1
+            out = "${out}${spaces(depth + 1)}</g>\n"
+        }
+        if doc.s_kind(s) == "group" {
+            out = "${out}${spaces(depth + 1)}<g id=\"${doc.id_text(doc.s_id(s))}\""
+            if doc.s_angle(s) != 0.0 { out = "${out} data-angle=\"${n(doc.s_angle(s))}\"" }
+            out = "${out}>\n"
+            intarr.intarr_set_raw(open, depth, doc.s_id(s))
+            depth = depth + 1
+        } else {
+            out = "${out}${element(d, s, spaces(depth + 1))}"
+        }
+    }
+    while depth > 0 {
+        depth = depth - 1
+        out = "${out}${spaces(depth + 1)}</g>\n"
+    }
+    intarr.intarr_free(open)
+    return "${out}</svg>\n"
+}

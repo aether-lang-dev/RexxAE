@@ -1,83 +1,186 @@
-// The drawing: squares, circles and triangles on a canvas. Its state is one
-// value the host owns and passes in; nothing here knows about windows,
-// sockets or Rexx. The window (draw.ae) and Rexx (examples/remote's session)
-// both change it only through these functions.
+// The drawing: a diagram of shapes, lines, text, connectors and groups on a
+// page. Its state is one value the host owns and passes in; nothing here
+// knows about windows, sockets, files, SVG or Rexx. The window (draw.ae),
+// the command language Rexx speaks (command.ae), the SVG writer and reader
+// (svgout.ae, svgin.ae) and the painter (paint.ae) all read and change it
+// only through these functions.
 //
-// Saved as plain text, one shape a line, in drawing order:
+// Every object has a number that stays with it until it is deleted, and a
+// kind:
 //
-//   square 120 80 40
-//   circle 200 150 30
-//   triangle 300 100 50
+//   square circle triangle diamond rect ellipse   a box: x, y, w, h
+//   text                                          a box sized from its text
+//   line polyline polygon path                    points
+//   connector                                     joins two objects, and follows them
+//   group                                         holds other objects
 //
-// KIND X Y SIZE: the centre, then the size (a square's side, a circle's
-// diameter, a triangle's base and height). Blank lines and lines starting
-// with # are ignored. Shapes are numbered 1, 2, 3 ... in that order; a
-// number stays with its shape until the shape is deleted, and a drawing
-// read from a file is numbered afresh.
+// The objects are kept back to front: the list's order is the z-order. A
+// group sits just before its members, which follow it without a gap, so
+// the list is the tree of groups written out in order (as SVG's <g> is).
+import std.floatarr
+import std.intarr
 import std.list
 import std.string
+import examples.draw.geom
 
-exports(new, free, load_text, save_text, command, shapes_json, shape_json,
-    count, shape_at, place, move_to, version, take_save, keep_journal, journaling, take_journal, note, note_script, take_scripts, narrow_journal, id_text, parse_id, WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE,
-    shape_kind, shape_x, shape_y, shape_size, shape_id, nth)
+exports(new, free, clear, version, page_w, page_h, set_page,
+    count, count_kind, nth, shape, has, kind_known, kinds_text,
+    s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, s_fill,
+    s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_selected,
+    is_box, is_points, path_d, outline, route, line_points, arrow_at, label_at, bounds, extent, z_of,
+    add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
+    move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
+    front, back, forward, backward, group, ungroup, duplicate, align, distribute,
+    select_only, select_add, select_none, select_all, selection, selected_count,
+    begin, commit, undo, redo, can_undo, can_redo,
+    shape_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
+    edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
+    narrow_journal, id_text, parse_id, describe,
+    WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE)
 
 const WIDTH = 640
 const HEIGHT = 420
 const MIN_SIZE = 4
 const MAX_SIZE = 400
+const MAX_SPAN: float = 4000.0 // the widest a rect, ellipse or page may be
+const MAX_POINTS = 20000       // in one line, polygon or path
+const MAX_TEXT = 500           // characters in a text or a label
+const UNDO_DEPTH = 100
 
 struct Shape {
     id: int
     kind: string
-    x: int
-    y: int
-    size: int
+    x: float       // the box, before any turn: left, top,
+    y: float
+    w: float       // width and height. For points it is their bounding box.
+    h: float
+    pts: ptr       // points: x, y pairs (a path's, in the order of its ops)
+    ops: string    // a path's commands, one letter each: M L C Q Z
+    text: string   // a text's words, or the label on a box or connector
+    font: float
+    fill: string
+    stroke: string
+    width: float
+    opacity: float
+    angle: float   // degrees clockwise about the box's centre
+    rx: float      // a rect's corner radius
+    parent: int    // the group it is in, 0 for none
+    from: int      // a connector's two ends
+    to: int
+    route: string  // straight or elbow
+    arrow: string  // none, start, end or both
+    selected: bool
+}
+
+struct Snap {
+    shapes: ptr
+    next_id: int
+    page_w: float
+    page_h: float
 }
 
 struct Doc {
-    shapes: ptr    // std.list of *Shape, in drawing order
+    shapes: ptr    // std.list of *Shape, back to front
     next_id: int
+    page_w: float
+    page_h: float
     changes: int   // bumped on every change, so a window knows to repaint
+    edits: int     // bumped when the picture changes, not the selection
     save_asked: bool // a script said save; the application writes the file
+    undos: ptr     // std.list of *Snap, oldest first
+    redos: ptr
+    pending: *Snap // taken by begin, kept by commit if anything changed
+    pending_at: int
     journaling: bool // keep_journal was called
     journal: string  // lines noted since take_journal
     scripts: string  // scripts noted since take_scripts
     narrow: int      // leading spaces note drops, at most
+    lenient: bool    // reading a file: take what is there, wherever it is
 }
 
 new() -> ptr {
     d = heap.new(Doc)
     d.shapes = list.list_new()
     d.next_id = 1
+    d.page_w = WIDTH * 1.0
+    d.page_h = HEIGHT * 1.0
     d.changes = 0
+    d.edits = 0
     d.save_asked = false
+    d.undos = list.list_new()
+    d.redos = list.list_new()
+    d.pending = null
+    d.pending_at = 0
     d.journaling = false
     d.journal = ""
     d.scripts = ""
     d.narrow = 0
+    d.lenient = false
     return d
 }
 
-clear(d: *Doc) {
-    while list.list_size(d.shapes) > 0 {
-        s = list.list_get_raw(d.shapes, 0) as *Shape
-        heap.free(s)
-        list.list_remove(d.shapes, 0)
-    }
-    d.next_id = 1
+free_shape(s: *Shape) {
+    if s.pts != null { floatarr.floatarr_free(s.pts) }
+    heap.free(s)
+}
+
+free_shapes(shapes: ptr) {
+    for (i = 0; i < list.list_size(shapes); i++) { free_shape(list.list_get_raw(shapes, i) as *Shape) }
+    list.list_free(shapes)
+}
+
+free_snap(sn: *Snap) {
+    free_shapes(sn.shapes)
+    heap.free(sn)
+}
+
+drop_snaps(snaps: ptr) {
+    for (i = 0; i < list.list_size(snaps); i++) { free_snap(list.list_get_raw(snaps, i) as *Snap) }
+    list.list_clear(snaps)
+}
+
+touch(d: *Doc) {
     d.changes = d.changes + 1
+    d.edits = d.edits + 1
+}
+
+// The selection changed: something to repaint, nothing to undo or save.
+look(d: *Doc) { d.changes = d.changes + 1 }
+
+// Remove every object and start numbering again at 1.
+clear(doc: ptr) {
+    d = doc as *Doc
+    free_shapes(d.shapes)
+    d.shapes = list.list_new()
+    d.next_id = 1
+    touch(d)
 }
 
 free(doc: ptr) {
     d = doc as *Doc
-    clear(d)
-    list.list_free(d.shapes)
+    free_shapes(d.shapes)
+    drop_snaps(d.undos)
+    drop_snaps(d.redos)
+    list.list_free(d.undos)
+    list.list_free(d.redos)
+    if d.pending != null { free_snap(d.pending) }
     heap.free(d)
 }
 
-version(doc: ptr) -> int {
+version(doc: ptr) -> int { return (doc as *Doc).changes }
+
+// A count that moves only when the picture does: what is saved, and undone.
+edits(doc: ptr) -> int { return (doc as *Doc).edits }
+page_w(doc: ptr) -> float { return (doc as *Doc).page_w }
+page_h(doc: ptr) -> float { return (doc as *Doc).page_h }
+
+set_page(doc: ptr, w: float, h: float) -> string {
     d = doc as *Doc
-    return d.changes
+    if w < 16.0 || h < 16.0 || w > MAX_SPAN || h > MAX_SPAN { return "the page must be 16..${geom.num(MAX_SPAN)} each way" }
+    d.page_w = w
+    d.page_h = h
+    touch(d)
+    return ""
 }
 
 // Whether a script asked for the drawing to be saved since the last call.
@@ -89,60 +192,27 @@ take_save(doc: ptr) -> bool {
     return asked
 }
 
-count(doc: ptr) -> int {
+ask_save(doc: ptr) { (doc as *Doc).save_asked = true }
+
+count(doc: ptr) -> int { return list.list_size((doc as *Doc).shapes) }
+
+count_kind(doc: ptr, kind: string) -> int {
     d = doc as *Doc
-    return list.list_size(d.shapes)
-}
-
-// The shape at a position in drawing order (0-based), for painting.
-nth(doc: ptr, i: int) -> ptr {
-    d = doc as *Doc
-    return list.list_get_raw(d.shapes, i)
-}
-
-shape_id(s: ptr) -> int { return (s as *Shape).id }
-shape_kind(s: ptr) -> string { return (s as *Shape).kind }
-shape_x(s: ptr) -> int { return (s as *Shape).x }
-shape_y(s: ptr) -> int { return (s as *Shape).y }
-shape_size(s: ptr) -> int { return (s as *Shape).size }
-
-kind_ok(kind: string) -> bool {
-    return kind == "square" || kind == "circle" || kind == "triangle"
-}
-
-// Where a shape may go: its centre on the canvas, its size within limits.
-fits(x: int, y: int, size: int) -> string {
-    if x < 0 || x > WIDTH || y < 0 || y > HEIGHT {
-        return "the centre must be on the canvas, 0..${WIDTH} by 0..${HEIGHT}"
+    n = 0
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if at(d, i).kind == kind { n = n + 1 }
     }
-    if size < MIN_SIZE || size > MAX_SIZE { return "the size must be ${MIN_SIZE}..${MAX_SIZE}" }
-    return ""
+    return n
 }
 
-// Add a shape. Returns (its number, error).
-place(doc: ptr, kind: string, x: int, y: int, size: int) -> (int, string) {
-    d = doc as *Doc
-    if !kind_ok(kind) { return 0, "the kinds are square, circle and triangle" }
-    why = fits(x, y, size)
-    if why != "" { return 0, why }
-    s = heap.new(Shape)
-    s.id = d.next_id
-    s.kind = string.copy(kind)
-    s.x = x
-    s.y = y
-    s.size = size
-    d.next_id = d.next_id + 1
-    list.list_add(d.shapes, s)
-    d.changes = d.changes + 1
-    return s.id, ""
-}
+at(d: *Doc, i: int) -> *Shape { return list.list_get_raw(d.shapes, i) as *Shape }
+
+// The object at a position back to front (0-based), for painting.
+nth(doc: ptr, i: int) -> ptr { return list.list_get_raw((doc as *Doc).shapes, i) }
 
 index_of(d: *Doc, id: int) -> int {
-    i = 0
-    while i < list.list_size(d.shapes) {
-        s = list.list_get_raw(d.shapes, i) as *Shape
-        if s.id == id { return i }
-        i = i + 1
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if at(d, i).id == id { return i }
     }
     return -1
 }
@@ -150,34 +220,1598 @@ index_of(d: *Doc, id: int) -> int {
 find(d: *Doc, id: int) -> *Shape {
     i = index_of(d, id)
     if i < 0 { return null }
-    return list.list_get_raw(d.shapes, i) as *Shape
+    return at(d, i)
 }
 
-move_to(doc: ptr, id: int, x: int, y: int) -> string {
-    d = doc as *Doc
-    s = find(d, id)
-    if s == null { return "no ${id_text(id)}" }
-    why = fits(x, y, s.size)
-    if why != "" { return why }
-    s.x = x
-    s.y = y
-    d.changes = d.changes + 1
+// The object with this number, null when there is none.
+shape(doc: ptr, id: int) -> ptr { return find(doc as *Doc, id) }
+has(doc: ptr, id: int) -> bool { return find(doc as *Doc, id) != null }
+
+s_id(s: ptr) -> int { return (s as *Shape).id }
+s_kind(s: ptr) -> string { return (s as *Shape).kind }
+s_x(s: ptr) -> float { return (s as *Shape).x }
+s_y(s: ptr) -> float { return (s as *Shape).y }
+s_w(s: ptr) -> float { return (s as *Shape).w }
+s_h(s: ptr) -> float { return (s as *Shape).h }
+s_cx(s: ptr) -> float { return (s as *Shape).x + (s as *Shape).w / 2.0 }
+s_cy(s: ptr) -> float { return (s as *Shape).y + (s as *Shape).h / 2.0 }
+s_pts(s: ptr) -> ptr { return (s as *Shape).pts }
+s_ops(s: ptr) -> string { return (s as *Shape).ops }
+s_text(s: ptr) -> string { return (s as *Shape).text }
+s_font(s: ptr) -> float { return (s as *Shape).font }
+s_fill(s: ptr) -> string { return (s as *Shape).fill }
+s_stroke(s: ptr) -> string { return (s as *Shape).stroke }
+s_width(s: ptr) -> float { return (s as *Shape).width }
+s_opacity(s: ptr) -> float { return (s as *Shape).opacity }
+s_angle(s: ptr) -> float { return (s as *Shape).angle }
+s_rx(s: ptr) -> float { return (s as *Shape).rx }
+s_parent(s: ptr) -> int { return (s as *Shape).parent }
+s_from(s: ptr) -> int { return (s as *Shape).from }
+s_to(s: ptr) -> int { return (s as *Shape).to }
+s_route(s: ptr) -> string { return (s as *Shape).route }
+s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
+s_selected(s: ptr) -> bool { return (s as *Shape).selected }
+
+// The kinds given a centre and one size.
+is_sized(kind: string) -> bool {
+    return kind == "square" || kind == "circle" || kind == "triangle" || kind == "diamond"
+}
+
+is_box(kind: string) -> bool { return is_sized(kind) || kind == "rect" || kind == "ellipse" }
+
+is_points(kind: string) -> bool {
+    return kind == "line" || kind == "polyline" || kind == "polygon" || kind == "path"
+}
+
+kind_known(kind: string) -> bool {
+    return is_box(kind) || is_points(kind) || kind == "text" || kind == "connector" || kind == "group"
+}
+
+kinds_text() -> string {
+    return "square, circle, triangle, diamond, rect, ellipse, line, polyline, polygon, path and text"
+}
+
+// ---- making objects ---------------------------------------------------
+
+blank(d: *Doc, kind: string) -> *Shape {
+    s = heap.new(Shape)
+    s.id = d.next_id
+    d.next_id = d.next_id + 1
+    s.kind = string.copy(kind)
+    s.x = 0.0
+    s.y = 0.0
+    s.w = 0.0
+    s.h = 0.0
+    s.pts = null
+    s.ops = ""
+    s.text = ""
+    s.font = 14.0
+    s.fill = "#3b82f6"
+    s.stroke = "#1e293b"
+    s.width = 1.5
+    s.opacity = 1.0
+    s.angle = 0.0
+    s.rx = 0.0
+    s.parent = 0
+    s.from = 0
+    s.to = 0
+    s.route = "straight"
+    s.arrow = "none"
+    s.selected = false
+    if kind == "circle" || kind == "ellipse" { s.fill = "#f07333" }
+    if kind == "triangle" { s.fill = "#2ea666" }
+    if kind == "diamond" { s.fill = "#a855f7" }
+    if kind == "line" || kind == "polyline" || kind == "path" || kind == "connector" {
+        s.fill = "none"
+        s.width = 2.0
+    }
+    if kind == "connector" { s.arrow = "end" }
+    if kind == "text" {
+        s.fill = "#111827"
+        s.stroke = "none"
+        s.font = 16.0
+    }
+    if kind == "group" {
+        s.fill = "none"
+        s.stroke = "none"
+    }
+    return s
+}
+
+keep(d: *Doc, s: *Shape) -> int {
+    list.list_add(d.shapes, s)
+    touch(d)
+    return s.id
+}
+
+// While a file is being read the drawing takes what the file holds, off
+// the page or tiny as it may be: a drawing made elsewhere is not refused
+// for what a command here would be. Turn it off again once read.
+set_lenient(doc: ptr, on: bool) { (doc as *Doc).lenient = on }
+
+on_page(d: *Doc, cx: float, cy: float) -> string {
+    if d.lenient { return "" }
+    if cx < 0.0 || cx > d.page_w || cy < 0.0 || cy > d.page_h {
+        return "the centre must be on the canvas, 0..${geom.num(d.page_w)} by 0..${geom.num(d.page_h)}"
+    }
     return ""
 }
 
-// The topmost shape under a point, 0 when there is none. Hit-tests the
-// shape's bounding square: close enough for a pointer.
-shape_at(doc: ptr, x: int, y: int) -> int {
+size_ok(size: float) -> string {
+    if size < MIN_SIZE * 1.0 || size > MAX_SIZE * 1.0 { return "the size must be ${MIN_SIZE}..${MAX_SIZE}" }
+    return ""
+}
+
+span_ok(d: *Doc, w: float, h: float) -> string {
+    if d.lenient && w > 0.0 && h > 0.0 { return "" }
+    if w < 1.0 || h < 1.0 || w > MAX_SPAN || h > MAX_SPAN { return "the width and height must be 1..${geom.num(MAX_SPAN)}" }
+    return ""
+}
+
+// Add a square, circle, triangle or diamond by its centre and one size
+// (a square's side, a circle's diameter, a triangle's base and height).
+// Returns (its number, error).
+add_sized(doc: ptr, kind: string, cx: float, cy: float, size: float) -> (int, string) {
     d = doc as *Doc
-    i = list.list_size(d.shapes) - 1
-    while i >= 0 {
-        s = list.list_get_raw(d.shapes, i) as *Shape
-        half = s.size / 2
-        if x >= s.x - half && x <= s.x + half && y >= s.y - half && y <= s.y + half { return s.id }
-        i = i - 1
+    if !is_sized(kind) { return 0, "the kinds with one size are square, circle, triangle and diamond" }
+    why = on_page(d, cx, cy)
+    if why == "" { why = size_ok(size) }
+    if why != "" { return 0, why }
+    s = blank(d, kind)
+    s.x = cx - size / 2.0
+    s.y = cy - size / 2.0
+    s.w = size
+    s.h = size
+    return keep(d, s), ""
+}
+
+// Add any box kind by its left, top, width and height.
+add_box(doc: ptr, kind: string, x: float, y: float, w: float, h: float) -> (int, string) {
+    d = doc as *Doc
+    if !is_box(kind) { return 0, "the boxes are square, circle, triangle, diamond, rect and ellipse" }
+    why = span_ok(d, w, h)
+    if why == "" { why = on_page(d, x + w / 2.0, y + h / 2.0) }
+    if why != "" { return 0, why }
+    s = blank(d, kind)
+    s.x = x
+    s.y = y
+    s.w = w
+    s.h = h
+    return keep(d, s), ""
+}
+
+// Set a points object's box from its points.
+rebox(s: *Shape) {
+    n = floatarr.floatarr_size(s.pts) / 2
+    if n == 0 { return }
+    x0 = floatarr.floatarr_get_raw(s.pts, 0)
+    y0 = floatarr.floatarr_get_raw(s.pts, 1)
+    x1 = x0
+    y1 = y0
+    for (i = 1; i < n; i++) {
+        px = floatarr.floatarr_get_raw(s.pts, i * 2)
+        py = floatarr.floatarr_get_raw(s.pts, i * 2 + 1)
+        if px < x0 { x0 = px }
+        if px > x1 { x1 = px }
+        if py < y0 { y0 = py }
+        if py > y1 { y1 = py }
+    }
+    s.x = x0
+    s.y = y0
+    s.w = x1 - x0
+    s.h = y1 - y0
+}
+
+points_ok(d: *Doc, s: *Shape) -> string {
+    if d.lenient { return "" }
+    n = floatarr.floatarr_size(s.pts)
+    for (i = 0; i < n; i++) {
+        v = floatarr.floatarr_get_raw(s.pts, i)
+        if v < 0.0 - MAX_SPAN || v > MAX_SPAN * 2.0 { return "a point is too far from the canvas" }
+    }
+    return on_page(d, s.x + s.w / 2.0, s.y + s.h / 2.0)
+}
+
+// Add a line (two points), polyline or polygon. Takes `pts` as its own.
+add_points(doc: ptr, kind: string, pts: ptr) -> (int, string) {
+    d = doc as *Doc
+    n = floatarr.floatarr_size(pts) / 2
+    why = ""
+    if kind != "line" && kind != "polyline" && kind != "polygon" { why = "the kinds with points are line, polyline and polygon" }
+    else if kind == "line" && n != 2 { why = "a line has two points" }
+    else if kind == "polyline" && n < 2 { why = "a polyline has two points or more" }
+    else if kind == "polygon" && n < 3 { why = "a polygon has three points or more" }
+    else if n > MAX_POINTS { why = "at most ${MAX_POINTS} points" }
+    if why != "" {
+        floatarr.floatarr_free(pts)
+        return 0, why
+    }
+    s = blank(d, kind)
+    s.pts = pts
+    rebox(s)
+    why = points_ok(d, s)
+    if why != "" {
+        d.next_id = d.next_id - 1
+        free_shape(s)
+        return 0, why
+    }
+    return keep(d, s), ""
+}
+
+is_sep(c: int) -> bool { return c == 32 || c == 9 || c == 44 || c == 10 || c == 13 }
+
+// How many numbers a path command takes, -1 for a letter that is not one.
+path_arity(c: int) -> int {
+    if c == 77 || c == 76 { return 2 }
+    if c == 67 { return 6 }
+    if c == 81 { return 4 }
+    if c == 90 { return 0 }
+    return -1
+}
+
+// Add a path from its `d`, in SVG's absolute commands M, L, C, Q and Z,
+// each with its own letter ("M 10 10 L 50 10 C 60 10 70 20 70 30 Z").
+// (svgin.ae brings any other SVG path into this form before it gets here.)
+add_path(doc: ptr, text: string) -> (int, string) {
+    d = doc as *Doc
+    len = string.length(text)
+    ops = ""
+    nums = floatarr.floatarr_new_raw(MAX_POINTS * 2)
+    count = 0
+    why = ""
+    i = 0
+    while i < len && why == "" {
+        while i < len && is_sep(string.char_at(text, i)) { i = i + 1 }
+        if i < len {
+            c = string.char_at(text, i)
+            arity = path_arity(c)
+            if arity < 0 { why = "a path is M, L, C, Q and Z, each followed by its numbers" }
+            else if string.length(ops) == 0 && c != 77 { why = "a path starts with M" }
+            else {
+                i = i + 1
+                for (k = 0; k < arity && why == ""; k++) {
+                    while i < len && is_sep(string.char_at(text, i)) { i = i + 1 }
+                    start = i
+                    while i < len && !is_sep(string.char_at(text, i)) && path_arity(string.char_at(text, i)) < 0 { i = i + 1 }
+                    v, ok = geom.parse_num(string.substring(text, start, i))
+                    if !ok { why = "${string.from_char(c)} takes ${arity} numbers" }
+                    else if count >= MAX_POINTS * 2 { why = "at most ${MAX_POINTS} points" }
+                    else {
+                        floatarr.floatarr_set_raw(nums, count, v)
+                        count = count + 1
+                    }
+                }
+                ops = "${ops}${string.from_char(c)}"
+            }
+        }
+    }
+    if why == "" && count < 4 { why = "a path needs a line or a curve after its M" }
+    if why != "" {
+        floatarr.floatarr_free(nums)
+        return 0, why
+    }
+    s = blank(d, "path")
+    s.pts = floatarr.floatarr_new_raw(count)
+    for (k = 0; k < count; k++) { floatarr.floatarr_set_raw(s.pts, k, floatarr.floatarr_get_raw(nums, k)) }
+    floatarr.floatarr_free(nums)
+    s.ops = ops
+    rebox(s)
+    why = points_ok(d, s)
+    if why != "" {
+        d.next_id = d.next_id - 1
+        free_shape(s)
+        return 0, why
+    }
+    return keep(d, s), ""
+}
+
+// A path's `d`, as add_path takes it.
+path_d(sp: ptr) -> string {
+    s = sp as *Shape
+    out = ""
+    k = 0
+    for (i = 0; i < string.length(s.ops); i++) {
+        c = string.char_at(s.ops, i)
+        if i > 0 { out = "${out} " }
+        out = "${out}${string.from_char(c)}"
+        for (j = 0; j < path_arity(c); j++) {
+            out = "${out} ${geom.num(floatarr.floatarr_get_raw(s.pts, k))}"
+            k = k + 1
+        }
+    }
+    return out
+}
+
+// A text's box, from its words: nothing here can measure a font, so this
+// is an estimate, good enough to point at and to connect to.
+text_box(s: *Shape) {
+    s.w = s.font * 0.6 * string.length(s.text)
+    if s.w < s.font { s.w = s.font }
+    s.h = s.font * 1.25
+}
+
+text_ok(text: string) -> string {
+    if string.length(text) > MAX_TEXT { return "at most ${MAX_TEXT} characters" }
+    for (i = 0; i < string.length(text); i++) {
+        if string.char_at(text, i) < 32 { return "text is one line" }
+    }
+    return ""
+}
+
+// Add text whose box has its left, top at (x, y).
+add_text(doc: ptr, x: float, y: float, text: string) -> (int, string) {
+    d = doc as *Doc
+    why = text_ok(text)
+    if why == "" && string.length(string.trim(text)) == 0 { why = "a text needs some words" }
+    if why != "" { return 0, why }
+    s = blank(d, "text")
+    s.text = string.copy(text)
+    s.x = x
+    s.y = y
+    text_box(s)
+    why = on_page(d, s.x + s.w / 2.0, s.y + s.h / 2.0)
+    if why != "" {
+        d.next_id = d.next_id - 1
+        free_shape(s)
+        return 0, why
+    }
+    return keep(d, s), ""
+}
+
+// Join two objects with a connector, which follows them as they move.
+connect(doc: ptr, from: int, to: int, route: string) -> (int, string) {
+    d = doc as *Doc
+    a = find(d, from)
+    b = find(d, to)
+    if a == null { return 0, "no ${id_text(from)}" }
+    if b == null { return 0, "no ${id_text(to)}" }
+    if from == to { return 0, "a connector joins two different shapes" }
+    if a.kind == "connector" || b.kind == "connector" { return 0, "a connector cannot join a connector" }
+    if route != "straight" && route != "elbow" { return 0, "the routes are straight and elbow" }
+    s = blank(d, "connector")
+    s.from = from
+    s.to = to
+    s.route = string.copy(route)
+    return keep(d, s), ""
+}
+
+// A connector whose ends are not known yet, for reading a file in which a
+// connector comes before a shape it joins: join gives it its ends.
+connect_later(doc: ptr, route: string) -> int {
+    d = doc as *Doc
+    s = blank(d, "connector")
+    if route == "elbow" { s.route = "elbow" }
+    return keep(d, s)
+}
+
+join(doc: ptr, id: int, from: int, to: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    a = find(d, from)
+    b = find(d, to)
+    if s == null || s.kind != "connector" { return "no connector ${id_text(id)}" }
+    if a == null || b == null || from == to || a.kind == "connector" || b.kind == "connector" { return "a connector joins two different shapes" }
+    s.from = from
+    s.to = to
+    touch(d)
+    return ""
+}
+
+// ---- groups and where things are ----------------------------------------
+
+inside(d: *Doc, s: *Shape, group_id: int) -> bool {
+    p = s.parent
+    hops = 0
+    while p != 0 && hops < 1000 {
+        if p == group_id { return true }
+        g = find(d, p)
+        if g == null { return false }
+        p = g.parent
+        hops = hops + 1
+    }
+    return false
+}
+
+// One past the last member of the object at `i`: `i + 1` unless it is a group.
+block_end(d: *Doc, i: int) -> int {
+    id = at(d, i).id
+    j = i + 1
+    while j < list.list_size(d.shapes) && inside(d, at(d, j), id) { j = j + 1 }
+    return j
+}
+
+// The outermost group an object is in, or the object itself.
+top_of(doc: ptr, id: int) -> int {
+    d = doc as *Doc
+    s = find(d, id)
+    top = id
+    hops = 0
+    while s != null && s.parent != 0 && hops < 1000 {
+        top = s.parent
+        s = find(d, top)
+        hops = hops + 1
+    }
+    return top
+}
+
+// The corners of a triangle or diamond, in its box before any turn; null
+// for the other kinds.
+outline(sp: ptr) -> ptr {
+    s = sp as *Shape
+    if s.kind == "triangle" {
+        p = geom.pts_new(6)
+        floatarr.floatarr_set_raw(p, 0, s.x + s.w / 2.0)
+        floatarr.floatarr_set_raw(p, 1, s.y)
+        floatarr.floatarr_set_raw(p, 2, s.x + s.w)
+        floatarr.floatarr_set_raw(p, 3, s.y + s.h)
+        floatarr.floatarr_set_raw(p, 4, s.x)
+        floatarr.floatarr_set_raw(p, 5, s.y + s.h)
+        return p
+    }
+    if s.kind == "diamond" {
+        p = geom.pts_new(8)
+        floatarr.floatarr_set_raw(p, 0, s.x + s.w / 2.0)
+        floatarr.floatarr_set_raw(p, 1, s.y)
+        floatarr.floatarr_set_raw(p, 2, s.x + s.w)
+        floatarr.floatarr_set_raw(p, 3, s.y + s.h / 2.0)
+        floatarr.floatarr_set_raw(p, 4, s.x + s.w / 2.0)
+        floatarr.floatarr_set_raw(p, 5, s.y + s.h)
+        floatarr.floatarr_set_raw(p, 6, s.x)
+        floatarr.floatarr_set_raw(p, 7, s.y + s.h / 2.0)
+        return p
+    }
+    return null
+}
+
+// An object's own box (not a group's or a connector's) as it lies on the
+// page, turned: left, top, width, height.
+leaf_bounds(s: *Shape) -> (float, float, float, float) {
+    if s.angle == 0.0 { return s.x, s.y, s.w, s.h }
+    cx = s.x + s.w / 2.0
+    cy = s.y + s.h / 2.0
+    ax, ay = geom.rot(s.x, s.y, cx, cy, s.angle)
+    bx, by = geom.rot(s.x + s.w, s.y, cx, cy, s.angle)
+    x0 = ax
+    if bx < x0 { x0 = bx }
+    if 2.0 * cx - ax < x0 { x0 = 2.0 * cx - ax }
+    if 2.0 * cx - bx < x0 { x0 = 2.0 * cx - bx }
+    y0 = ay
+    if by < y0 { y0 = by }
+    if 2.0 * cy - ay < y0 { y0 = 2.0 * cy - ay }
+    if 2.0 * cy - by < y0 { y0 = 2.0 * cy - by }
+    return x0, y0, 2.0 * (cx - x0), 2.0 * (cy - y0)
+}
+
+// Where an object is on the page: left, top, width, height. A group's is
+// its members'; a connector's is its route's.
+bounds(doc: ptr, id: int) -> (float, float, float, float) {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return 0.0, 0.0, 0.0, 0.0 }
+    s = at(d, i)
+    if s.kind == "connector" {
+        r = route(d, s)
+        x0, y0, x1, y1 = pts_extent(r)
+        floatarr.floatarr_free(r)
+        return x0, y0, x1 - x0, y1 - y0
+    }
+    if s.kind != "group" {
+        x, y, w, h = leaf_bounds(s)
+        return x, y, w, h
+    }
+    return span(d, i + 1, block_end(d, i))
+}
+
+pts_extent(p: ptr) -> (float, float, float, float) {
+    n = floatarr.floatarr_size(p) / 2
+    if n == 0 { return 0.0, 0.0, 0.0, 0.0 }
+    x0 = floatarr.floatarr_get_raw(p, 0)
+    y0 = floatarr.floatarr_get_raw(p, 1)
+    x1 = x0
+    y1 = y0
+    for (i = 1; i < n; i++) {
+        px = floatarr.floatarr_get_raw(p, i * 2)
+        py = floatarr.floatarr_get_raw(p, i * 2 + 1)
+        if px < x0 { x0 = px }
+        if px > x1 { x1 = px }
+        if py < y0 { y0 = py }
+        if py > y1 { y1 = py }
+    }
+    return x0, y0, x1, y1
+}
+
+// The box around the objects at positions lo..hi-1 that have a box of
+// their own (connectors follow; groups are their members).
+span(d: *Doc, lo: int, hi: int) -> (float, float, float, float) {
+    seen = false
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    for (j = lo; j < hi; j++) {
+        m = at(d, j)
+        if m.kind != "group" && m.kind != "connector" {
+            x, y, w, h = leaf_bounds(m)
+            if !seen || x < x0 { x0 = x }
+            if !seen || y < y0 { y0 = y }
+            if !seen || x + w > x1 { x1 = x + w }
+            if !seen || y + h > y1 { y1 = y + h }
+            seen = true
+        }
+    }
+    return x0, y0, x1 - x0, y1 - y0
+}
+
+// The box around everything drawn: left, top, width, height.
+extent(doc: ptr) -> (float, float, float, float) {
+    d = doc as *Doc
+    x, y, w, h = span(d, 0, list.list_size(d.shapes))
+    return x, y, w, h
+}
+
+// A connector's route on the page, as points: two for a straight one,
+// from edge to edge along the line between the centres; four for an
+// elbow, leaving and arriving square to a side. The caller frees it.
+route(doc: ptr, sp: ptr) -> ptr {
+    d = doc as *Doc
+    s = sp as *Shape
+    a = find(d, s.from)
+    b = find(d, s.to)
+    if a == null || b == null { return geom.pts_new(0) }
+    ax, ay, aw, ah = bounds(d, a.id)
+    bx, by, bw, bh = bounds(d, b.id)
+    acx = ax + aw / 2.0
+    acy = ay + ah / 2.0
+    bcx = bx + bw / 2.0
+    bcy = by + bh / 2.0
+    around = a.kind == "circle" || a.kind == "ellipse"
+    bround = b.kind == "circle" || b.kind == "ellipse"
+    if s.route != "elbow" {
+        p = geom.pts_new(4)
+        x1, y1 = geom.box_edge(acx, acy, aw / 2.0, ah / 2.0, bcx, bcy, around)
+        x2, y2 = geom.box_edge(bcx, bcy, bw / 2.0, bh / 2.0, acx, acy, bround)
+        floatarr.floatarr_set_raw(p, 0, x1)
+        floatarr.floatarr_set_raw(p, 1, y1)
+        floatarr.floatarr_set_raw(p, 2, x2)
+        floatarr.floatarr_set_raw(p, 3, y2)
+        return p
+    }
+    p = geom.pts_new(8)
+    dx = bcx - acx
+    dy = bcy - acy
+    adx = dx
+    if adx < 0.0 { adx = 0.0 - adx }
+    ady = dy
+    if ady < 0.0 { ady = 0.0 - ady }
+    if adx >= ady {
+        x1 = acx + aw / 2.0
+        x2 = bcx - bw / 2.0
+        if dx < 0.0 {
+            x1 = acx - aw / 2.0
+            x2 = bcx + bw / 2.0
+        }
+        mid = (x1 + x2) / 2.0
+        floatarr.floatarr_set_raw(p, 0, x1)
+        floatarr.floatarr_set_raw(p, 1, acy)
+        floatarr.floatarr_set_raw(p, 2, mid)
+        floatarr.floatarr_set_raw(p, 3, acy)
+        floatarr.floatarr_set_raw(p, 4, mid)
+        floatarr.floatarr_set_raw(p, 5, bcy)
+        floatarr.floatarr_set_raw(p, 6, x2)
+        floatarr.floatarr_set_raw(p, 7, bcy)
+        return p
+    }
+    y1 = acy + ah / 2.0
+    y2 = bcy - bh / 2.0
+    if dy < 0.0 {
+        y1 = acy - ah / 2.0
+        y2 = bcy + bh / 2.0
+    }
+    mid = (y1 + y2) / 2.0
+    floatarr.floatarr_set_raw(p, 0, acx)
+    floatarr.floatarr_set_raw(p, 1, y1)
+    floatarr.floatarr_set_raw(p, 2, acx)
+    floatarr.floatarr_set_raw(p, 3, mid)
+    floatarr.floatarr_set_raw(p, 4, bcx)
+    floatarr.floatarr_set_raw(p, 5, mid)
+    floatarr.floatarr_set_raw(p, 6, bcx)
+    floatarr.floatarr_set_raw(p, 7, y2)
+    return p
+}
+
+// The points a line, polyline or connector runs through, on the page
+// before any turn: a copy the caller frees.
+line_points(doc: ptr, sp: ptr) -> ptr {
+    s = sp as *Shape
+    if s.kind == "connector" { return route(doc, sp) }
+    return geom.pts_copy(s.pts)
+}
+
+// The arrow head at a line's or connector's start (`at_end` false) or
+// end, as three points the caller frees; null when it has none there.
+arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
+    s = sp as *Shape
+    wanted = s.arrow == "both" || (at_end && s.arrow == "end") || (!at_end && s.arrow == "start")
+    if !wanted || (s.kind != "line" && s.kind != "polyline" && s.kind != "connector") { return null }
+    p = line_points(doc, sp)
+    n = floatarr.floatarr_size(p) / 2
+    head = null
+    size = 6.0 + s.width * 2.0
+    if n >= 2 && at_end {
+        head = geom.arrow_head(floatarr.floatarr_get_raw(p, n * 2 - 4), floatarr.floatarr_get_raw(p, n * 2 - 3),
+            floatarr.floatarr_get_raw(p, n * 2 - 2), floatarr.floatarr_get_raw(p, n * 2 - 1), size)
+    } else if n >= 2 {
+        head = geom.arrow_head(floatarr.floatarr_get_raw(p, 2), floatarr.floatarr_get_raw(p, 3),
+            floatarr.floatarr_get_raw(p, 0), floatarr.floatarr_get_raw(p, 1), size)
+    }
+    floatarr.floatarr_free(p)
+    return head
+}
+
+// Where a label's middle goes: a box's centre; for a connector, beside
+// the middle of its route's middle stretch (above a level stretch, to the
+// right of an upright one), clear of the line.
+label_at(doc: ptr, sp: ptr) -> (float, float) {
+    s = sp as *Shape
+    if s.kind != "connector" { return s.x + s.w / 2.0, s.y + s.h / 2.0 }
+    p = route(doc, sp)
+    n = floatarr.floatarr_size(p) / 2
+    if n < 2 {
+        floatarr.floatarr_free(p)
+        return 0.0, 0.0
+    }
+    k = (n / 2 - 1) * 2
+    x1 = floatarr.floatarr_get_raw(p, k)
+    y1 = floatarr.floatarr_get_raw(p, k + 1)
+    x2 = floatarr.floatarr_get_raw(p, k + 2)
+    y2 = floatarr.floatarr_get_raw(p, k + 3)
+    floatarr.floatarr_free(p)
+    across = x2 - x1
+    if across < 0.0 { across = 0.0 - across }
+    down = y2 - y1
+    if down < 0.0 { down = 0.0 - down }
+    if down > across { return (x1 + x2) / 2.0 + s.font * 0.3 * string.length(s.text) + 6.0, (y1 + y2) / 2.0 }
+    return (x1 + x2) / 2.0, (y1 + y2) / 2.0 - s.font * 0.6
+}
+
+// An object's place back to front, 1 for the one at the back; 0 for none.
+z_of(doc: ptr, id: int) -> int { return index_of(doc as *Doc, id) + 1 }
+
+// ---- changing objects ---------------------------------------------------
+
+shift(s: *Shape, dx: float, dy: float) {
+    if s.kind == "group" || s.kind == "connector" { return }
+    s.x = s.x + dx
+    s.y = s.y + dy
+    if s.pts != null {
+        n = floatarr.floatarr_size(s.pts) / 2
+        for (i = 0; i < n; i++) {
+            floatarr.floatarr_set_raw(s.pts, i * 2, floatarr.floatarr_get_raw(s.pts, i * 2) + dx)
+            floatarr.floatarr_set_raw(s.pts, i * 2 + 1, floatarr.floatarr_get_raw(s.pts, i * 2 + 1) + dy)
+        }
+    }
+}
+
+// Move an object, with everything in it if it is a group, by (dx, dy).
+// Its centre must stay on the canvas.
+move_by(doc: ptr, id: int, dx: float, dy: float) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    s = at(d, i)
+    if s.kind == "connector" { return "a connector follows the shapes it joins" }
+    if dx == 0.0 && dy == 0.0 { return "" }
+    x, y, w, h = bounds(d, id)
+    why = on_page(d, x + w / 2.0 + dx, y + h / 2.0 + dy)
+    if why != "" { return why }
+    hi = block_end(d, i)
+    for (j = i; j < hi; j++) { shift(at(d, j), dx, dy) }
+    touch(d)
+    return ""
+}
+
+// Move an object so its centre is at (cx, cy).
+move_to(doc: ptr, id: int, cx: float, cy: float) -> string {
+    d = doc as *Doc
+    if find(d, id) == null { return "no ${id_text(id)}" }
+    x, y, w, h = bounds(d, id)
+    return move_by(d, id, cx - (x + w / 2.0), cy - (y + h / 2.0))
+}
+
+// Scale one object about (cx, cy).
+scale(s: *Shape, cx: float, cy: float, sx: float, sy: float) {
+    if s.kind == "group" || s.kind == "connector" { return }
+    if s.pts != null {
+        n = floatarr.floatarr_size(s.pts) / 2
+        for (i = 0; i < n; i++) {
+            floatarr.floatarr_set_raw(s.pts, i * 2, cx + (floatarr.floatarr_get_raw(s.pts, i * 2) - cx) * sx)
+            floatarr.floatarr_set_raw(s.pts, i * 2 + 1, cy + (floatarr.floatarr_get_raw(s.pts, i * 2 + 1) - cy) * sy)
+        }
+        rebox(s)
+        return
+    }
+    mx = cx + (s.x + s.w / 2.0 - cx) * sx
+    my = cy + (s.y + s.h / 2.0 - cy) * sy
+    if s.kind == "text" {
+        s.font = s.font * sy
+        text_box(s)
+    } else {
+        s.w = s.w * sx
+        s.h = s.h * sy
+    }
+    s.x = mx - s.w / 2.0
+    s.y = my - s.h / 2.0
+}
+
+// Give an object a new width and height, about its centre; a group's
+// members are scaled with it.
+resize(doc: ptr, id: int, w: float, h: float) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    s = at(d, i)
+    if s.kind == "connector" { return "a connector follows the shapes it joins" }
+    why = span_ok(d, w, h)
+    if why != "" { return why }
+    if s.kind == "group" {
+        x, y, bw, bh = bounds(d, id)
+        sx = 1.0
+        if bw > 0.0 { sx = w / bw }
+        sy = 1.0
+        if bh > 0.0 { sy = h / bh }
+        hi = block_end(d, i)
+        for (j = i + 1; j < hi; j++) { scale(at(d, j), x + bw / 2.0, y + bh / 2.0, sx, sy) }
+        touch(d)
+        return ""
+    }
+    sx = 1.0
+    if s.w > 0.0 { sx = w / s.w }
+    sy = 1.0
+    if s.h > 0.0 { sy = h / s.h }
+    scale(s, s.x + s.w / 2.0, s.y + s.h / 2.0, sx, sy)
+    touch(d)
+    return ""
+}
+
+// Give an object one size, both ways, within MIN_SIZE..MAX_SIZE.
+resize_square(doc: ptr, id: int, size: float) -> string {
+    d = doc as *Doc
+    if find(d, id) == null { return "no ${id_text(id)}" }
+    why = size_ok(size)
+    if why != "" { return why }
+    return resize(d, id, size, size)
+}
+
+// Turn an object to `deg` degrees clockwise about its centre. A group's
+// members turn about the group's centre.
+rotate(doc: ptr, id: int, deg: float) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    s = at(d, i)
+    if s.kind == "connector" { return "a connector follows the shapes it joins" }
+    if deg < -3600.0 || deg > 3600.0 { return "the angle is in degrees, -3600..3600" }
+    to = geom.norm_angle(deg)
+    if s.kind == "group" {
+        x, y, w, h = bounds(d, id)
+        cx = x + w / 2.0
+        cy = y + h / 2.0
+        by = to - s.angle
+        hi = block_end(d, i)
+        for (j = i + 1; j < hi; j++) {
+            m = at(d, j)
+            if m.kind != "connector" {
+                if m.kind != "group" {
+                    mx, my = geom.rot(m.x + m.w / 2.0, m.y + m.h / 2.0, cx, cy, by)
+                    shift(m, mx - (m.x + m.w / 2.0), my - (m.y + m.h / 2.0))
+                }
+                m.angle = geom.norm_angle(m.angle + by)
+            }
+        }
+    }
+    s.angle = to
+    touch(d)
+    return ""
+}
+
+// Replace the list with `order`'s objects, in that order.
+reorder(d: *Doc, order: @keep ptr) {
+    list.list_free(d.shapes)
+    d.shapes = order
+    touch(d)
+}
+
+// Delete an object: a group with its members, and any connector left with
+// an end missing.
+remove(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    n = list.list_size(d.shapes)
+    gone = intarr.intarr_new_filled_raw(n, 0)
+    hi = block_end(d, i)
+    for (j = i; j < hi; j++) { intarr.intarr_set_raw(gone, j, 1) }
+    again = true
+    while again {
+        again = false
+        for (j = 0; j < n; j++) {
+            m = at(d, j)
+            if intarr.intarr_get_raw(gone, j) == 0 {
+                lost = false
+                if m.kind == "connector" {
+                    lost = was_lost(d, gone, m.from) || was_lost(d, gone, m.to)
+                }
+                // A group every member of which has gone goes too.
+                if m.kind == "group" {
+                    lost = true
+                    for (k = j + 1; k < block_end(d, j); k++) {
+                        if intarr.intarr_get_raw(gone, k) == 0 { lost = false }
+                    }
+                }
+                if lost {
+                    intarr.intarr_set_raw(gone, j, 1)
+                    again = true
+                }
+            }
+        }
+    }
+    order = list.list_new()
+    for (j = 0; j < n; j++) {
+        m = at(d, j)
+        if intarr.intarr_get_raw(gone, j) == 1 { free_shape(m) } else { list.list_add(order, m) }
+    }
+    intarr.intarr_free(gone)
+    reorder(d, order)
+    return ""
+}
+
+// Whether the object `id` is marked in `gone`, or is not there at all.
+was_lost(d: *Doc, gone: ptr, id: int) -> bool {
+    i = index_of(d, id)
+    return i < 0 || intarr.intarr_get_raw(gone, i) == 1
+}
+
+prop_names() -> string { return "fill, stroke, width, opacity, text, font, rx, arrow, route, angle" }
+
+// Set one property from text. The properties: fill and stroke (a colour:
+// none, #rgb, #rrggbb or a name), width (the stroke's), opacity (0..1),
+// text (a text's words, or a label on a box or connector), font (its
+// size), rx (a rect's corner radius), arrow (none, start, end, both; on
+// lines and connectors), route (straight, elbow; on connectors), angle.
+// Returns (error, understood): understood is false for a property or a
+// value that makes no sense, true when the drawing said no.
+set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "no ${id_text(id)}", true }
+    n, numeric = geom.parse_num(value)
+    if prop == "fill" || prop == "stroke" {
+        v = string.to_lower(value)
+        if !geom.colour_ok(v) { return "a colour is none, #rgb, #rrggbb or a name", false }
+        if s.kind == "group" {
+            hi = block_end(d, index_of(d, id))
+            for (j = index_of(d, id) + 1; j < hi; j++) {
+                m = at(d, j)
+                if m.kind != "group" {
+                    if prop == "fill" { m.fill = string.copy(v) } else { m.stroke = string.copy(v) }
+                }
+            }
+        } else if prop == "fill" { s.fill = string.copy(v) } else { s.stroke = string.copy(v) }
+    } else if prop == "width" {
+        if !numeric { return "width takes a number", false }
+        if n < 0.0 || n > 100.0 { return "the width must be 0..100", true }
+        s.width = n
+    } else if prop == "opacity" {
+        if !numeric { return "opacity takes a number", false }
+        if n < 0.0 || n > 1.0 { return "the opacity must be 0..1", true }
+        s.opacity = n
+    } else if prop == "text" {
+        if s.kind == "group" || is_points(s.kind) { return "a ${s.kind} has no text", true }
+        why = text_ok(value)
+        if why == "" && s.kind == "text" && string.length(string.trim(value)) == 0 { why = "a text needs some words" }
+        if why != "" { return why, true }
+        s.text = string.copy(value)
+        if s.kind == "text" { text_box(s) }
+    } else if prop == "font" {
+        if !numeric { return "font takes a number", false }
+        if n < 4.0 || n > 200.0 { return "the font size must be 4..200", true }
+        s.font = n
+        if s.kind == "text" { text_box(s) }
+    } else if prop == "rx" {
+        if !numeric { return "rx takes a number", false }
+        if s.kind != "rect" && s.kind != "square" { return "only a rect or square has rounded corners", true }
+        if n < 0.0 || n > MAX_SPAN { return "rx must be 0 or more", true }
+        s.rx = n
+    } else if prop == "arrow" {
+        v = string.to_lower(value)
+        if v != "none" && v != "start" && v != "end" && v != "both" { return "the arrows are none, start, end and both", false }
+        if s.kind != "line" && s.kind != "polyline" && s.kind != "connector" { return "only a line, polyline or connector has arrows", true }
+        s.arrow = string.copy(v)
+    } else if prop == "route" {
+        v = string.to_lower(value)
+        if v != "straight" && v != "elbow" { return "the routes are straight and elbow", false }
+        if s.kind != "connector" { return "only a connector has a route", true }
+        s.route = string.copy(v)
+    } else if prop == "angle" {
+        if !numeric { return "angle takes a number", false }
+        return rotate(d, id, n), true
+    } else {
+        return "the properties are ${prop_names()}", false
+    }
+    touch(d)
+    return "", true
+}
+
+// One property as text. Beside those set_prop takes: kind, x and y (the
+// centre), w, h, size, bounds ("X Y W H" on the page), z, parent, from,
+// to, points and d. Returns (value, ok).
+get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "", false }
+    x, y, w, h = bounds(d, id)
+    if prop == "kind" { return s.kind, true }
+    if prop == "x" { return geom.num(x + w / 2.0), true }
+    if prop == "y" { return geom.num(y + h / 2.0), true }
+    if prop == "w" { return geom.num(own_w(d, s)), true }
+    if prop == "h" { return geom.num(own_h(d, s)), true }
+    if prop == "size" { return geom.num(size_of(d, s)), true }
+    if prop == "bounds" { return "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", true }
+    if prop == "z" { return string.from_int(index_of(d, id) + 1), true }
+    if prop == "fill" { return s.fill, true }
+    if prop == "stroke" { return s.stroke, true }
+    if prop == "width" { return geom.num(s.width), true }
+    if prop == "opacity" { return geom.num(s.opacity), true }
+    if prop == "text" { return s.text, true }
+    if prop == "font" { return geom.num(s.font), true }
+    if prop == "rx" { return geom.num(s.rx), true }
+    if prop == "arrow" { return s.arrow, true }
+    if prop == "route" { return s.route, true }
+    if prop == "angle" { return geom.num(s.angle), true }
+    if prop == "parent" { return ref_text(s.parent), true }
+    if prop == "from" { return ref_text(s.from), true }
+    if prop == "to" { return ref_text(s.to), true }
+    if prop == "d" && s.kind == "path" { return path_d(s), true }
+    if prop == "points" {
+        if s.kind == "connector" {
+            r = route(d, s)
+            text = geom.pts_text(r)
+            floatarr.floatarr_free(r)
+            return text, true
+        }
+        if s.pts != null { return geom.pts_text(s.pts), true }
+        return "", true
+    }
+    return "", false
+}
+
+ref_text(id: int) -> string {
+    if id == 0 { return "" }
+    return id_text(id)
+}
+
+// An object's width and height before any turn; a group's or connector's
+// is its bounds'.
+own_w(d: *Doc, s: *Shape) -> float {
+    if s.kind != "group" && s.kind != "connector" { return s.w }
+    _x, _y, w, _h = bounds(d, s.id)
+    return w
+}
+
+own_h(d: *Doc, s: *Shape) -> float {
+    if s.kind != "group" && s.kind != "connector" { return s.h }
+    _x, _y, _w, h = bounds(d, s.id)
+    return h
+}
+
+size_of(d: *Doc, s: *Shape) -> float {
+    w = own_w(d, s)
+    h = own_h(d, s)
+    if h > w { return h }
+    return w
+}
+
+// ---- back to front --------------------------------------------------------
+
+// Move the block lo..hi-1 so it starts where position `to` is now (`to`
+// is outside the block).
+shuffle(d: *Doc, lo: int, hi: int, to: int) {
+    n = list.list_size(d.shapes)
+    order = list.list_new()
+    for (j = 0; j < n; j++) {
+        if j == to {
+            for (k = lo; k < hi; k++) { list.list_add(order, at(d, k)) }
+        }
+        if j < lo || j >= hi { list.list_add(order, at(d, j)) }
+    }
+    if to >= n {
+        for (k = lo; k < hi; k++) { list.list_add(order, at(d, k)) }
+    }
+    reorder(d, order)
+}
+
+// The positions lo..hi-1 an object's siblings fill: its group's members,
+// or the whole drawing.
+siblings(d: *Doc, s: *Shape) -> (int, int) {
+    if s.parent == 0 { return 0, list.list_size(d.shapes) }
+    gi = index_of(d, s.parent)
+    return gi + 1, block_end(d, gi)
+}
+
+// Bring an object in front of all its siblings (within its group, when
+// it is in one).
+front(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    _lo, hi = siblings(d, at(d, i))
+    end = block_end(d, i)
+    if end < hi { shuffle(d, i, end, hi) }
+    return ""
+}
+
+// Send an object behind all its siblings.
+back(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    lo, _hi = siblings(d, at(d, i))
+    if i > lo { shuffle(d, i, block_end(d, i), lo) }
+    return ""
+}
+
+// Bring an object one sibling forward.
+forward(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    _lo, hi = siblings(d, at(d, i))
+    end = block_end(d, i)
+    if end < hi { shuffle(d, i, end, block_end(d, end)) }
+    return ""
+}
+
+// Send an object one sibling backward.
+backward(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return "no ${id_text(id)}" }
+    lo, _hi = siblings(d, at(d, i))
+    if i == lo { return "" }
+    before = lo
+    while block_end(d, before) < i { before = block_end(d, before) }
+    shuffle(d, i, block_end(d, i), before)
+    return ""
+}
+
+// Whether `ids` (an intarr) has `id` among its first `n`.
+among(ids: ptr, n: int, id: int) -> bool {
+    for (i = 0; i < n; i++) {
+        if intarr.intarr_get_raw(ids, i) == id { return true }
+    }
+    return false
+}
+
+// Check a list of ids: each there, none twice. Returns the error.
+ids_ok(d: *Doc, ids: ptr) -> string {
+    n = intarr.intarr_size(ids)
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if find(d, id) == null { return "no ${id_text(id)}" }
+        if among(ids, i, id) { return "${id_text(id)} is given twice" }
+    }
+    return ""
+}
+
+// Make a group of the objects in `ids` (an intarr), which must be
+// siblings. They keep their order, and the group takes the place of the
+// front-most of them. Returns (the group's number, error).
+group(doc: ptr, ids: ptr) -> (int, string) {
+    d = doc as *Doc
+    n = intarr.intarr_size(ids)
+    if n < 2 { return 0, "a group needs two shapes or more" }
+    why = ids_ok(d, ids)
+    if why != "" { return 0, why }
+    parent = find(d, intarr.intarr_get_raw(ids, 0)).parent
+    for (i = 1; i < n; i++) {
+        if find(d, intarr.intarr_get_raw(ids, i)).parent != parent { return 0, "the shapes to group must be in the same group, or in none" }
+    }
+    size = list.list_size(d.shapes)
+    taken = intarr.intarr_new_filled_raw(size, 0)
+    last = 0
+    for (j = 0; j < size; j++) {
+        if among(ids, n, at(d, j).id) {
+            last = j
+            for (k = j; k < block_end(d, j); k++) { intarr.intarr_set_raw(taken, k, 1) }
+        }
+    }
+    g = blank(d, "group")
+    g.parent = parent
+    order = list.list_new()
+    for (j = 0; j < size; j++) {
+        if j == last {
+            list.list_add(order, g)
+            for (k = 0; k < size; k++) {
+                if intarr.intarr_get_raw(taken, k) == 1 { list.list_add(order, at(d, k)) }
+            }
+        }
+        if intarr.intarr_get_raw(taken, j) == 0 { list.list_add(order, at(d, j)) }
+    }
+    for (i = 0; i < n; i++) { find(d, intarr.intarr_get_raw(ids, i)).parent = g.id }
+    intarr.intarr_free(taken)
+    reorder(d, order)
+    return g.id, ""
+}
+
+// Dissolve a group: its members stay where they are, in its group if it
+// was in one. A connector joined to the group itself goes with it.
+ungroup(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    g = find(d, id)
+    if g == null { return "no ${id_text(id)}" }
+    if g.kind != "group" { return "${id_text(id)} is not a group" }
+    j = 0
+    while j < list.list_size(d.shapes) {
+        m = at(d, j)
+        if m.kind == "connector" && (m.from == id || m.to == id) {
+            list.list_remove(d.shapes, j)
+            free_shape(m)
+        } else { j = j + 1 }
+    }
+    for (k = 0; k < list.list_size(d.shapes); k++) {
+        if at(d, k).parent == id { at(d, k).parent = g.parent }
+    }
+    list.list_remove(d.shapes, index_of(d, id))
+    free_shape(g)
+    touch(d)
+    return ""
+}
+
+copy_shape(s: *Shape) -> *Shape {
+    c = heap.new(Shape)
+    c.id = s.id
+    c.kind = s.kind
+    c.x = s.x
+    c.y = s.y
+    c.w = s.w
+    c.h = s.h
+    c.pts = geom.pts_copy(s.pts)
+    c.ops = s.ops
+    c.text = s.text
+    c.font = s.font
+    c.fill = s.fill
+    c.stroke = s.stroke
+    c.width = s.width
+    c.opacity = s.opacity
+    c.angle = s.angle
+    c.rx = s.rx
+    c.parent = s.parent
+    c.from = s.from
+    c.to = s.to
+    c.route = s.route
+    c.arrow = s.arrow
+    c.selected = s.selected
+    return c
+}
+
+// Copy an object, (dx, dy) away and in front of it: a group with its
+// members and the connectors among them. Returns (the copy's number, error).
+duplicate(doc: ptr, id: int, dx: float, dy: float) -> (int, string) {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 { return 0, "no ${id_text(id)}" }
+    src = at(d, i)
+    hi = block_end(d, i)
+    if src.kind != "connector" {
+        x, y, w, h = bounds(d, id)
+        why = on_page(d, x + w / 2.0 + dx, y + h / 2.0 + dy)
+        if why != "" { return 0, why }
+    }
+    first = d.next_id
+    size = list.list_size(d.shapes)
+    order = list.list_new()
+    for (j = 0; j < size; j++) {
+        list.list_add(order, at(d, j))
+        if j == hi - 1 {
+            for (k = i; k < hi; k++) {
+                c = copy_shape(at(d, k))
+                c.selected = false
+                c.id = first + (k - i)
+                // References within the copy point at the copies.
+                if k > i { c.parent = renumber(d, c.parent, i, hi, first) }
+                c.from = renumber(d, c.from, i, hi, first)
+                c.to = renumber(d, c.to, i, hi, first)
+                shift(c, dx, dy)
+                list.list_add(order, c)
+            }
+        }
+    }
+    d.next_id = first + (hi - i)
+    reorder(d, order)
+    return first, ""
+}
+
+// The copy's number for `id` when `id` is in the block lo..hi-1 being
+// copied; otherwise `id`.
+renumber(d: *Doc, id: int, lo: int, hi: int, first: int) -> int {
+    at_index = index_of(d, id)
+    if id != 0 && at_index >= lo && at_index < hi { return first + (at_index - lo) }
+    return id
+}
+
+// Line objects up: left, right, top or bottom edges, or centres across
+// (center) or down (middle), with the box around them all.
+align(doc: ptr, how: string, ids: ptr) -> string {
+    d = doc as *Doc
+    n = intarr.intarr_size(ids)
+    if how != "left" && how != "right" && how != "top" && how != "bottom" && how != "center" && how != "middle" {
+        return "align takes left, right, top, bottom, center or middle"
+    }
+    if n < 2 { return "align needs two shapes or more" }
+    why = ids_ok(d, ids)
+    if why != "" { return why }
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    for (i = 0; i < n; i++) {
+        if find(d, intarr.intarr_get_raw(ids, i)).kind == "connector" { return "a connector follows the shapes it joins" }
+        x, y, w, h = bounds(d, intarr.intarr_get_raw(ids, i))
+        if i == 0 || x < x0 { x0 = x }
+        if i == 0 || y < y0 { y0 = y }
+        if i == 0 || x + w > x1 { x1 = x + w }
+        if i == 0 || y + h > y1 { y1 = y + h }
+    }
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        x, y, w, h = bounds(d, id)
+        dx = 0.0
+        dy = 0.0
+        if how == "left" { dx = x0 - x }
+        if how == "right" { dx = x1 - (x + w) }
+        if how == "center" { dx = (x0 + x1) / 2.0 - (x + w / 2.0) }
+        if how == "top" { dy = y0 - y }
+        if how == "bottom" { dy = y1 - (y + h) }
+        if how == "middle" { dy = (y0 + y1) / 2.0 - (y + h / 2.0) }
+        hi = block_end(d, index_of(d, id))
+        for (j = index_of(d, id); j < hi; j++) { shift(at(d, j), dx, dy) }
+    }
+    touch(d)
+    return ""
+}
+
+// Space objects' centres evenly, across (horizontal) or down (vertical),
+// between the two furthest apart.
+distribute(doc: ptr, how: string, ids: ptr) -> string {
+    d = doc as *Doc
+    n = intarr.intarr_size(ids)
+    if how != "horizontal" && how != "vertical" { return "distribute takes horizontal or vertical" }
+    if n < 3 { return "distribute needs three shapes or more" }
+    why = ids_ok(d, ids)
+    if why != "" { return why }
+    across = how == "horizontal"
+    centres = floatarr.floatarr_new_raw(n)
+    order = intarr.intarr_new_raw(n)
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if find(d, id).kind == "connector" {
+            floatarr.floatarr_free(centres)
+            intarr.intarr_free(order)
+            return "a connector follows the shapes it joins"
+        }
+        x, y, w, h = bounds(d, id)
+        c = y + h / 2.0
+        if across { c = x + w / 2.0 }
+        // Insertion sort by centre; ties keep the order given.
+        k = i
+        while k > 0 && floatarr.floatarr_get_raw(centres, k - 1) > c {
+            floatarr.floatarr_set_raw(centres, k, floatarr.floatarr_get_raw(centres, k - 1))
+            intarr.intarr_set_raw(order, k, intarr.intarr_get_raw(order, k - 1))
+            k = k - 1
+        }
+        floatarr.floatarr_set_raw(centres, k, c)
+        intarr.intarr_set_raw(order, k, id)
+    }
+    lo = floatarr.floatarr_get_raw(centres, 0)
+    step = (floatarr.floatarr_get_raw(centres, n - 1) - lo) / ((n - 1) * 1.0)
+    for (i = 1; i < n - 1; i++) {
+        id = intarr.intarr_get_raw(order, i)
+        by = lo + step * (i * 1.0) - floatarr.floatarr_get_raw(centres, i)
+        hi = block_end(d, index_of(d, id))
+        for (j = index_of(d, id); j < hi; j++) {
+            if across { shift(at(d, j), by, 0.0) } else { shift(at(d, j), 0.0, by) }
+        }
+    }
+    floatarr.floatarr_free(centres)
+    intarr.intarr_free(order)
+    touch(d)
+    return ""
+}
+
+// ---- the selection --------------------------------------------------------
+// What the window acts on and scripts can read and set. It is not part of
+// the picture: undo leaves it, and it is not saved.
+
+select_none(doc: ptr) {
+    d = doc as *Doc
+    for (i = 0; i < list.list_size(d.shapes); i++) { at(d, i).selected = false }
+    look(d)
+}
+
+select_all(doc: ptr) {
+    d = doc as *Doc
+    for (i = 0; i < list.list_size(d.shapes); i++) { at(d, i).selected = at(d, i).parent == 0 }
+    look(d)
+}
+
+select_add(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "no ${id_text(id)}" }
+    s.selected = true
+    look(d)
+    return ""
+}
+
+select_only(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    if find(d, id) == null { return "no ${id_text(id)}" }
+    select_none(d)
+    return select_add(d, id)
+}
+
+selected_count(doc: ptr) -> int {
+    d = doc as *Doc
+    n = 0
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if at(d, i).selected { n = n + 1 }
+    }
+    return n
+}
+
+// The selected objects' numbers, back to front, as an intarr the caller frees.
+selection(doc: ptr) -> ptr {
+    d = doc as *Doc
+    out = intarr.intarr_new_raw(selected_count(d))
+    n = 0
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if at(d, i).selected {
+            intarr.intarr_set_raw(out, n, at(d, i).id)
+            n = n + 1
+        }
+    }
+    return out
+}
+
+// ---- undo -----------------------------------------------------------------
+
+snap(d: *Doc) -> *Snap {
+    sn = heap.new(Snap)
+    sn.shapes = list.list_new()
+    for (i = 0; i < list.list_size(d.shapes); i++) { list.list_add(sn.shapes, copy_shape(at(d, i))) }
+    sn.next_id = d.next_id
+    sn.page_w = d.page_w
+    sn.page_h = d.page_h
+    return sn
+}
+
+restore(d: *Doc, sn: *Snap) {
+    // The selection stays with the objects still there.
+    for (i = 0; i < list.list_size(sn.shapes); i++) {
+        s = list.list_get_raw(sn.shapes, i) as *Shape
+        now = find(d, s.id)
+        s.selected = now != null && now.selected
+    }
+    free_shapes(d.shapes)
+    d.shapes = sn.shapes
+    d.next_id = sn.next_id
+    d.page_w = sn.page_w
+    d.page_h = sn.page_h
+    heap.free(sn)
+    touch(d)
+}
+
+// Before a change that undo should take back in one step (one command,
+// one drag): remember the drawing as it is. commit keeps what was
+// remembered if anything did change.
+begin(doc: ptr) {
+    d = doc as *Doc
+    if d.pending != null { free_snap(d.pending) }
+    d.pending = snap(d)
+    d.pending_at = d.edits
+}
+
+commit(doc: ptr) {
+    d = doc as *Doc
+    if d.pending == null { return }
+    sn = d.pending
+    d.pending = null
+    if d.edits == d.pending_at {
+        free_snap(sn)
+        return
+    }
+    list.list_add(d.undos, sn)
+    if list.list_size(d.undos) > UNDO_DEPTH {
+        free_snap(list.list_get_raw(d.undos, 0) as *Snap)
+        list.list_remove(d.undos, 0)
+    }
+    drop_snaps(d.redos)
+}
+
+can_undo(doc: ptr) -> bool { return list.list_size((doc as *Doc).undos) > 0 }
+can_redo(doc: ptr) -> bool { return list.list_size((doc as *Doc).redos) > 0 }
+
+// Take back the last change. Returns whether there was one.
+undo(doc: ptr) -> bool {
+    d = doc as *Doc
+    n = list.list_size(d.undos)
+    if n == 0 { return false }
+    sn = list.list_get_raw(d.undos, n - 1) as *Snap
+    list.list_remove(d.undos, n - 1)
+    list.list_add(d.redos, snap(d))
+    restore(d, sn)
+    return true
+}
+
+// Make the last change undone again. Returns whether there was one.
+redo(doc: ptr) -> bool {
+    d = doc as *Doc
+    n = list.list_size(d.redos)
+    if n == 0 { return false }
+    sn = list.list_get_raw(d.redos, n - 1) as *Snap
+    list.list_remove(d.redos, n - 1)
+    list.list_add(d.undos, snap(d))
+    restore(d, sn)
+    return true
+}
+
+// ---- pointing -------------------------------------------------------------
+
+near_line(p: ptr, px: float, py: float, reach: float, closed: bool) -> bool {
+    n = floatarr.floatarr_size(p) / 2
+    for (i = 0; i + 1 < n; i++) {
+        if geom.seg_dist(px, py, floatarr.floatarr_get_raw(p, i * 2), floatarr.floatarr_get_raw(p, i * 2 + 1),
+            floatarr.floatarr_get_raw(p, i * 2 + 2), floatarr.floatarr_get_raw(p, i * 2 + 3)) <= reach { return true }
+    }
+    if closed && n > 2 {
+        return geom.seg_dist(px, py, floatarr.floatarr_get_raw(p, n * 2 - 2), floatarr.floatarr_get_raw(p, n * 2 - 1),
+            floatarr.floatarr_get_raw(p, 0), floatarr.floatarr_get_raw(p, 1)) <= reach
+    }
+    return false
+}
+
+// Whether a point is on an object: inside a filled outline, or within
+// reach of a line. A path is pointed at by its points, curves' control
+// points among them, which is close enough for a pointer.
+hits(d: *Doc, s: *Shape, px: float, py: float) -> bool {
+    if s.kind == "group" { return false }
+    reach = s.width / 2.0 + 3.0
+    if s.kind == "connector" {
+        r = route(d, s)
+        on = near_line(r, px, py, reach, false)
+        floatarr.floatarr_free(r)
+        return on
+    }
+    x, y = geom.rot(px, py, s.x + s.w / 2.0, s.y + s.h / 2.0, 0.0 - s.angle)
+    if s.kind == "line" || s.kind == "polyline" { return near_line(s.pts, x, y, reach, false) }
+    if s.kind == "polygon" || s.kind == "path" {
+        if s.fill != "none" && geom.in_poly(s.pts, x, y) { return true }
+        return near_line(s.pts, x, y, reach, s.kind == "polygon")
+    }
+    if x < s.x || x > s.x + s.w || y < s.y || y > s.y + s.h { return false }
+    if s.kind == "circle" || s.kind == "ellipse" {
+        if s.w <= 0.0 || s.h <= 0.0 { return false }
+        nx = (x - (s.x + s.w / 2.0)) / (s.w / 2.0)
+        ny = (y - (s.y + s.h / 2.0)) / (s.h / 2.0)
+        return nx * nx + ny * ny <= 1.0
+    }
+    if s.kind == "triangle" || s.kind == "diamond" {
+        o = outline(s)
+        on = geom.in_poly(o, x, y)
+        floatarr.floatarr_free(o)
+        return on
+    }
+    return true
+}
+
+// The front-most object under a point, 0 when there is none. It is the
+// object itself, not its group: top_of gives that.
+shape_at(doc: ptr, x: float, y: float) -> int {
+    d = doc as *Doc
+    for (i = list.list_size(d.shapes) - 1; i >= 0; i--) {
+        if hits(d, at(d, i), x, y) { return at(d, i).id }
     }
     return 0
 }
+
+// ---- as text ----------------------------------------------------------------
+
+// An object's id as scripts see it: "shape-" and its number.
+id_text(id: int) -> string { return "shape-${id}" }
+
+// An object's number from what a script gave: "shape-N" (any case) or N.
+// Returns (n, ok).
+parse_id(text: string) -> (int, bool) {
+    digits = text
+    if string.starts_with(string.to_lower(text), "shape-") == 1 { digits = string.substring(text, 6, string.length(text)) }
+    if digits == "" || string.length(digits) > 9 { return 0, false }
+    for (i = 0; i < string.length(digits); i++) {
+        c = string.char_at(digits, i)
+        if c < 48 || c > 57 { return 0, false }
+    }
+    n, err = string.to_int(digits)
+    if err != "" || n < 1 { return 0, false }
+    return n, true
+}
+
+// One line about an object, as `get` answers: the kind, the centre, then
+// one size for a square, circle, triangle or diamond that has one, or the
+// width and height.
+describe(doc: ptr, sp: ptr) -> string {
+    d = doc as *Doc
+    s = sp as *Shape
+    x, y, w, h = bounds(d, s.id)
+    head = "${s.kind} ${geom.num(x + w / 2.0)} ${geom.num(y + h / 2.0)}"
+    if is_sized(s.kind) && s.w == s.h { return "${head} ${geom.num(s.w)}" }
+    return "${head} ${geom.num(own_w(d, s))} ${geom.num(own_h(d, s))}"
+}
+
+// Text as a JSON string.
+quoted(text: string) -> string {
+    out = "\""
+    for (i = 0; i < string.length(text); i++) {
+        c = string.char_at(text, i)
+        if c == 34 { out = "${out}\\\"" }
+        else if c == 92 { out = "${out}\\\\" }
+        else if c < 32 { out = "${out} " }
+        else { out = "${out}${string.from_char(c)}" }
+    }
+    return "${out}\""
+}
+
+shape_obj(d: *Doc, s: *Shape) -> string {
+    x, y, w, h = bounds(d, s.id)
+    out = "{\"id\":\"${id_text(s.id)}\",\"kind\":\"${s.kind}\",\"x\":${geom.num(x + w / 2.0)},\"y\":${geom.num(y + h / 2.0)},\"size\":${geom.num(size_of(d, s))}"
+    out = "${out},\"w\":${geom.num(own_w(d, s))},\"h\":${geom.num(own_h(d, s))},\"z\":${index_of(d, s.id) + 1}"
+    if s.kind != "group" {
+        out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
+    }
+    out = "${out},\"angle\":${geom.num(s.angle)}"
+    if s.text != "" { out = "${out},\"text\":${quoted(s.text)}" }
+    if s.parent != 0 { out = "${out},\"parent\":\"${id_text(s.parent)}\"" }
+    if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }
+    if s.kind == "line" || s.kind == "polyline" || s.kind == "connector" { out = "${out},\"arrow\":\"${s.arrow}\"" }
+    if s.selected { out = "${out},\"selected\":true" }
+    return "${out}}"
+}
+
+// Every object, back to front, as a JSON array of objects: id, kind, x and
+// y (the centre), size (the larger of w and h), w, h, z, fill, stroke,
+// width, opacity and angle; and where they apply text, parent, from, to,
+// route, arrow and selected.
+shapes_json(doc: ptr) -> string {
+    d = doc as *Doc
+    out = "["
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if i > 0 { out = "${out}," }
+        out = "${out}${shape_obj(d, at(d, i))}"
+    }
+    return "${out}]"
+}
+
+// One object as a JSON object, "null" when there is no such object.
+shape_json(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "null" }
+    return shape_obj(d, s)
+}
+
+// ---- the plain text file ----------------------------------------------------
+// The format Draw had before it wrote SVG, still read and written for a
+// file not named .svg: one shape a line, back to front, KIND X Y SIZE (the
+// centre, then the size), for squares, circles, triangles and diamonds
+// only. Blank lines and lines starting with # are ignored.
 
 // The nth space-separated word of `text` (0-based), "" past the end.
 word(text: string, n: int) -> string {
@@ -196,71 +1830,25 @@ word(text: string, n: int) -> string {
     return ""
 }
 
-words(text: string) -> int {
-    n = 0
-    while word(text, n) != "" { n = n + 1 }
-    return n
-}
-
-// A whole number from a word. Returns (n, ok).
-number(text: string) -> (int, bool) {
-    if text == "" { return 0, false }
-    n, err = string.to_int(text)
-    if err != "" { return 0, false }
-    return n, true
-}
-
-// A shape's id as scripts see it: "shape-" and its number.
-id_text(id: int) -> string { return "shape-${id}" }
-
-// A shape's number from what a script gave: "shape-N" (any case) or N.
-// Returns (n, ok).
-parse_id(text: string) -> (int, bool) {
-    digits = text
-    if string.starts_with(string.to_lower(text), "shape-") == 1 { digits = string.substring(text, 6, string.length(text)) }
-    n, ok = number(digits)
-    if !ok || n < 1 { return 0, false }
-    return n, true
-}
-
-shape_line(s: *Shape) -> string {
-    return "${s.kind} ${s.x} ${s.y} ${s.size}"
-}
-
-shape_obj(s: *Shape) -> string {
-    return "{\"id\":\"${id_text(s.id)}\",\"kind\":\"${s.kind}\",\"x\":${s.x},\"y\":${s.y},\"size\":${s.size}}"
-}
-
-// Every shape, in drawing order, as a JSON array of objects
-// {"id", "kind", "x", "y", "size"}.
-shapes_json(doc: ptr) -> string {
+// Why the drawing cannot be written as plain text, "" when it can.
+text_savable(doc: ptr) -> string {
     d = doc as *Doc
-    out = "["
-    i = 0
-    while i < list.list_size(d.shapes) {
-        if i > 0 { out = "${out}," }
-        out = "${out}${shape_obj(list.list_get_raw(d.shapes, i) as *Shape)}"
-        i = i + 1
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        s = at(d, i)
+        if !is_sized(s.kind) || s.w != s.h || s.angle != 0.0 || s.parent != 0 {
+            return "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep ${id_text(s.id)}, a ${s.kind}"
+        }
     }
-    return "${out}]"
+    return ""
 }
 
-// One shape as a JSON object, "null" when there is no such shape.
-shape_json(doc: ptr, id: int) -> string {
-    d = doc as *Doc
-    s = find(d, id)
-    if s == null { return "null" }
-    return shape_obj(s)
-}
-
-// The drawing as the text it is saved as.
+// The drawing as plain text: the lines of the shapes that format holds.
 save_text(doc: ptr) -> string {
     d = doc as *Doc
     out = ""
-    i = 0
-    while i < list.list_size(d.shapes) {
-        out = "${out}${shape_line(list.list_get_raw(d.shapes, i) as *Shape)}\n"
-        i = i + 1
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        s = at(d, i)
+        if is_sized(s.kind) { out = "${out}${s.kind} ${geom.num(s.x + s.w / 2.0)} ${geom.num(s.y + s.h / 2.0)} ${geom.num(s.w)}\n" }
     }
     return out
 }
@@ -272,131 +1860,34 @@ load_text(doc: ptr, text: string) -> string {
     clear(d)
     lines = string.split(text, "\n")
     n = string.string_array_size(lines)
-    i = 0
-    while i < n {
-        raw = string.string_array_get(lines, i)
-        line = string.trim(raw)
+    why = ""
+    for (i = 0; i < n && why == ""; i++) {
+        line = string.trim(string.string_array_get(lines, i))
         if line != "" && string.starts_with(line, "#") != 1 {
-            kind = word(line, 0)
-            x, xok = number(word(line, 1))
-            y, yok = number(word(line, 2))
-            size, sok = number(word(line, 3))
-            if words(line) != 4 || !xok || !yok || !sok {
-                string.string_array_free(lines)
-                clear(d)
-                return "line ${i + 1}: expected KIND X Y SIZE"
-            }
-            _id, why = place(d, kind, x, y, size)
-            if why != "" {
-                string.string_array_free(lines)
-                clear(d)
-                return "line ${i + 1}: ${why}"
+            x, xok = geom.parse_num(word(line, 1))
+            y, yok = geom.parse_num(word(line, 2))
+            size, sok = geom.parse_num(word(line, 3))
+            if word(line, 4) != "" || !xok || !yok || !sok { why = "line ${i + 1}: expected KIND X Y SIZE" }
+            else if !is_sized(word(line, 0)) { why = "line ${i + 1}: the kinds are square, circle, triangle and diamond" }
+            else {
+                _id, no = add_sized(d, word(line, 0), x, y, size)
+                if no != "" { why = "line ${i + 1}: ${no}" }
             }
         }
-        i = i + 1
     }
     string.string_array_free(lines)
-    return ""
+    if why != "" { clear(d) }
+    return why
 }
 
-// One command sent to the drawing with ADDRESS:
-//   add KIND X Y SIZE   a new shape; RESULT is its id, shape-N
-//   move SHAPE X Y      move a shape's centre
-//   resize SHAPE SIZE   change a shape's size
-//   delete SHAPE        remove a shape
-//   get SHAPE           RESULT is "KIND X Y SIZE"
-// SHAPE is an id, shape-N, or just its number N.
-//   count [KIND]        RESULT is how many shapes (of that kind)
-//   clear               remove every shape
-//   save                the application writes the drawing to its file
-//                       once this request is done
-// Returns (rc, result, error_text) as a Rexx host replies to ADDRESS:
-// rc 0 done, rc 4 the drawing said no (no such shape, off the canvas),
-// rc 8 the command was not understood.
-command(doc: ptr, text: string) -> (int, string, string) {
-    d = doc as *Doc
-    verb = string.to_lower(word(text, 0))
-    argc = words(text) - 1
-    if verb == "add" {
-        x, xok = number(word(text, 2))
-        y, yok = number(word(text, 3))
-        size, sok = number(word(text, 4))
-        if argc != 4 || !xok || !yok || !sok { return 8, "", "add takes KIND X Y SIZE" }
-        kind = string.to_lower(word(text, 1))
-        if !kind_ok(kind) { return 8, "", "the kinds are square, circle and triangle" }
-        id, why = place(d, kind, x, y, size)
-        if why != "" { return 4, "", why }
-        return 0, id_text(id), ""
-    }
-    if verb == "clear" {
-        if argc != 0 { return 8, "", "clear takes nothing" }
-        clear(d)
-        return 0, "", ""
-    }
-    if verb == "save" {
-        if argc != 0 { return 8, "", "save takes nothing" }
-        d.save_asked = true
-        return 0, "", ""
-    }
-    if verb == "count" {
-        if argc == 0 { return 0, string.from_int(list.list_size(d.shapes)), "" }
-        kind = string.to_lower(word(text, 1))
-        if argc != 1 || !kind_ok(kind) { return 8, "", "count takes nothing, or square, circle or triangle" }
-        n = 0
-        i = 0
-        while i < list.list_size(d.shapes) {
-            s = list.list_get_raw(d.shapes, i) as *Shape
-            if s.kind == kind { n = n + 1 }
-            i = i + 1
-        }
-        return 0, string.from_int(n), ""
-    }
-    if verb != "move" && verb != "resize" && verb != "delete" && verb != "get" {
-        return 8, "", "unknown command '${verb}' (add, move, resize, delete, get, count, clear, save)"
-    }
-    id, idok = parse_id(word(text, 1))
-    if !idok { return 8, "", "${verb} takes a shape first, such as shape-1" }
-    s = find(d, id)
-    if verb == "move" {
-        x, xok = number(word(text, 2))
-        y, yok = number(word(text, 3))
-        if argc != 3 || !xok || !yok { return 8, "", "move takes SHAPE X Y" }
-        why = move_to(d, id, x, y)
-        if why != "" { return 4, "", why }
-        return 0, "", ""
-    }
-    if verb == "resize" {
-        size, sok = number(word(text, 2))
-        if argc != 2 || !sok { return 8, "", "resize takes SHAPE SIZE" }
-        if s == null { return 4, "", "no ${id_text(id)}" }
-        why = fits(s.x, s.y, size)
-        if why != "" { return 4, "", why }
-        s.size = size
-        d.changes = d.changes + 1
-        return 0, "", ""
-    }
-    if argc != 1 { return 8, "", "${verb} takes SHAPE" }
-    if s == null { return 4, "", "no ${id_text(id)}" }
-    if verb == "get" { return 0, shape_line(s), "" }
-    list.list_remove(d.shapes, index_of(d, id))
-    heap.free(s)
-    d.changes = d.changes + 1
-    return 0, "", ""
-}
+// ---- the journal ------------------------------------------------------------
+// What the scripts driving this drawing did, as lines of text for a window
+// to show (examples/remote's session writes the trace of each script
+// here). It is kept only once keep_journal is called, so a drawing nobody
+// is watching grows none.
+keep_journal(doc: ptr) { (doc as *Doc).journaling = true }
 
-// The journal: what the scripts driving this drawing did, as lines of
-// text for a window to show (examples/remote's session writes the trace of
-// each script here). It is kept only once keep_journal is called, so a
-// drawing nobody is watching grows none.
-keep_journal(doc: ptr) {
-    d = doc as *Doc
-    d.journaling = true
-}
-
-journaling(doc: ptr) -> bool {
-    d = doc as *Doc
-    return d.journaling
-}
+journaling(doc: ptr) -> bool { return (doc as *Doc).journaling }
 
 // Add a line to the journal, when one is kept, less up to the leading
 // spaces narrow_journal set.
@@ -411,10 +1902,7 @@ note(doc: ptr, line: string) {
 // From here on, note drops up to `spaces` leading spaces from each line:
 // a trace pads its line numbers to six places, which a short script does
 // not need.
-narrow_journal(doc: ptr, spaces: int) {
-    d = doc as *Doc
-    d.narrow = spaces
-}
+narrow_journal(doc: ptr, spaces: int) { (doc as *Doc).narrow = spaces }
 
 // The journal's lines since the last call, and empties it.
 take_journal(doc: ptr) -> string {

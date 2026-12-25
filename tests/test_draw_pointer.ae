@@ -1,0 +1,259 @@
+// The drawing example's gestures (examples/draw/pointer.ae) and its
+// buttons' actions (examples/draw/edit.ae), without a window: a press,
+// moves and a release as the canvas reports them, on the page. Needs no
+// aether-ui.
+import std.spec
+import examples.draw.doc
+import examples.draw.command
+import examples.draw.edit
+import examples.draw.pointer
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+// A press at (x0, y0), a drag to (x1, y1) and a release there.
+drag(p: ptr, d: ptr, x0: float, y0: float, x1: float, y1: float) -> string {
+    pointer.press(p, d, x0, y0, 8.0)
+    pointer.move(p, d, (x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    pointer.move(p, d, x1, y1)
+    return pointer.release(p, d, x1, y1)
+}
+
+click(p: ptr, d: ptr, x: float, y: float) -> string {
+    pointer.press(p, d, x, y, 8.0)
+    return pointer.release(p, d, x, y)
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "the select tool") {
+        spec.it("selects what is pressed, and drags it") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 300 100 40")
+            spec.assert_str_eq(drag(p, d, 105.0, 95.0, 155.0, 145.0), "", "drag the square")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1|", "selected")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 150 150 40|", "moved by the drag")
+            spec.assert_str_eq(said(d, "undo"), "0||", "one undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "takes the whole drag back")
+            spec.assert_str_eq(click(p, d, 300.0, 100.0), "", "click the circle")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-2|", "the selection moves to it")
+            spec.assert_str_eq(said(d, "undo"), "0||", "a click changed nothing: this undoes the circle")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "one left")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("clears the selection on a press on nothing, and bands on a drag") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "add triangle 500 300 40")
+            said(d, "select 1")
+            spec.assert_str_eq(click(p, d, 400.0, 50.0), "", "click on nothing")
+            spec.assert_str_eq(said(d, "selection"), "0||", "nothing selected")
+            pointer.press(p, d, 50.0, 50.0, 8.0)
+            pointer.move(p, d, 150.0, 150.0)
+            mode, x0, y0, x1, y1 = pointer.ghost(p)
+            spec.assert_eq(mode, pointer.BANDING, "a band is shown")
+            spec.assert_str_eq("${x0} ${y0} ${x1} ${y1}", "50 50 150 150", "from the press to the pointer")
+            pointer.move(p, d, 190.0, 150.0)
+            pointer.release(p, d, 190.0, 150.0)
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1 shape-2|", "what the band touched")
+            spec.assert_false(pointer.busy(p), "the gesture is over")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("moves every selected object together, and a group as one") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "add triangle 300 100 40")
+            said(d, "group 1 2")
+            said(d, "select 4 3")
+            drag(p, d, 100.0, 100.0, 110.0, 130.0)
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "get 2")} ${said(d, "get 3")}", "0|square 110 130 40| 0|circle 210 130 40| 0|triangle 310 130 40|", "all three moved")
+            spec.assert_str_eq(click(p, d, 210.0, 130.0), "", "press a member of the group")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-4 shape-3|", "already selected through its group: the selection stays")
+            said(d, "select none")
+            click(p, d, 210.0, 130.0)
+            spec.assert_str_eq(said(d, "selection"), "0|shape-4|", "pressing a member selects its group")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("resizes by the handle, keeping the top left and a square square") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "select 1")
+            spec.assert_str_eq(drag(p, d, 180.0, 140.0, 260.0, 200.0), "", "drag the bottom right")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|100 100 160 100|", "wider and taller from the same corner")
+            said(d, "add square 400 100 40")
+            said(d, "select 2")
+            drag(p, d, 420.0, 120.0, 480.0, 130.0)
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|380 80 100 100|", "the larger way, both ways")
+            drag(p, d, 480.0, 180.0, 300.0, 0.0)
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|380 80 4 4|", "never smaller than the least size")
+            pointer.free(p)
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the drawing tools") {
+        spec.it("place a shape of the usual size on a click") callback {
+            d = doc.new()
+            p = pointer.new()
+            pointer.set_tool(p, "circle")
+            spec.assert_str_eq(click(p, d, 200.0, 150.0), "", "click")
+            spec.assert_str_eq(said(d, "get 1"), "0|circle 200 150 60|", "centred on the click")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1|", "and selected")
+            pointer.set_tool(p, "rect")
+            click(p, d, 400.0, 300.0)
+            spec.assert_str_eq(said(d, "get 2"), "0|rect 400 300 90 60|", "a rect is wider than tall")
+            spec.assert_str_eq(click(p, d, 5000.0, 300.0), "the centre must be on the canvas, 0..640 by 0..420", "not off the page")
+            spec.assert_str_eq(said(d, "count"), "0|2|", "nothing added")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("drag out a shape, from any corner") callback {
+            d = doc.new()
+            p = pointer.new()
+            pointer.set_tool(p, "ellipse")
+            pointer.press(p, d, 300.0, 200.0, 8.0)
+            pointer.move(p, d, 250.0, 180.0)
+            mode, _a, _b, _c, _e = pointer.ghost(p)
+            spec.assert_eq(mode, pointer.DRAWING, "its outline is shown")
+            pointer.release(p, d, 200.0, 140.0)
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|200 140 100 60|", "dragged up and left")
+            pointer.set_tool(p, "square")
+            drag(p, d, 400.0, 100.0, 460.0, 120.0)
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|400 100 60 60|", "a square stays square")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("move a shape that is pressed, as the select tool would") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            pointer.set_tool(p, "circle")
+            drag(p, d, 100.0, 100.0, 130.0, 100.0)
+            spec.assert_str_eq(said(d, "count"), "0|1|", "no circle added")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 130 100 40|", "the square moved")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("draw a line on a drag, and a text on a click") callback {
+            d = doc.new()
+            p = pointer.new()
+            pointer.set_tool(p, "line")
+            spec.assert_str_eq(click(p, d, 100.0, 100.0), "drag to draw a line", "a click draws no line")
+            spec.assert_str_eq(drag(p, d, 100.0, 100.0, 200.0, 150.0), "", "a drag does")
+            spec.assert_str_eq(said(d, "get 1 points"), "0|100,100 200,150|", "from the press to the release")
+            pointer.set_tool(p, "text")
+            spec.assert_str_eq(click(p, d, 300.0, 200.0), "", "click")
+            spec.assert_str_eq("${said(d, "get 2 kind")} ${said(d, "get 2 text")}", "0|text| 0|Text|", "a text to reword")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("connect two shapes on a drag from one to the other") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 300 100 40")
+            pointer.set_tool(p, "connect")
+            pointer.press(p, d, 100.0, 100.0, 8.0)
+            pointer.move(p, d, 200.0, 100.0)
+            mode, _a, _b, _c, _e = pointer.ghost(p)
+            spec.assert_eq(mode, pointer.CONNECTING, "a line follows the pointer")
+            spec.assert_str_eq(pointer.release(p, d, 300.0, 100.0), "", "released on the circle")
+            spec.assert_str_eq("${said(d, "get 3 kind")} ${said(d, "get 3 from")} ${said(d, "get 3 to")} ${said(d, "get 3 route")}", "0|connector| 0|shape-1| 0|shape-2| 0|straight|", "joined")
+            spec.assert_str_eq(drag(p, d, 100.0, 100.0, 200.0, 300.0), "drag from one shape to another to connect them", "released on nothing")
+            spec.assert_str_eq(drag(p, d, 100.0, 100.0, 105.0, 105.0), "a connector joins two different shapes", "released on itself")
+            pointer.set_route(p, "elbow")
+            drag(p, d, 300.0, 100.0, 100.0, 100.0)
+            spec.assert_str_eq(said(d, "get 4 route"), "0|elbow|", "the route chosen for new connectors")
+            spec.assert_str_eq(drag(p, d, 500.0, 300.0, 100.0, 100.0), "", "a press on nothing starts nothing")
+            spec.assert_str_eq(said(d, "count"), "0|4|", "and adds nothing")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("keep to the tools there are") callback {
+            p = pointer.new()
+            spec.assert_str_eq(pointer.tool(p), "select", "select at first")
+            pointer.set_tool(p, "hexagon")
+            spec.assert_str_eq(pointer.tool(p), "select", "an unknown tool changes nothing")
+            pointer.set_route(p, "wavy")
+            spec.assert_str_eq(pointer.route(p), "straight", "nor an unknown route")
+            pointer.free(p)
+        }
+    }
+    spec.describe(fw, "the buttons") {
+        spec.it("delete, duplicate and reorder the selection, each as one undo") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "add triangle 300 100 40")
+            said(d, "connect 1 2")
+            spec.assert_str_eq(edit.delete(d), "nothing is selected", "nothing selected")
+            said(d, "select 1 4")
+            spec.assert_str_eq(edit.delete(d), "", "delete a shape and its connector, both selected")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-2 shape-3|", "both gone, the connector once")
+            spec.assert_str_eq(said(d, "undo"), "0||", "one undo")
+            spec.assert_str_eq(said(d, "count"), "0|4|", "brings both back")
+            said(d, "select 2 3")
+            spec.assert_str_eq(edit.duplicate(d), "", "duplicate")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-5 shape-6|", "the copies are selected")
+            spec.assert_str_eq(said(d, "get 5"), "0|circle 220 120 40|", "a step down and right")
+            said(d, "select 1 2")
+            spec.assert_str_eq(edit.order(d, "front"), "", "to the front")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-5 shape-3 shape-6 shape-4 shape-1 shape-2|", "both, keeping their own order")
+            spec.assert_str_eq(edit.order(d, "back"), "", "to the back")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-1 shape-2 shape-5 shape-3 shape-6 shape-4|", "keeping their order there too")
+            spec.assert_str_eq(said(d, "undo"), "0||", "one undo for both")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-5 shape-3 shape-6 shape-4 shape-1 shape-2|", "back at the front")
+            doc.free(d)
+        }
+        spec.it("group and ungroup the selection") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "select 1")
+            spec.assert_str_eq(edit.group(d), "a group needs two shapes or more", "one shape")
+            said(d, "select 1 2")
+            spec.assert_str_eq(edit.group(d), "", "group")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-3|", "the group is selected")
+            spec.assert_str_eq(edit.ungroup(d), "", "ungroup")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1 shape-2|", "its members are selected")
+            spec.assert_str_eq(edit.ungroup(d), "no group is selected", "no group")
+            doc.free(d)
+        }
+        spec.it("paint, line up, nudge and turn the selection") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 150 40")
+            said(d, "add line 10 300 100 300")
+            said(d, "select all")
+            spec.assert_str_eq(edit.style(d, "fill", "#ff0000"), "", "fill")
+            spec.assert_str_eq("${said(d, "get 1 fill")} ${said(d, "get 3 fill")}", "0|#ff0000| 0|#ff0000|", "on all of them")
+            spec.assert_str_eq(edit.style(d, "arrow", "end"), "", "an arrow goes on those that have arrows")
+            spec.assert_str_eq(said(d, "get 3 arrow"), "0|end|", "the line")
+            said(d, "select 1 2")
+            spec.assert_str_eq(edit.style(d, "arrow", "end"), "only a line, polyline or connector has arrows", "none of these has")
+            spec.assert_str_eq(edit.align(d, "top"), "", "align")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|180 80 40 40|", "tops level")
+            spec.assert_str_eq(edit.nudge(d, 5.0, 0.0), "", "nudge")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 105 100 40|", "moved")
+            spec.assert_str_eq(edit.turn(d, 15.0), "", "turn")
+            spec.assert_str_eq(edit.turn(d, 15.0), "", "and again")
+            spec.assert_str_eq(said(d, "get 1 angle"), "0|30|", "turned twice")
+            spec.assert_str_eq(edit.distribute(d, "horizontal"), "distribute needs three shapes or more", "two cannot be spread")
+            said(d, "select none")
+            spec.assert_str_eq(edit.nudge(d, 1.0, 1.0), "nothing is selected", "nothing selected")
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

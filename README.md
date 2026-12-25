@@ -135,11 +135,13 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   ```
 
 - **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
-  is a small structured-drawing application (squares, circles and
-  triangles on a canvas, saved as a text file), built with aether-ui, that
-  embeds the compiled library. `draw --port:draw shapes.txt` opens it,
+  is a vector diagramming tool (shapes, lines, paths, text, connectors
+  that follow what they join, groups, a back-to-front order, undo; any SVG
+  opened, SVG saved), built with aether-ui and painted with its AeVG, that
+  embeds the compiled library. Scripts query and change all of it.
+  `draw --port:draw flow.svg` opens it,
   listening for Rexx at port `draw` (40406) with the key in `DRAW_KEY`;
-  `draw shapes.txt row.rexx` also runs a script in it. `make draw` needs an
+  `draw flow.svg flowchart.rexx` also runs a script in it. `make draw` needs an
   aether-ui checkout beside this one.
 
 - **Remote: Rexx from one process to another.** While Draw runs, scripts in
@@ -445,13 +447,16 @@ surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
 22.04, with Valgrind) was last run on 0.1002.0; on 0.1023.0 `make test`
 and `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 11 drawing specs, 18 remote
-session and protocol specs, and 47 process checks with Draw headless; with
-sae and spraedsheet built beside this checkout, `make remote-sheet-test`
-adds 11. All pass on 0.1020.0, macOS arm64; `make remote-test` also passes
-on Linux GTK4 (CachyOS, under Xvfb). Draw's window has been checked
-through aether-ui's test driver (clicks, a drag, a script run in it, a
-remote command and Save); that check is not automated.
+**Examples.** `make remote-test` runs Draw's 77 specs (40 for the drawing
+and its commands, 13 for the pointer and buttons, 18 for SVG, 6 for the
+painted pixels), 18 remote session and protocol specs, and 61 process
+checks with Draw headless; `make draw-window-test` drives Draw's window
+through aether-ui's test driver under Xvfb, 17 checks. These pass on
+0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14), against aether-ui
+f37794e; they have not been run on macOS since Draw became a diagramming
+tool (2026-12-25). With sae and spraedsheet built beside this checkout,
+`make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
+that change.
 
 **Documents.** [design.md](docs/design.md),
 [compatibility-baseline.md](docs/compatibility-baseline.md),

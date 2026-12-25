@@ -1,0 +1,717 @@
+// Reading an SVG file into the drawing, on aether-ui's AeVG: its SVG
+// parser (vg.svg.parser) gives the elements, its path normalizer
+// (vg.svg.normalizer) brings any path, arcs and relative commands
+// included, down to M, L, C and Z, and its transform parser
+// (vg.geom.transform) reads `transform`. What is here is only the step
+// AeVG's own loader does not have: making objects that can be edited
+// (doc.ae) of them, where the loader paints them.
+//
+// A file Draw wrote (svgout.ae) comes back as the drawing it was: kinds,
+// labels, groups, connectors still joined. Any other SVG comes in as far
+// as the drawing has words for it:
+//
+//   rect circle ellipse line polyline polygon path text   an object each
+//   g                             a group, when it holds two objects or more
+//   transform, on any of them     moved, scaled and turned shapes stay
+//                                 shapes; a skew makes a shape a path
+//   fill stroke stroke-width opacity, as attributes or in style="..."
+//
+// and no further: gradients and patterns (painted grey), <use>, <image>,
+// clipping, masks, filters, <style> sheets and text on a path are left
+// out, and load says how many of which. A text's own words come before
+// its tspans' (see words_of). Objects are numbered afresh.
+import std.floatarr
+import std.intarr
+import std.list
+import std.map
+import std.math
+import std.string
+import examples.draw.doc
+import examples.draw.geom
+import vg.svg.parser
+import vg.svg.normalizer
+import vg.geom.transform
+import vg.grammar.utils
+
+exports(load, is_svg)
+
+struct Load {
+    d: ptr
+    ids: ptr        // the file's ids -> the numbers given here, as text
+    joins: string   // connectors to join once everything is read: "N FROM TO" lines
+    skipped: string // the tags left out, a word each
+    grey: int       // paints that could not be kept
+}
+
+// What an element inherits: where it is, and how it is painted.
+struct Ctx {
+    m: ptr          // six numbers a b c d e f: x' = a x + c y + e, y' = b x + d y + f
+    fill: string
+    stroke: string
+    width: float
+    opacity: float
+    font: float
+}
+
+// Whether text looks like an SVG document.
+is_svg(text: string) -> bool { return string.contains(text, "<svg") == 1 }
+
+// ---- matrices ---------------------------------------------------------------
+
+mat(a: float, b: float, c: float, d: float, e: float, f: float) -> ptr {
+    m = floatarr.floatarr_new_raw(6)
+    floatarr.floatarr_set_raw(m, 0, a)
+    floatarr.floatarr_set_raw(m, 1, b)
+    floatarr.floatarr_set_raw(m, 2, c)
+    floatarr.floatarr_set_raw(m, 3, d)
+    floatarr.floatarr_set_raw(m, 4, e)
+    floatarr.floatarr_set_raw(m, 5, f)
+    return m
+}
+
+g(m: ptr, i: int) -> float { return floatarr.floatarr_get_raw(m, i) }
+
+// p then t: the matrix that applies t first, then p.
+mul(p: ptr, t: ptr) -> ptr {
+    return mat(g(p, 0) * g(t, 0) + g(p, 2) * g(t, 1), g(p, 1) * g(t, 0) + g(p, 3) * g(t, 1),
+        g(p, 0) * g(t, 2) + g(p, 2) * g(t, 3), g(p, 1) * g(t, 2) + g(p, 3) * g(t, 3),
+        g(p, 0) * g(t, 4) + g(p, 2) * g(t, 5) + g(p, 4), g(p, 1) * g(t, 4) + g(p, 3) * g(t, 5) + g(p, 5))
+}
+
+apply(m: ptr, x: float, y: float) -> (float, float) {
+    return g(m, 0) * x + g(m, 2) * y + g(m, 4), g(m, 1) * x + g(m, 3) * y + g(m, 5)
+}
+
+small(v: float) -> bool { return v < 0.0001 && v > -0.0001 }
+
+// How much a matrix scales lengths, on average.
+scale_of(m: ptr) -> float {
+    det = g(m, 0) * g(m, 3) - g(m, 1) * g(m, 2)
+    if det < 0.0 { det = 0.0 - det }
+    return math.math_sqrt(det)
+}
+
+// 0: moves and scales only, the right way up. 1: also turns, scaling the
+// same both ways, so a box stays a box. 2: anything else (skew, flip).
+kind_of(m: ptr) -> int {
+    if small(g(m, 1)) && small(g(m, 2)) && g(m, 0) > 0.0 && g(m, 3) > 0.0 { return 0 }
+    if small(g(m, 0) - g(m, 3)) && small(g(m, 1) + g(m, 2)) { return 1 }
+    return 2
+}
+
+// The turn in a kind 1 matrix, in degrees clockwise.
+turn_of(m: ptr) -> float {
+    return geom.norm_angle(math.math_atan2(g(m, 1), g(m, 0)) * 180.0 / 3.14159265358979)
+}
+
+// An element's own transform attribute as a matrix.
+own_matrix(text: string) -> ptr {
+    if string.trim(text) == "" { return mat(1.0, 0.0, 0.0, 1.0, 0.0, 0.0) }
+    t = transform.parse_transform(text)
+    return mat(transform.affine_a(t), transform.affine_b(t), transform.affine_c(t), transform.affine_d(t),
+        transform.affine_e(t), transform.affine_f(t))
+}
+
+// ---- attributes and paint -----------------------------------------------------
+
+// An attribute, or the same property in the element's style="...".
+attr(node: ptr, name: string) -> string {
+    styled = parser.node_attr(node, "style")
+    if styled != "" {
+        props = utils.parse_style_attr(styled)
+        v, err = map.get_string(props, name)
+        if err == "" && v != null {
+            out = string.copy(v)
+            map.map_free(props)
+            return out
+        }
+        map.map_free(props)
+    }
+    return parser.node_attr(node, name)
+}
+
+// A number from an attribute, `otherwise` when it is absent or not one.
+number(node: ptr, name: string, otherwise: float) -> float {
+    text = string.trim(attr(node, name))
+    if text == "" { return otherwise }
+    return utils.parse_length_to_px(text)
+}
+
+hex2(v: int) -> string {
+    digits = "0123456789abcdef"
+    n = v
+    if n < 0 { n = 0 }
+    if n > 255 { n = 255 }
+    return "${string.substring(digits, n / 16, n / 16 + 1)}${string.substring(digits, n % 16, n % 16 + 1)}"
+}
+
+// One of rgb()'s three parts, a number or a percentage, as 0..255.
+channel(text: string) -> int {
+    t = string.trim(text)
+    if string.ends_with(t, "%") == 1 {
+        v, err = string.to_float(string.substring(t, 0, string.length(t) - 1))
+        if err != "" { return 0 }
+        return (v * 2.55 + 0.5) as int
+    }
+    v, err = string.to_float(t)
+    if err != "" { return 0 }
+    return (v + 0.5) as int
+}
+
+// A paint as the drawing keeps one. What it has no word for (a gradient,
+// a pattern) is grey, and counted.
+colour(L: *Load, given: string) -> string {
+    v = string.to_lower(string.trim(given))
+    if v == "none" || v == "transparent" { return "none" }
+    if v == "currentcolor" { return "#000000" }
+    if string.starts_with(v, "rgb(") == 1 && string.ends_with(v, ")") == 1 {
+        parts = string.split(string.substring(v, 4, string.length(v) - 1), ",")
+        out = "#888888"
+        if string.string_array_size(parts) == 3 {
+            out = "#${hex2(channel(string.string_array_get(parts, 0)))}${hex2(channel(string.string_array_get(parts, 1)))}${hex2(channel(string.string_array_get(parts, 2)))}"
+        }
+        string.string_array_free(parts)
+        return out
+    }
+    if geom.colour_ok(v) { return v }
+    L.grey = L.grey + 1
+    return "#888888"
+}
+
+// What a child of `node` inherits from it, given what `node` inherited.
+inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
+    c = heap.new(Ctx)
+    t = own_matrix(parser.node_attr(node, "transform"))
+    c.m = mul(from.m, t)
+    floatarr.floatarr_free(t)
+    c.fill = from.fill
+    c.stroke = from.stroke
+    c.width = from.width
+    c.opacity = from.opacity
+    c.font = from.font
+    if attr(node, "fill") != "" { c.fill = colour(L, attr(node, "fill")) }
+    if attr(node, "stroke") != "" { c.stroke = colour(L, attr(node, "stroke")) }
+    c.width = number(node, "stroke-width", c.width)
+    c.opacity = c.opacity * number(node, "opacity", 1.0)
+    if attr(node, "font-size") != "" { c.font = utils.parse_font_size(attr(node, "font-size")) }
+    return c
+}
+
+release(c: *Ctx) {
+    floatarr.floatarr_free(c.m)
+    heap.free(c)
+}
+
+// Give a new object the paint its element came with.
+dress(L: *Load, id: int, node: ptr, c: *Ctx) {
+    if id == 0 { return }
+    opacity = c.opacity
+    // The drawing has one opacity an object: a fill's own goes into it
+    // when nothing else is drawn.
+    if c.stroke == "none" { opacity = opacity * number(node, "fill-opacity", 1.0) }
+    if opacity < 0.0 { opacity = 0.0 }
+    if opacity > 1.0 { opacity = 1.0 }
+    width = c.width * scale_of(c.m)
+    if width > 100.0 { width = 100.0 }
+    doc.set_prop(L.d, id, "fill", c.fill)
+    doc.set_prop(L.d, id, "stroke", c.stroke)
+    doc.set_prop(L.d, id, "width", geom.num(width))
+    doc.set_prop(L.d, id, "opacity", geom.num(opacity))
+    label = plain(parser.node_attr(node, "data-label"))
+    if label != "" { doc.set_prop(L.d, id, "text", label) }
+    arrow = parser.node_attr(node, "data-arrow")
+    if arrow != "" { doc.set_prop(L.d, id, "arrow", arrow) }
+    name = parser.node_attr(node, "id")
+    if name != "" { map.map_put(L.ids, name, string.from_int(id)) }
+}
+
+// ---- shapes -------------------------------------------------------------------
+
+// A path's `d` from its normalized commands, with every point put
+// through `m`; when the matrix turns (kind 1), the points are left
+// unturned about their centre, and the turn is returned for the object
+// to carry. Returns (d, angle).
+placed_path(d_text: string, m: ptr) -> (string, float) {
+    cmds = normalizer.normalize_path_to_list(d_text)
+    n = list.list_size(cmds)
+    // The centre of the points as given, which the turn is about.
+    seen = false
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    for (i = 0; i < n; i++) {
+        args = normalizer.cmd_args(list.list_get_raw(cmds, i))
+        for (k = 0; k + 1 < floatarr.floatarr_size(args); k = k + 2) {
+            x = floatarr.floatarr_get_raw(args, k)
+            y = floatarr.floatarr_get_raw(args, k + 1)
+            if !seen || x < x0 { x0 = x }
+            if !seen || x > x1 { x1 = x }
+            if !seen || y < y0 { y0 = y }
+            if !seen || y > y1 { y1 = y }
+            seen = true
+        }
+    }
+    angle = 0.0
+    if kind_of(m) == 1 { angle = turn_of(m) }
+    cx, cy = apply(m, (x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    out = ""
+    for (i = 0; i < n; i++) {
+        cmd = list.list_get_raw(cmds, i)
+        args = normalizer.cmd_args(cmd)
+        if i > 0 { out = "${out} " }
+        out = "${out}${string.from_char(normalizer.cmd_type(cmd))}"
+        for (k = 0; k + 1 < floatarr.floatarr_size(args); k = k + 2) {
+            x, y = apply(m, floatarr.floatarr_get_raw(args, k), floatarr.floatarr_get_raw(args, k + 1))
+            x, y = geom.rot(x, y, cx, cy, 0.0 - angle)
+            out = "${out} ${geom.num(x)} ${geom.num(y)}"
+        }
+    }
+    normalizer.commands_free(cmds)
+    return out, angle
+}
+
+// Add a path from any SVG `d`, placed by `m`. Returns its number, 0 for none.
+add_path(L: *Load, d_text: string, m: ptr) -> int {
+    placed, angle = placed_path(d_text, m)
+    id, why = doc.add_path(L.d, placed)
+    if why != "" { return 0 }
+    if angle != 0.0 { doc.rotate(L.d, id, angle) }
+    return id
+}
+
+// Add a box the file gave as left, top, width, height, placed by `m`. A
+// matrix that would make it no longer a box makes it a path.
+add_box(L: *Load, kind: string, x: float, y: float, w: float, h: float, m: ptr) -> int {
+    if w <= 0.0 || h <= 0.0 { return 0 }
+    how = kind_of(m)
+    if how == 2 {
+        if kind == "circle" || kind == "ellipse" {
+            return add_path(L, "M ${x} ${y + h / 2.0} A ${w / 2.0} ${h / 2.0} 0 1 0 ${x + w} ${y + h / 2.0} A ${w / 2.0} ${h / 2.0} 0 1 0 ${x} ${y + h / 2.0} Z", m)
+        }
+        if kind == "triangle" { return add_path(L, "M ${x + w / 2.0} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z", m) }
+        if kind == "diamond" {
+            return add_path(L, "M ${x + w / 2.0} ${y} L ${x + w} ${y + h / 2.0} L ${x + w / 2.0} ${y + h} L ${x} ${y + h / 2.0} Z", m)
+        }
+        return add_path(L, "M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z", m)
+    }
+    cx, cy = apply(m, x + w / 2.0, y + h / 2.0)
+    sx = g(m, 0)
+    sy = g(m, 3)
+    if how == 1 {
+        sx = scale_of(m)
+        sy = sx
+    }
+    // What was one size both ways may no longer be.
+    made = kind
+    if !small(w * sx - h * sy) {
+        if kind == "circle" { made = "ellipse" }
+        if kind == "square" { made = "rect" }
+    }
+    id, why = doc.add_box(L.d, made, cx - w * sx / 2.0, cy - h * sy / 2.0, w * sx, h * sy)
+    if why != "" { return 0 }
+    if how == 1 { doc.rotate(L.d, id, turn_of(m)) }
+    return id
+}
+
+// The numbers in a points="..." attribute, or a viewBox: separated by
+// blanks, commas or both.
+points(text: string) -> ptr {
+    len = string.length(text)
+    all = floatarr.floatarr_new_raw(len / 2 + 1)
+    count = 0
+    i = 0
+    while i < len {
+        while i < len && (string.char_at(text, i) <= 32 || string.char_at(text, i) == 44) { i = i + 1 }
+        start = i
+        while i < len && string.char_at(text, i) > 32 && string.char_at(text, i) != 44 { i = i + 1 }
+        if i > start {
+            v, err = string.to_float(string.substring(text, start, i))
+            if err == "" {
+                floatarr.floatarr_set_raw(all, count, v)
+                count = count + 1
+            }
+        }
+    }
+    out = floatarr.floatarr_new_raw(count - count % 2)
+    for (k = 0; k < floatarr.floatarr_size(out); k++) { floatarr.floatarr_set_raw(out, k, floatarr.floatarr_get_raw(all, k)) }
+    floatarr.floatarr_free(all)
+    return out
+}
+
+// Text as it was before it was written into XML: the five named
+// entities and numbered characters below 128. (The parser leaves them.)
+plain(text: string) -> string {
+    if string.contains(text, "&") != 1 { return text }
+    out = ""
+    len = string.length(text)
+    i = 0
+    while i < len {
+        c = string.char_at(text, i)
+        end = string.index_of_from(text, ";", i)
+        took = false
+        if c == 38 && end > i && end - i <= 6 {
+            name = string.substring(text, i + 1, end)
+            took = true
+            if name == "amp" { out = "${out}&" }
+            else if name == "lt" { out = "${out}<" }
+            else if name == "gt" { out = "${out}>" }
+            else if name == "quot" { out = "${out}\"" }
+            else if name == "apos" { out = "${out}'" }
+            else if string.starts_with(name, "#") == 1 {
+                code, err = string.to_int(string.substring(name, 1, string.length(name)))
+                if err == "" && code >= 32 && code < 127 { out = "${out}${string.from_char(code)}" } else { took = false }
+            } else { took = false }
+        }
+        if took { i = end + 1 } else {
+            out = "${out}${string.from_char(c)}"
+            i = i + 1
+        }
+    }
+    return out
+}
+
+// Add a line, polyline or polygon from its points as the file gave them
+// (taken as this function's own), placed by `m`.
+add_points(L: *Load, kind: string, pts: ptr, m: ptr) -> int {
+    n = floatarr.floatarr_size(pts) / 2
+    if n < 2 || (kind == "polygon" && n < 3) {
+        floatarr.floatarr_free(pts)
+        return 0
+    }
+    x0 = floatarr.floatarr_get_raw(pts, 0)
+    y0 = floatarr.floatarr_get_raw(pts, 1)
+    x1 = x0
+    y1 = y0
+    for (i = 1; i < n; i++) {
+        x = floatarr.floatarr_get_raw(pts, i * 2)
+        y = floatarr.floatarr_get_raw(pts, i * 2 + 1)
+        if x < x0 { x0 = x }
+        if x > x1 { x1 = x }
+        if y < y0 { y0 = y }
+        if y > y1 { y1 = y }
+    }
+    angle = 0.0
+    if kind_of(m) == 1 { angle = turn_of(m) }
+    cx, cy = apply(m, (x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    for (i = 0; i < n; i++) {
+        x, y = apply(m, floatarr.floatarr_get_raw(pts, i * 2), floatarr.floatarr_get_raw(pts, i * 2 + 1))
+        x, y = geom.rot(x, y, cx, cy, 0.0 - angle)
+        floatarr.floatarr_set_raw(pts, i * 2, x)
+        floatarr.floatarr_set_raw(pts, i * 2 + 1, y)
+    }
+    id, why = doc.add_points(L.d, kind, pts)
+    if why != "" { return 0 }
+    if angle != 0.0 { doc.rotate(L.d, id, angle) }
+    return id
+}
+
+// A text element's words on one line: its own, then its tspans'. (The
+// parser gives an element's own words together, so words written after
+// a tspan come before it here.)
+words_of(node: ptr) -> string {
+    out = plain(parser.node_text(node))
+    for (i = 0; i < parser.node_child_count(node); i++) {
+        out = "${out} ${words_of(parser.node_child_at(node, i))}"
+    }
+    flat = ""
+    gap = true
+    for (i = 0; i < string.length(out); i++) {
+        c = string.char_at(out, i)
+        if c <= 32 {
+            if !gap { flat = "${flat} " }
+            gap = true
+        } else {
+            flat = "${flat}${string.from_char(c)}"
+            gap = false
+        }
+    }
+    return string.trim(flat)
+}
+
+add_text(L: *Load, node: ptr, c: *Ctx) -> int {
+    words = words_of(node)
+    if words == "" { return 0 }
+    if string.length(words) > 500 { words = string.substring(words, 0, 500) }
+    size = c.font * scale_of(c.m)
+    if size < 4.0 { size = 4.0 }
+    if size > 200.0 { size = 200.0 }
+    id, why = doc.add_text(L.d, 0.0, 0.0, words)
+    if why != "" { return 0 }
+    doc.set_prop(L.d, id, "font", geom.num(size))
+    s = doc.shape(L.d, id)
+    w = doc.s_w(s)
+    h = doc.s_h(s)
+    // The file gives the start of the baseline; the drawing keeps the box.
+    left, base = apply(c.m, number(node, "x", 0.0), number(node, "y", 0.0))
+    anchor = attr(node, "text-anchor")
+    if anchor == "middle" { left = left - w / 2.0 }
+    if anchor == "end" { left = left - w }
+    doc.move_to(L.d, id, left + w / 2.0, base - size + h / 2.0)
+    if kind_of(c.m) == 1 { doc.rotate(L.d, id, turn_of(c.m)) }
+    return id
+}
+
+// The kind an element is to be, from what Draw wrote on it when that fits
+// the element, otherwise from the element.
+kind_for(node: ptr, tag: string, w: float, h: float) -> string {
+    said = parser.node_attr(node, "data-kind")
+    if tag == "rect" {
+        if said == "square" { return "square" }
+        return "rect"
+    }
+    if tag == "polygon" {
+        if said == "triangle" || said == "diamond" { return said }
+        return "polygon"
+    }
+    if said == "circle" || (said == "" && small(w - h)) { return "circle" }
+    return "ellipse"
+}
+
+skip(L: *Load, tag: string) { L.skipped = "${L.skipped}${tag} " }
+
+// Whether an element is left out without a word: it draws nothing itself,
+// or Draw drew it for another object and will draw it again.
+silent(node: ptr, tag: string) -> bool {
+    if parser.node_has_attr(node, "data-part-of") == 1 { return true }
+    if attr(node, "display") == "none" || attr(node, "visibility") == "hidden" { return true }
+    return tag == "defs" || tag == "title" || tag == "desc" || tag == "metadata" || string.contains(tag, ":") == 1 ||
+        tag == "linearGradient" || tag == "radialGradient" || tag == "pattern" || tag == "marker" || tag == "symbol" ||
+        tag == "clipPath" || tag == "mask" || tag == "filter" || tag == "script" || tag == ""
+}
+
+// Read one element and everything in it. Returns the numbers of the
+// objects it made at its own level, each followed by a space.
+walk(L: *Load, node: ptr, from: *Ctx) -> string {
+    tag = parser.node_tag(node)
+    if silent(node, tag) { return "" }
+    c = inherit(L, node, from)
+    id = 0
+    made = ""
+    if tag == "g" || tag == "svg" || tag == "a" || tag == "switch" {
+        if tag == "svg" {
+            // A nested <svg> is placed by its x and y.
+            t = mat(1.0, 0.0, 0.0, 1.0, number(node, "x", 0.0), number(node, "y", 0.0))
+            placed = mul(c.m, t)
+            floatarr.floatarr_free(t)
+            floatarr.floatarr_free(c.m)
+            c.m = placed
+        }
+        for (i = 0; i < parser.node_child_count(node); i++) { made = "${made}${walk(L, parser.node_child_at(node, i), c)}" }
+        parts = string.split(string.trim(made), " ")
+        n = string.string_array_size(parts)
+        if tag == "g" && n >= 2 {
+            ids = intarr.intarr_new_raw(n)
+            for (i = 0; i < n; i++) {
+                member, _e = string.to_int(string.string_array_get(parts, i))
+                intarr.intarr_set_raw(ids, i, member)
+            }
+            gid, why = doc.group(L.d, ids)
+            intarr.intarr_free(ids)
+            if why == "" {
+                made = "${gid} "
+                name = parser.node_attr(node, "id")
+                if name != "" { map.map_put(L.ids, name, string.from_int(gid)) }
+            }
+        }
+        string.string_array_free(parts)
+        release(c)
+        return made
+    }
+    if parser.node_attr(node, "data-kind") == "connector" {
+        id = doc.connect_later(L.d, parser.node_attr(node, "data-route"))
+        L.joins = "${L.joins}${id} ${parser.node_attr(node, "data-from")} ${parser.node_attr(node, "data-to")}\n"
+    } else if tag == "rect" {
+        w = number(node, "width", 0.0)
+        h = number(node, "height", 0.0)
+        id = add_box(L, kind_for(node, tag, w, h), number(node, "x", 0.0), number(node, "y", 0.0), w, h, c.m)
+        rx = number(node, "rx", number(node, "ry", 0.0))
+        if id != 0 && rx > 0.0 { doc.set_prop(L.d, id, "rx", geom.num(rx * scale_of(c.m))) }
+    } else if tag == "circle" || tag == "ellipse" {
+        rx = number(node, "rx", number(node, "r", 0.0))
+        ry = number(node, "ry", number(node, "r", 0.0))
+        id = add_box(L, kind_for(node, tag, rx, ry), number(node, "cx", 0.0) - rx, number(node, "cy", 0.0) - ry, rx * 2.0, ry * 2.0, c.m)
+    } else if tag == "line" {
+        p = floatarr.floatarr_new_raw(4)
+        floatarr.floatarr_set_raw(p, 0, number(node, "x1", 0.0))
+        floatarr.floatarr_set_raw(p, 1, number(node, "y1", 0.0))
+        floatarr.floatarr_set_raw(p, 2, number(node, "x2", 0.0))
+        floatarr.floatarr_set_raw(p, 3, number(node, "y2", 0.0))
+        id = add_points(L, "line", p, c.m)
+    } else if tag == "polyline" {
+        id = add_points(L, "polyline", points(parser.node_attr(node, "points")), c.m)
+    } else if tag == "polygon" {
+        kind = kind_for(node, tag, 0.0, 0.0)
+        p = points(parser.node_attr(node, "points"))
+        if kind == "polygon" { id = add_points(L, kind, p, c.m) }
+        else {
+            // A triangle or diamond Draw wrote: its box is its points'.
+            x0 = floatarr.floatarr_get_raw(p, 0)
+            y0 = floatarr.floatarr_get_raw(p, 1)
+            x1 = x0
+            y1 = y0
+            for (i = 1; i < floatarr.floatarr_size(p) / 2; i++) {
+                x = floatarr.floatarr_get_raw(p, i * 2)
+                y = floatarr.floatarr_get_raw(p, i * 2 + 1)
+                if x < x0 { x0 = x }
+                if x > x1 { x1 = x }
+                if y < y0 { y0 = y }
+                if y > y1 { y1 = y }
+            }
+            floatarr.floatarr_free(p)
+            id = add_box(L, kind, x0, y0, x1 - x0, y1 - y0, c.m)
+        }
+    } else if tag == "path" {
+        id = add_path(L, parser.node_attr(node, "d"), c.m)
+    } else if tag == "text" {
+        id = add_text(L, node, c)
+    } else {
+        skip(L, tag)
+        release(c)
+        return ""
+    }
+    if id == 0 { skip(L, tag) }
+    dress(L, id, node, c)
+    release(c)
+    if id == 0 { return "" }
+    return "${id} "
+}
+
+// "2 image, 1 use" from "image use image ".
+tally(skipped: string) -> string {
+    parts = string.split(string.trim(skipped), " ")
+    n = string.string_array_size(parts)
+    out = ""
+    for (i = 0; i < n; i++) {
+        tag = string.string_array_get(parts, i)
+        first = true
+        count = 0
+        for (k = 0; k < n; k++) {
+            if string.string_array_get(parts, k) == tag {
+                count = count + 1
+                if k < i { first = false }
+            }
+        }
+        if first && tag != "" {
+            if out != "" { out = "${out}, " }
+            out = "${out}${count} ${tag}"
+        }
+    }
+    string.string_array_free(parts)
+    return out
+}
+
+// The file's viewBox as four numbers; (0, 0, 0, 0, false) when it has none.
+view_box(root: ptr) -> (float, float, float, float, bool) {
+    p = points(parser.node_attr(root, "viewBox"))
+    if floatarr.floatarr_size(p) != 4 || floatarr.floatarr_get_raw(p, 2) <= 0.0 || floatarr.floatarr_get_raw(p, 3) <= 0.0 {
+        floatarr.floatarr_free(p)
+        return 0.0, 0.0, 0.0, 0.0, false
+    }
+    x = floatarr.floatarr_get_raw(p, 0)
+    y = floatarr.floatarr_get_raw(p, 1)
+    w = floatarr.floatarr_get_raw(p, 2)
+    h = floatarr.floatarr_get_raw(p, 3)
+    floatarr.floatarr_free(p)
+    return x, y, w, h, true
+}
+
+// Replace the drawing with what `svg` holds. Returns (error, note): on an
+// error the drawing is left empty; the note says what the file had that
+// the drawing has no word for, "" when it kept everything.
+load(d: @keep ptr, svg: string) -> (string, string) {
+    doc.clear(d)
+    if !is_svg(svg) { return "not an SVG file: it has no <svg>", "" }
+    root = parser.parse_svg(svg)
+    if parser.node_tag(root) != "svg" {
+        parser.node_free(root)
+        return "not an SVG file: it has no <svg>", ""
+    }
+    // The page is the file's width and height, or its viewBox's, and the
+    // viewBox is fitted to it.
+    vx, vy, vw, vh, boxed = view_box(root)
+    pw = number(root, "width", vw)
+    ph = number(root, "height", vh)
+    if string.contains(parser.node_attr(root, "width"), "%") == 1 { pw = vw }
+    if string.contains(parser.node_attr(root, "height"), "%") == 1 { ph = vh }
+    if pw <= 0.0 { pw = doc.WIDTH * 1.0 }
+    if ph <= 0.0 { ph = doc.HEIGHT * 1.0 }
+    fit = 1.0
+    if boxed {
+        fit = pw / vw
+        if ph / vh < fit { fit = ph / vh }
+    }
+    // Kept within what a page may be.
+    if pw > 4000.0 || ph > 4000.0 {
+        down = 4000.0 / pw
+        if 4000.0 / ph < down { down = 4000.0 / ph }
+        pw = pw * down
+        ph = ph * down
+        fit = fit * down
+    }
+    if pw < 16.0 { pw = 16.0 }
+    if ph < 16.0 { ph = 16.0 }
+    doc.set_page(d, pw, ph)
+
+    L = heap.new(Load)
+    L.d = d
+    L.ids = map.map_new()
+    L.joins = ""
+    L.skipped = ""
+    L.grey = 0
+    top = heap.new(Ctx)
+    top.m = mat(fit, 0.0, 0.0, fit, 0.0 - vx * fit, 0.0 - vy * fit)
+    top.fill = "#000000"
+    top.stroke = "none"
+    top.width = 1.0
+    top.opacity = 1.0
+    top.font = 16.0
+    base = inherit(L, root, top)
+    // The root's own transform does not apply to it; its paint is inherited.
+    floatarr.floatarr_free(base.m)
+    base.m = geom.pts_copy(top.m)
+    doc.set_lenient(d, true)
+    for (i = 0; i < parser.node_child_count(root); i++) { walk(L, parser.node_child_at(root, i), base) }
+    // Connectors, now that everything they join is here; one whose ends
+    // are not in the file is left out.
+    lines = string.split(L.joins, "\n")
+    for (i = 0; i < string.string_array_size(lines); i++) {
+        parts = string.split(string.string_array_get(lines, i), " ")
+        if string.string_array_size(parts) == 3 {
+            id, _e = string.to_int(string.string_array_get(parts, 0))
+            from, ferr = map.get_string(L.ids, string.string_array_get(parts, 1))
+            to, terr = map.get_string(L.ids, string.string_array_get(parts, 2))
+            why = "its ends are not in the file"
+            if ferr == "" && terr == "" && from != null && to != null {
+                a, _ae = string.to_int(from)
+                b, _be = string.to_int(to)
+                why = doc.join(d, id, a, b)
+            }
+            if why != "" {
+                doc.remove(d, id)
+                skip(L, "connector")
+            }
+        } else if string.string_array_size(parts) > 1 {
+            id, _e = string.to_int(string.string_array_get(parts, 0))
+            doc.remove(d, id)
+            skip(L, "connector")
+        }
+        string.string_array_free(parts)
+    }
+    string.string_array_free(lines)
+    doc.set_lenient(d, false)
+    doc.select_none(d)
+
+    note = tally(L.skipped)
+    if note != "" { note = "left out: ${note}" }
+    if L.grey > 0 {
+        if note != "" { note = "${note}; " }
+        note = "${note}${L.grey} gradient or pattern paints shown grey"
+    }
+    release(base)
+    release(top)
+    map.map_free(L.ids)
+    heap.free(L)
+    parser.node_free(root)
+    return "", note
+}

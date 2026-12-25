@@ -1,8 +1,10 @@
 #!/bin/sh
-# Draw's window, driven as a person would: buttons pressed and the canvas
-# clicked and dragged through aether-ui's test driver, on a virtual
-# display on Linux and the real one on macOS and Windows, then the saved SVG read back. Needs Draw built with the driver
-# (`make draw-window-test` does that), python3 and, on Linux, xvfb-run.
+# Draw's window, driven as a person would: the icon strip, the menus and
+# the canvases clicked and dragged through aether-ui's test driver, then
+# the saved SVG read back. On Linux the window is on a virtual display
+# (xvfb-run); on macOS and Windows it shows on the desktop while the checks
+# run. Needs Draw built with the driver (`make draw-window-test` does that)
+# and python3.
 #   tools/test_draw_window.sh build/draw/draw
 # Exits 3 when it cannot run here, non-zero if any check differs.
 set -u

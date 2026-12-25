@@ -487,16 +487,17 @@ on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
 aether-ui ef0f45c (2026-12-25). Nothing of the icon strip, the menus by
 setting, names, the properties overlay or the Objects table has been run on
 macOS or Windows. What was measured there is the version before this
-one (79 specs, 66 process checks, 30 window checks): all passing on
-macOS arm64 and on CachyOS (GTK 4.24), with the native Open and Save
-dialogs checked by hand on macOS only; on Windows 11 (MSYS2), with
-`LIBEXT=dll` given by hand, the window's 30 checks passed and
-`make remote-test` failed 1 remote spec and 4 process checks (the time
-limit reached before the step limit, and native paths where the expected
-text had the shell's). The Makefile now sets `LIBEXT` under MSYS2 and the
-tests allow for both; neither change has been run on Windows, a courier
-path there still mixes `\` and `/` in one expected line, and the engine's
-own `make test` has not run on Windows. With sae and spraedsheet built beside this checkout,
+one (79 specs, 66 process checks, 30 window checks): all passing on macOS
+arm64, the window test on the real AppKit window, and on CachyOS (GTK
+4.24), with the native Open and Save dialogs checked by hand on macOS
+only. On Windows 11 (MSYS2) the Makefile builds and the engine's 628
+native specs pass, `make test` failing one Python case (`number_text`:
+MinGW's `pow(10, 300)` is a few ulps off); of that earlier version the
+window's 30 checks passed and `make remote-test` failed 1 remote spec and
+4 process checks (the time limit reached before the step limit, and native
+paths where the expected text had the shell's). The tests now allow for
+both, which has not been run on Windows, and a courier path there still
+mixes `\` and `/` in one expected line. With sae and spraedsheet built beside this checkout,
 `make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
 that change.
 

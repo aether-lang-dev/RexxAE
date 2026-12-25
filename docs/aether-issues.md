@@ -22,6 +22,22 @@ proxy destination under the effective sandbox. A public permission-check API
 would also remove the adapter's dependency on an internal runtime symbol.
 No upstream issue has been filed for this follow-up.
 
+## Open: aether-ui has no way to take a menu bar away
+
+Draw's `menu-bar` setting (examples/draw) chooses between a menu bar and
+buttons that open rectangles of buttons. It takes effect at the next start
+because aether-ui (ef0f45c) can attach a menu bar (`attach_menu_bar`,
+`attach_menu_bar_to_window`) and cannot detach or hide one: there is no
+`detach_menu_bar`, and the bar's widget handle is not given back, so
+`set_hidden` cannot reach it. On GTK4 the bar is a `GtkPopoverMenuBar`
+packed above the window's content, on Win32 `SetMenu`, on macOS the
+application's menu.
+
+The upstream request is a `detach_menu_bar(app)` (and the per-window form)
+that works while the window is up, on all three backends, with
+`attach_menu_bar` usable again afterwards. With it Draw's setting would
+switch at once. No upstream issue has been filed.
+
 ## Resolved issues
 
 | Issue | Status and retained check |

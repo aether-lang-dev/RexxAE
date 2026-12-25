@@ -524,6 +524,14 @@ perform(app: *App, cmd: string) {
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
     else if string.starts_with(cmd, "spread:") == 1 { why = edit.distribute(d, rest_of(cmd)) }
     else if cmd == "select-all" { doc.select_all(d) }
+    else if cmd == "select-none" { doc.select_none(d) }
+    else if string.starts_with(cmd, "nudge:") == 1 {
+        // nudge:DX:DY
+        both = rest_of(cmd)
+        dx, _a = geom.parse_num(string.substring(both, 0, string.index_of(both, ":")))
+        dy, _b = geom.parse_num(rest_of(both))
+        why = edit.nudge(d, dx, dy)
+    }
     else if cmd == "open" { why = open_other(app) }
     else if cmd == "save" { why = save(app) }
     else if cmd == "save-as" { why = save_as(app) }
@@ -805,6 +813,12 @@ main() {
                         why = pointer.release(app.pointer, d, x, y)
                         vg.scene_set_refreshing(app.scene, 0)
                         acted(app, why)
+                    }
+                    // Keys, while the canvas has the keyboard: Delete,
+                    // the arrows, Escape (menus.for_key).
+                    ui.canvas_on_key(app.canvas) callback |key: string| {
+                        cmd = menus.for_key(key, ui.modifiers() % 2 == 1)
+                        if cmd != "" { perform(app, cmd) }
                     }
                 }
                 ui.vstack(4) {

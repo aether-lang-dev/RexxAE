@@ -7,6 +7,7 @@
 //   data-kind="square"      its kind, where the element alone does not say
 //   data-label="..."        a box's or connector's label
 //   data-from, data-to, data-route, data-arrow    a connector's ends and look
+//   data-from-side, data-to-side                  the sides it uses, when told
 //   data-part-of="shape-N"  an element drawn for another object (its label,
 //                           an arrow head): shown by viewers, skipped on reading
 //
@@ -60,6 +61,12 @@ label(s: ptr, cx: float, cy: float, pad: string) -> string {
     return "${pad}<text data-part-of=\"${doc.written_id(s)}\" x=\"${n(cx)}\" y=\"${n(cy + size * 0.35)}\" font-family=\"sans-serif\" font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"#111827\"${turn(s)}>${escape(doc.s_text(s))}</text>\n"
 }
 
+// A connector's sides, when it was told which to use.
+sides(s: ptr) -> string {
+    if doc.s_from_side(s) == "auto" && doc.s_to_side(s) == "auto" { return "" }
+    return " data-from-side=\"${doc.s_from_side(s)}\" data-to-side=\"${doc.s_to_side(s)}\""
+}
+
 // An arrow head as a filled path drawn for `s`, "" when it has none there.
 arrow(d: ptr, s: ptr, at_end: bool, pad: string) -> string {
     p = doc.arrow_at(d, s, at_end)
@@ -104,7 +111,7 @@ element(d: ptr, s: ptr, pad: string) -> string {
             if i > 0 { dd = "${dd} " }
             dd = "${dd}${op} ${n(floatarr.floatarr_get_raw(p, i * 2))} ${n(floatarr.floatarr_get_raw(p, i * 2 + 1))}"
         }
-        out = "${pad}${head(s, "path")} data-from=\"${doc.written_id(doc.shape(d, doc.s_from(s)))}\" data-to=\"${doc.written_id(doc.shape(d, doc.s_to(s)))}\" data-route=\"${doc.s_route(s)}\" d=\"${dd}\""
+        out = "${pad}${head(s, "path")} data-from=\"${doc.written_id(doc.shape(d, doc.s_from(s)))}\" data-to=\"${doc.written_id(doc.shape(d, doc.s_to(s)))}\" data-route=\"${doc.s_route(s)}\"${sides(s)} d=\"${dd}\""
         floatarr.floatarr_free(p)
         out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${label_attr(s)}${paint(s)}/>\n"
         lx, ly = doc.label_at(d, s)

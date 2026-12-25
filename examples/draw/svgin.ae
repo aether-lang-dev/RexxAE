@@ -222,6 +222,8 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if label != "" { doc.set_prop(L.d, id, "text", label) }
     arrow = parser.node_attr(node, "data-arrow")
     if arrow != "" { doc.set_prop(L.d, id, "arrow", arrow) }
+    if parser.node_attr(node, "data-from-side") != "" { doc.set_prop(L.d, id, "from-side", parser.node_attr(node, "data-from-side")) }
+    if parser.node_attr(node, "data-to-side") != "" { doc.set_prop(L.d, id, "to-side", parser.node_attr(node, "data-to-side")) }
     remember(L, id, parser.node_attr(node, "id"))
 }
 

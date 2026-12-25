@@ -2,7 +2,10 @@
 // and a release are one gesture, and one step for undo. Which gesture
 // depends on the tool and on what is under the press:
 //
-//   select     on the selected object's handle: resize it
+//   select     on a point of the selected line, polygon or path: move that point
+//              on an end of the selected connector: move it to another shape,
+//                or to another side of the same one
+//              on the selected object's handle: resize it
 //              on an object: select it (its group, when it is in one) and move it;
 //                with shift, add it to the selection or take it out
 //              on nothing: a band; what it touches is selected on release
@@ -22,7 +25,7 @@ import std.intarr
 import examples.draw.doc
 
 exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy,
-    ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING)
+    ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING)
 
 const DEFAULT_SIZE: float = 60.0
 const IDLE = 0
@@ -31,6 +34,8 @@ const RESIZING = 2
 const BANDING = 3
 const DRAWING = 4
 const CONNECTING = 5
+const POINTING = 6    // dragging one point of a line, polygon or path
+const ENDING = 7      // dragging one end of a connector to a shape
 const SLOP: float = 4.0   // a drag shorter than this is a click
 
 struct Pointer {
@@ -44,6 +49,7 @@ struct Pointer {
     target: int     // the object being resized, or the one a connector starts at
     left: float     // the resized object's corner that stays put
     top: float
+    which: int      // the point being dragged, or the connector's end (0 start, 1 end)
     centred: bool   // a shape is drawn from its centre, not from a corner
     toggled: bool   // this press was a shift-click, which only changes the selection
 }
@@ -60,6 +66,7 @@ new() -> ptr {
     p.target = 0
     p.left = 0.0
     p.top = 0.0
+    p.which = 0
     p.centred = false
     p.toggled = false
     return p
@@ -100,6 +107,8 @@ busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }
 ghost(pointer: ptr) -> (int, float, float, float, float) {
     p = pointer as *Pointer
     if p.mode == BANDING || p.mode == CONNECTING { return p.mode, p.x0, p.y0, p.x, p.y }
+    // A connector's end being moved: a line from its other end.
+    if p.mode == ENDING { return CONNECTING, p.left, p.top, p.x, p.y }
     if p.mode == DRAWING && p.tool != "text" {
         x0, y0, x1, y1 = corners(p)
         return p.mode, x0, y0, x1, y1
@@ -129,6 +138,42 @@ on_handle(d: ptr, x: float, y: float, reach: float) -> int {
     return 0
 }
 
+// The one selected object, 0 unless exactly one is.
+only(d: ptr) -> int {
+    if doc.selected_count(d) != 1 { return 0 }
+    ids = doc.selection(d)
+    id = intarr.intarr_get_raw(ids, 0)
+    intarr.intarr_free(ids)
+    return id
+}
+
+within(x: float, y: float, px: float, py: float, reach: float) -> bool {
+    return x >= px - reach && x <= px + reach && y >= py - reach && y <= py + reach
+}
+
+// Which of the one selected object's points (x, y) is on, -1 for none:
+// a line's, polyline's, polygon's or path's own points, or for a
+// connector its start (0) and end (1).
+on_point(d: ptr, x: float, y: float, reach: float) -> int {
+    id = only(d)
+    if id == 0 { return -1 }
+    s = doc.shape(d, id)
+    if doc.s_kind(s) == "connector" {
+        r = doc.route(d, s)
+        n = floatarr.floatarr_size(r) / 2
+        hit = -1
+        if n >= 2 && within(x, y, floatarr.floatarr_get_raw(r, 0), floatarr.floatarr_get_raw(r, 1), reach) { hit = 0 }
+        if n >= 2 && within(x, y, floatarr.floatarr_get_raw(r, n * 2 - 2), floatarr.floatarr_get_raw(r, n * 2 - 1), reach) { hit = 1 }
+        floatarr.floatarr_free(r)
+        return hit
+    }
+    for (i = 0; i < doc.point_count(s); i++) {
+        px, py, _ok = doc.point_at(d, id, i)
+        if within(x, y, px, py, reach) { return i }
+    }
+    return -1
+}
+
 // The button went down at (x, y). `reach` is how far from the handle's
 // centre still counts as on it, in page units. With `extend` (shift held)
 // a press on an object adds it to the selection, or takes it out, and
@@ -143,8 +188,8 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     p.target = 0
     doc.begin(d)
     if p.tool == "connect" {
-        hit = doc.shape_at(d, x, y)
-        if hit != 0 && doc.s_kind(doc.shape(d, hit)) != "connector" {
+        hit = doc.solid_at(d, x, y)
+        if hit != 0 {
             p.target = doc.top_of(d, hit)
             p.mode = CONNECTING
         }
@@ -152,6 +197,24 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     }
     if p.tool == "line" || p.tool == "text" {
         p.mode = DRAWING
+        return
+    }
+    spot = on_point(d, x, y, reach)
+    if p.tool == "select" && spot >= 0 && !extend {
+        p.target = only(d)
+        p.which = spot
+        p.mode = POINTING
+        if doc.s_kind(doc.shape(d, p.target)) == "connector" {
+            // The ghost runs from the end that stays put.
+            r = doc.route(d, doc.shape(d, p.target))
+            n = floatarr.floatarr_size(r) / 2
+            keep = 0
+            if spot == 0 { keep = n - 1 }
+            p.left = floatarr.floatarr_get_raw(r, keep * 2)
+            p.top = floatarr.floatarr_get_raw(r, keep * 2 + 1)
+            floatarr.floatarr_free(r)
+            p.mode = ENDING
+        }
         return
     }
     grip = on_handle(d, x, y, reach)
@@ -192,6 +255,7 @@ move(pointer: ptr, d: ptr, x: float, y: float) {
         }
         intarr.intarr_free(ids)
     }
+    if p.mode == POINTING { doc.set_point(d, p.target, p.which, x, y) }
     if p.mode == RESIZING {
         w = x - p.left
         h = y - p.top
@@ -303,7 +367,7 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         doc.commit(d)
         return ""
     }
-    if p.mode == MOVING || p.mode == RESIZING { move(p, d, x, y) }
+    if p.mode == MOVING || p.mode == RESIZING || p.mode == POINTING { move(p, d, x, y) }
     p.x = x
     p.y = y
     why = ""
@@ -313,8 +377,18 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         why = no
         if no == "" { doc.select_only(d, id) }
     }
+    if p.mode == ENDING {
+        // Let go over a shape: the end joins it, by the side nearest.
+        hit = doc.solid_at(d, x, y)
+        if hit == 0 { why = "drop a connector's end on a shape" }
+        else {
+            top = doc.top_of(d, hit)
+            bx, by, bw, bh = doc.bounds(d, top)
+            why = doc.reattach(d, p.target, p.which == 1, top, doc.side_near(bx, by, bw, bh, x, y))
+        }
+    }
     if p.mode == CONNECTING {
-        hit = doc.shape_at(d, x, y)
+        hit = doc.solid_at(d, x, y)
         if hit == 0 { why = "drag from one shape to another to connect them" }
         else {
             id, no = doc.connect(d, p.target, doc.top_of(d, hit), p.route)

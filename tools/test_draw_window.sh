@@ -318,6 +318,27 @@ tree("click", 1, x=5.0); tree("release", 1, x=5.0)
 tree("click", 2); tree("release", 2)
 check("and pressed again, shows them", "1 selected" in status(), True)
 
+# Keys on the canvas, and a line's points.
+def key(name, mods=0):
+    extra = "&mods=%d" % mods if mods else ""
+    return post("/canvas/%d/key?name=%s%s" % (MAIN, name, extra))
+
+do("tool:line"); drag(40, 380, 140, 380)
+svg = file()
+check("the line tool draws a line", 'x1="40" y1="380" x2="140" y2="380"' in svg, True)
+do("tool:select")
+key("Right"); key("Down", mods=1)
+check("an arrow key nudges the selection by one, by ten with shift", 'x1="41" y1="390" x2="141" y2="390"' in file(), True)
+drag(141, 390, 200, 340)
+check("dragging the handle on a line's end moves that point alone", 'x1="41" y1="390" x2="200" y2="340"' in file(), True)
+key("Escape")
+check("Escape selects nothing", "0 selected" in status(), True)
+key("Delete")
+check("so Delete then deletes nothing", ("nothing is selected" in status(), 'data-kind="line"' in file()), (True, True))
+click(41, 390)
+key("Delete")
+check("and with the line selected, deletes it", 'data-kind="line"' in file(), False)
+
 click(150, 200); drag(150, 200, 170, 220)
 svg = file()
 check("dragging a member on the canvas moves its whole group", ('x="140" y="190"' in svg, 'cx="520" cy="320"' in svg), (True, True))

@@ -207,7 +207,34 @@ frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, grip: bool) {
     }
 }
 
-// A frame around each selected object; the handle when just one is.
+// A small round handle at a page point.
+knob(node: ptr, v: *View, x: float, y: float) {
+    k = vg.circle(node, x * v.zoom + v.dx, y * v.zoom + v.dy, HANDLE / 2.0)
+    vg.fill(k, "#ffffff")
+    vg.stroke(k, "#2563eb", 1.5)
+}
+
+// The handles of the one selected object's points: each point of a line,
+// polygon or path, and the two ends of a connector.
+knobs(node: ptr, d: ptr, s: ptr, v: *View) {
+    if doc.s_kind(s) == "connector" {
+        r = doc.route(d, s)
+        n = floatarr.floatarr_size(r) / 2
+        if n >= 2 {
+            knob(node, v, floatarr.floatarr_get_raw(r, 0), floatarr.floatarr_get_raw(r, 1))
+            knob(node, v, floatarr.floatarr_get_raw(r, n * 2 - 2), floatarr.floatarr_get_raw(r, n * 2 - 1))
+        }
+        floatarr.floatarr_free(r)
+        return
+    }
+    for (i = 0; i < doc.point_count(s); i++) {
+        x, y, _ok = doc.point_at(d, doc.s_id(s), i)
+        knob(node, v, x, y)
+    }
+}
+
+// A frame around each selected object; when just one is, the handle that
+// resizes it and a handle on each of its points.
 selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
     v = view(zoom, dx, dy)
     alone = doc.selected_count(d) == 1
@@ -216,6 +243,7 @@ selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
         if doc.s_selected(s) {
             x, y, w, h = doc.bounds(d, doc.s_id(s))
             frame(node, v, x, y, w, h, alone && doc.s_kind(s) != "connector")
+            if alone { knobs(node, d, s, v) }
         }
     }
     heap.free(v)

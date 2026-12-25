@@ -8,7 +8,7 @@
 // `arrow:both`, `set:centred`.
 import std.string
 
-exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, CELL, GAP)
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, CELL, GAP)
 
 const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
@@ -27,6 +27,22 @@ items(menu: string) -> string {
     return ""
 }
 
+// The command a key on the canvas means, "" for a key that means none:
+// Delete or BackSpace deletes, an arrow nudges the selection by 1 (by 10
+// with shift), Escape selects nothing. These reach Draw only while the
+// canvas has the keyboard, so typing in a field is never one of them.
+for_key(key: string, shift: bool) -> string {
+    step = 1
+    if shift { step = 10 }
+    if key == "Delete" || key == "BackSpace" { return "delete" }
+    if key == "Left" { return "nudge:-${step}:0" }
+    if key == "Right" { return "nudge:${step}:0" }
+    if key == "Up" { return "nudge:0:-${step}" }
+    if key == "Down" { return "nudge:0:${step}" }
+    if key == "Escape" { return "select-none" }
+    return ""
+}
+
 // What a command is called, on a menu item, a button or a hint.
 label(cmd: string) -> string {
     if cmd == "open" { return "Open..." }
@@ -38,6 +54,8 @@ label(cmd: string) -> string {
     if cmd == "delete" { return "Delete" }
     if cmd == "duplicate" { return "Duplicate" }
     if cmd == "select-all" { return "Select all" }
+    if cmd == "select-none" { return "Select nothing" }
+    if string.starts_with(cmd, "nudge:") == 1 { return "Nudge" }
     if cmd == "front" { return "Bring to front" }
     if cmd == "forward" { return "Bring forward" }
     if cmd == "backward" { return "Send backward" }

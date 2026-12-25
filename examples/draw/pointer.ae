@@ -1,0 +1,282 @@
+// What the pointer does to the drawing: a press, the moves that follow
+// and a release are one gesture, and one step for undo. Which gesture
+// depends on the tool and on what is under the press:
+//
+//   select     on the selected object's handle: resize it
+//              on an object: select it (its group, when it is in one) and move it
+//              on nothing: a band; what it touches is selected on release
+//   a box kind (square circle triangle diamond rect ellipse)
+//              on an object: move it, as with select
+//              on nothing: drag out a new one; a click places one at DEFAULT_SIZE
+//   line       drag out a line
+//   text       a click places a text to be reworded
+//   connect    drag from one object to another: a connector joins them
+//
+// Positions are on the page; the window (draw.ae) converts from its canvas
+// and paints. Nothing here knows about windows.
+import std.floatarr
+import std.intarr
+import examples.draw.doc
+
+exports(new, free, tool, set_tool, tool_known, route, set_route, press, move, release, busy,
+    ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING)
+
+const DEFAULT_SIZE: float = 60.0
+const IDLE = 0
+const MOVING = 1
+const RESIZING = 2
+const BANDING = 3
+const DRAWING = 4
+const CONNECTING = 5
+const SLOP: float = 4.0   // a drag shorter than this is a click
+
+struct Pointer {
+    tool: string
+    route: string   // the route new connectors take
+    mode: int
+    x0: float       // where the press was
+    y0: float
+    x: float        // where the pointer is now
+    y: float
+    target: int     // the object being resized, or the one a connector starts at
+    left: float     // the resized object's corner that stays put
+    top: float
+}
+
+new() -> ptr {
+    p = heap.new(Pointer)
+    p.tool = "select"
+    p.route = "straight"
+    p.mode = IDLE
+    p.x0 = 0.0
+    p.y0 = 0.0
+    p.x = 0.0
+    p.y = 0.0
+    p.target = 0
+    p.left = 0.0
+    p.top = 0.0
+    return p
+}
+
+free(pointer: ptr) { heap.free(pointer as *Pointer) }
+
+tool(pointer: ptr) -> string { return (pointer as *Pointer).tool }
+
+tool_known(name: string) -> bool {
+    return name == "select" || doc.is_box(name) || name == "line" || name == "text" || name == "connect"
+}
+
+set_tool(pointer: ptr, name: string) {
+    p = pointer as *Pointer
+    if tool_known(name) { p.tool = name }
+    p.mode = IDLE
+}
+
+route(pointer: ptr) -> string { return (pointer as *Pointer).route }
+
+set_route(pointer: ptr, name: string) {
+    if name == "straight" || name == "elbow" { (pointer as *Pointer).route = name }
+}
+
+// Whether a gesture is under way.
+busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }
+
+// What to draw over the picture while a gesture is under way: (mode, x0,
+// y0, x, y), the mode being BANDING or DRAWING (a box from the press to
+// the pointer) or CONNECTING (a line), IDLE for nothing.
+ghost(pointer: ptr) -> (int, float, float, float, float) {
+    p = pointer as *Pointer
+    if p.mode == BANDING || p.mode == CONNECTING { return p.mode, p.x0, p.y0, p.x, p.y }
+    if p.mode == DRAWING && p.tool != "text" { return p.mode, p.x0, p.y0, p.x, p.y }
+    return IDLE, 0.0, 0.0, 0.0, 0.0
+}
+
+// The one selected object's number when (x, y) is on its resize handle,
+// the square of side `reach` centred on the bottom right of its box.
+on_handle(d: ptr, x: float, y: float, reach: float) -> int {
+    if doc.selected_count(d) != 1 { return 0 }
+    ids = doc.selection(d)
+    id = intarr.intarr_get_raw(ids, 0)
+    intarr.intarr_free(ids)
+    if doc.s_kind(doc.shape(d, id)) == "connector" { return 0 }
+    bx, by, bw, bh = doc.bounds(d, id)
+    if x >= bx + bw - reach && x <= bx + bw + reach && y >= by + bh - reach && y <= by + bh + reach { return id }
+    return 0
+}
+
+// The button went down at (x, y). `reach` is how far from the handle's
+// centre still counts as on it, in page units.
+press(pointer: ptr, d: ptr, x: float, y: float, reach: float) {
+    p = pointer as *Pointer
+    p.x0 = x
+    p.y0 = y
+    p.x = x
+    p.y = y
+    p.target = 0
+    doc.begin(d)
+    if p.tool == "connect" {
+        hit = doc.shape_at(d, x, y)
+        if hit != 0 && doc.s_kind(doc.shape(d, hit)) != "connector" {
+            p.target = doc.top_of(d, hit)
+            p.mode = CONNECTING
+        }
+        return
+    }
+    if p.tool == "line" || p.tool == "text" {
+        p.mode = DRAWING
+        return
+    }
+    grip = on_handle(d, x, y, reach)
+    if p.tool == "select" && grip != 0 {
+        p.target = grip
+        bx, by, _w, _h = doc.bounds(d, grip)
+        p.left = bx
+        p.top = by
+        p.mode = RESIZING
+        return
+    }
+    hit = doc.shape_at(d, x, y)
+    if hit != 0 {
+        top = doc.top_of(d, hit)
+        if !doc.s_selected(doc.shape(d, top)) { doc.select_only(d, top) }
+        p.mode = MOVING
+        return
+    }
+    doc.select_none(d)
+    if p.tool == "select" { p.mode = BANDING } else { p.mode = DRAWING }
+}
+
+// The pointer moved to (x, y) with the button down.
+move(pointer: ptr, d: ptr, x: float, y: float) {
+    p = pointer as *Pointer
+    // A press and release in one place is a click: it changes nothing.
+    if x == p.x && y == p.y { return }
+    if p.mode == MOVING {
+        ids = doc.selection(d)
+        for (i = 0; i < intarr.intarr_size(ids); i++) {
+            id = intarr.intarr_get_raw(ids, i)
+            if doc.s_kind(doc.shape(d, id)) != "connector" { doc.move_by(d, id, x - p.x, y - p.y) }
+        }
+        intarr.intarr_free(ids)
+    }
+    if p.mode == RESIZING {
+        w = x - p.left
+        h = y - p.top
+        if w < doc.MIN_SIZE * 1.0 { w = doc.MIN_SIZE * 1.0 }
+        if h < doc.MIN_SIZE * 1.0 { h = doc.MIN_SIZE * 1.0 }
+        kind = doc.s_kind(doc.shape(d, p.target))
+        // A square stays square, a circle round.
+        if kind == "square" || kind == "circle" {
+            if h > w { w = h }
+            h = w
+        }
+        if doc.resize(d, p.target, w, h) == "" {
+            // Resizing keeps the centre; the gesture keeps the top left.
+            bx, by, _w, _h = doc.bounds(d, p.target)
+            doc.move_by(d, p.target, p.left - bx, p.top - by)
+        }
+    }
+    p.x = x
+    p.y = y
+}
+
+far(p: *Pointer) -> bool {
+    dx = p.x - p.x0
+    dy = p.y - p.y0
+    return dx > SLOP || dx < 0.0 - SLOP || dy > SLOP || dy < 0.0 - SLOP
+}
+
+// Select what the band from the press to the pointer touches.
+band_select(p: *Pointer, d: ptr) {
+    x0 = p.x0
+    x1 = p.x
+    if x1 < x0 {
+        x0 = p.x
+        x1 = p.x0
+    }
+    y0 = p.y0
+    y1 = p.y
+    if y1 < y0 {
+        y0 = p.y
+        y1 = p.y0
+    }
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        if doc.s_parent(s) == 0 {
+            bx, by, bw, bh = doc.bounds(d, doc.s_id(s))
+            if bx <= x1 && bx + bw >= x0 && by <= y1 && by + bh >= y0 { doc.select_add(d, doc.s_id(s)) }
+        }
+    }
+}
+
+// Make what a drawing gesture drew. Returns (its number, error).
+draw(p: *Pointer, d: ptr) -> (int, string) {
+    if p.tool == "text" {
+        id, why = doc.add_text(d, p.x, p.y, "Text")
+        return id, why
+    }
+    if p.tool == "line" {
+        if !far(p) { return 0, "drag to draw a line" }
+        pts = floatarr.floatarr_new_raw(4)
+        floatarr.floatarr_set_raw(pts, 0, p.x0)
+        floatarr.floatarr_set_raw(pts, 1, p.y0)
+        floatarr.floatarr_set_raw(pts, 2, p.x)
+        floatarr.floatarr_set_raw(pts, 3, p.y)
+        id, why = doc.add_points(d, "line", pts)
+        return id, why
+    }
+    one_size = p.tool == "square" || p.tool == "circle" || p.tool == "triangle" || p.tool == "diamond"
+    if !far(p) {
+        // A click: one of the usual size, centred there.
+        if one_size {
+            id, why = doc.add_sized(d, p.tool, p.x, p.y, DEFAULT_SIZE)
+            return id, why
+        }
+        id, why = doc.add_box(d, p.tool, p.x - DEFAULT_SIZE * 0.75, p.y - DEFAULT_SIZE / 2.0, DEFAULT_SIZE * 1.5, DEFAULT_SIZE)
+        return id, why
+    }
+    x = p.x0
+    if p.x < x { x = p.x }
+    y = p.y0
+    if p.y < y { y = p.y }
+    w = p.x - p.x0
+    if w < 0.0 { w = 0.0 - w }
+    h = p.y - p.y0
+    if h < 0.0 { h = 0.0 - h }
+    if p.tool == "square" || p.tool == "circle" {
+        if h > w { w = h }
+        h = w
+    }
+    if w < 1.0 { w = 1.0 }
+    if h < 1.0 { h = 1.0 }
+    id, why = doc.add_box(d, p.tool, x, y, w, h)
+    return id, why
+}
+
+// The button came up at (x, y). Returns "" or, for the status line, why
+// the gesture made nothing.
+release(pointer: ptr, d: ptr, x: float, y: float) -> string {
+    p = pointer as *Pointer
+    if p.mode == MOVING || p.mode == RESIZING { move(p, d, x, y) }
+    p.x = x
+    p.y = y
+    why = ""
+    if p.mode == BANDING && far(p) { band_select(p, d) }
+    if p.mode == DRAWING {
+        id, no = draw(p, d)
+        why = no
+        if no == "" { doc.select_only(d, id) }
+    }
+    if p.mode == CONNECTING {
+        hit = doc.shape_at(d, x, y)
+        if hit == 0 { why = "drag from one shape to another to connect them" }
+        else {
+            id, no = doc.connect(d, p.target, doc.top_of(d, hit), p.route)
+            why = no
+            if no == "" { doc.select_only(d, id) }
+        }
+    }
+    p.mode = IDLE
+    doc.commit(d)
+    return why
+}

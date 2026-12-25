@@ -1,0 +1,269 @@
+// Painting the drawing with AeVG (aether-ui's vector graphics): every
+// object becomes vg shapes on a scene node the caller gives. The same
+// code paints the window's canvas (draw.ae, a live vg scene) and a
+// windowless one (vg.offscreen, which the specs read pixels back from).
+// It reads the drawing (doc.ae) and changes nothing.
+//
+// The view is three numbers: a page point (x, y) is drawn at
+// (x * zoom + dx, y * zoom + dy). Turned objects are painted as paths with
+// their points already turned, so nothing here leans on a transform.
+import std.floatarr
+import std.string
+import vg
+import examples.draw.doc
+import examples.draw.geom
+
+exports(picture, selection, tags, band, thread, backdrop, HANDLE)
+
+const HANDLE: float = 8.0   // the side of a selection's resize handle, in canvas pixels
+const KAPPA: float = 0.5522847498
+
+struct View {
+    zoom: float
+    dx: float
+    dy: float
+    cx: float      // what the object being painted turns about, on the page
+    cy: float
+    angle: float
+}
+
+// A page point as the canvas has it: "X Y".
+at(v: *View, x: float, y: float) -> string {
+    rx, ry = geom.rot(x, y, v.cx, v.cy, v.angle)
+    return "${rx * v.zoom + v.dx} ${ry * v.zoom + v.dy}"
+}
+
+// Fill and stroke a path as the object `s` is painted.
+ink(node: ptr, s: ptr, v: *View, d: string) {
+    p = vg.path(node, d)
+    if doc.s_fill(s) == "none" { vg.fill(p, "none") } else { vg.fill(p, doc.s_fill(s)) }
+    if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 { vg.stroke(p, doc.s_stroke(s), doc.s_width(s) * v.zoom) }
+    if doc.s_opacity(s) != 1.0 { vg.opacity(p, doc.s_opacity(s)) }
+}
+
+// A closed or open run of straight lines through `pts`.
+through(v: *View, pts: ptr, closed: bool) -> string {
+    d = ""
+    n = floatarr.floatarr_size(pts) / 2
+    for (i = 0; i < n; i++) {
+        op = "L"
+        if i == 0 { op = "M" }
+        d = "${d}${op} ${at(v, floatarr.floatarr_get_raw(pts, i * 2), floatarr.floatarr_get_raw(pts, i * 2 + 1))} "
+    }
+    if closed { d = "${d}Z" }
+    return d
+}
+
+// A rectangle, its corners rounded by r.
+box_path(v: *View, x: float, y: float, w: float, h: float, r: float) -> string {
+    if r <= 0.0 {
+        return "M ${at(v, x, y)} L ${at(v, x + w, y)} L ${at(v, x + w, y + h)} L ${at(v, x, y + h)} Z"
+    }
+    if r > w / 2.0 { r = w / 2.0 }
+    if r > h / 2.0 { r = h / 2.0 }
+    return "M ${at(v, x + r, y)} L ${at(v, x + w - r, y)} Q ${at(v, x + w, y)} ${at(v, x + w, y + r)} L ${at(v, x + w, y + h - r)} Q ${at(v, x + w, y + h)} ${at(v, x + w - r, y + h)} L ${at(v, x + r, y + h)} Q ${at(v, x, y + h)} ${at(v, x, y + h - r)} L ${at(v, x, y + r)} Q ${at(v, x, y)} ${at(v, x + r, y)} Z"
+}
+
+// An ellipse in the box x, y, w, h: four curves.
+round_path(v: *View, x: float, y: float, w: float, h: float) -> string {
+    cx = x + w / 2.0
+    cy = y + h / 2.0
+    rx = w / 2.0
+    ry = h / 2.0
+    kx = rx * KAPPA
+    ky = ry * KAPPA
+    return "M ${at(v, cx + rx, cy)} C ${at(v, cx + rx, cy + ky)} ${at(v, cx + kx, cy + ry)} ${at(v, cx, cy + ry)} C ${at(v, cx - kx, cy + ry)} ${at(v, cx - rx, cy + ky)} ${at(v, cx - rx, cy)} C ${at(v, cx - rx, cy - ky)} ${at(v, cx - kx, cy - ry)} ${at(v, cx, cy - ry)} C ${at(v, cx + kx, cy - ry)} ${at(v, cx + rx, cy - ky)} ${at(v, cx + rx, cy)} Z"
+}
+
+// A path object's own commands, each point placed.
+own_path(v: *View, s: ptr) -> string {
+    ops = doc.s_ops(s)
+    pts = doc.s_pts(s)
+    d = ""
+    k = 0
+    for (i = 0; i < string.length(ops); i++) {
+        c = string.char_at(ops, i)
+        d = "${d}${string.from_char(c)} "
+        count = 0
+        if c == 77 || c == 76 { count = 1 }
+        if c == 81 { count = 2 }
+        if c == 67 { count = 3 }
+        for (j = 0; j < count; j++) {
+            d = "${d}${at(v, floatarr.floatarr_get_raw(pts, k), floatarr.floatarr_get_raw(pts, k + 1))} "
+            k = k + 2
+        }
+    }
+    return d
+}
+
+// An arrow head, filled with the line's colour.
+head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
+    p = doc.arrow_at(d, s, at_end)
+    if p == null { return }
+    shape = vg.path(node, through(v, p, true))
+    vg.fill(shape, doc.s_stroke(s))
+    if doc.s_opacity(s) != 1.0 { vg.opacity(shape, doc.s_opacity(s)) }
+    floatarr.floatarr_free(p)
+}
+
+// Words centred on the page point (x, y).
+words(node: ptr, v: *View, x: float, y: float, size: float, text: string, colour: string) {
+    rx, ry = geom.rot(x, y, v.cx, v.cy, v.angle)
+    t = vg.text_anchored(node, rx * v.zoom + v.dx, (ry + size * 0.35) * v.zoom + v.dy, size * v.zoom, "middle", text)
+    vg.fill(t, colour)
+}
+
+// One object that is not a group.
+object(node: ptr, d: ptr, s: ptr, v: *View) {
+    kind = doc.s_kind(s)
+    x = doc.s_x(s)
+    y = doc.s_y(s)
+    w = doc.s_w(s)
+    h = doc.s_h(s)
+    v.cx = x + w / 2.0
+    v.cy = y + h / 2.0
+    v.angle = doc.s_angle(s)
+    if kind == "connector" {
+        v.angle = 0.0
+        r = doc.route(d, s)
+        n = floatarr.floatarr_size(r) / 2
+        if n >= 2 {
+            ink(node, s, v, through(v, r, false))
+            head(node, d, s, v, false)
+            head(node, d, s, v, true)
+            if doc.s_text(s) != "" {
+                lx, ly = doc.label_at(d, s)
+                words(node, v, lx, ly, doc.s_font(s), doc.s_text(s), "#111827")
+            }
+        }
+        floatarr.floatarr_free(r)
+        return
+    }
+    if kind == "text" {
+        // The box's left edge, the baseline one font size down.
+        rx, ry = geom.rot(x, y + doc.s_font(s), v.cx, v.cy, v.angle)
+        t = vg.text_anchored(node, rx * v.zoom + v.dx, ry * v.zoom + v.dy, doc.s_font(s) * v.zoom, "", doc.s_text(s))
+        vg.fill(t, doc.s_fill(s))
+        if v.angle != 0.0 { vg.transform(t, "rotate(${v.angle} ${rx * v.zoom + v.dx} ${ry * v.zoom + v.dy})") }
+        if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
+        return
+    }
+    if kind == "square" || kind == "rect" { ink(node, s, v, box_path(v, x, y, w, h, doc.s_rx(s))) }
+    else if kind == "circle" || kind == "ellipse" { ink(node, s, v, round_path(v, x, y, w, h)) }
+    else if kind == "triangle" || kind == "diamond" {
+        o = doc.outline(s)
+        ink(node, s, v, through(v, o, true))
+        floatarr.floatarr_free(o)
+    }
+    else if kind == "polygon" { ink(node, s, v, through(v, doc.s_pts(s), true)) }
+    else if kind == "path" { ink(node, s, v, own_path(v, s)) }
+    else {
+        ink(node, s, v, through(v, doc.s_pts(s), false))
+        head(node, d, s, v, false)
+        head(node, d, s, v, true)
+    }
+    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.s_text(s), "#111827") }
+}
+
+view(zoom: float, dx: float, dy: float) -> *View {
+    v = heap.new(View)
+    v.zoom = zoom
+    v.dx = dx
+    v.dy = dy
+    v.cx = 0.0
+    v.cy = 0.0
+    v.angle = 0.0
+    return v
+}
+
+// The page and every object on it, back to front.
+picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
+    v = view(zoom, dx, dy)
+    page = vg.rect(node, dx, dy, doc.page_w(d) * zoom, doc.page_h(d) * zoom)
+    vg.fill(page, "#fbfbf8")
+    vg.stroke(page, "#cbd5e1", 1.0)
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        if doc.s_kind(s) != "group" { object(node, d, s, v) }
+    }
+    heap.free(v)
+}
+
+// A thin frame around a page box, and with `grip` the handle that
+// resizes it, at its bottom right.
+frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, grip: bool) {
+    pad = 3.0
+    left = x * v.zoom + v.dx - pad
+    top = y * v.zoom + v.dy - pad
+    wide = w * v.zoom + pad * 2.0
+    high = h * v.zoom + pad * 2.0
+    edge = vg.rect(node, left, top, wide, high)
+    vg.fill(edge, "none")
+    vg.stroke(edge, "#2563eb", 1.0)
+    if grip {
+        knob = vg.rect(node, left + wide - HANDLE / 2.0, top + high - HANDLE / 2.0, HANDLE, HANDLE)
+        vg.fill(knob, "#ffffff")
+        vg.stroke(knob, "#2563eb", 1.5)
+    }
+}
+
+// A frame around each selected object; the handle when just one is.
+selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
+    v = view(zoom, dx, dy)
+    alone = doc.selected_count(d) == 1
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        if doc.s_selected(s) {
+            x, y, w, h = doc.bounds(d, doc.s_id(s))
+            frame(node, v, x, y, w, h, alone && doc.s_kind(s) != "connector")
+        }
+    }
+    heap.free(v)
+}
+
+// Each object's number, small, at the top left of its box: what a script
+// calls it.
+tags(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        x, y, _w, _h = doc.bounds(d, doc.s_id(s))
+        label = string.from_int(doc.s_id(s))
+        wide = 6.0 * string.length(label) + 6.0
+        back = vg.rect(node, x * zoom + dx - 2.0, y * zoom + dy - 13.0, wide, 12.0)
+        vg.fill(back, "#1e293b")
+        vg.opacity(back, 0.75)
+        t = vg.text_anchored(node, x * zoom + dx + 1.0, y * zoom + dy - 3.5, 9.0, "", label)
+        vg.fill(t, "#ffffff")
+    }
+}
+
+// The rubber band a drag on empty canvas draws, or the ghost of a shape
+// being drawn: a canvas-pixel rectangle.
+band(node: ptr, x0: float, y0: float, x1: float, y1: float) {
+    x = x0
+    if x1 < x { x = x1 }
+    y = y0
+    if y1 < y { y = y1 }
+    w = x1 - x0
+    if w < 0.0 { w = 0.0 - w }
+    h = y1 - y0
+    if h < 0.0 { h = 0.0 - h }
+    r = vg.rect(node, x, y, w, h)
+    vg.fill(r, "#2563eb")
+    vg.opacity(r, 0.12)
+    edge = vg.rect(node, x, y, w, h)
+    vg.fill(edge, "none")
+    vg.stroke(edge, "#2563eb", 1.0)
+}
+
+// The line a connector being dragged out would take, in canvas pixels.
+thread(node: ptr, x0: float, y0: float, x1: float, y1: float) {
+    l = vg.line(node, x0, y0, x1, y1)
+    vg.stroke(l, "#2563eb", 1.5)
+}
+
+// The canvas behind the page.
+backdrop(node: ptr, w: float, h: float) {
+    r = vg.rect(node, 0.0, 0.0, w, h)
+    vg.fill(r, "#e2e8f0")
+}

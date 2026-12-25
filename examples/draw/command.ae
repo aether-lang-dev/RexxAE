@@ -1,0 +1,400 @@
+// The drawing's command language: what a script sends with ADDRESS DRAW,
+// one command a line. This file turns the words into calls on the drawing
+// (doc.ae) and the drawing's answers into a Rexx host's reply; it draws
+// nothing and keeps nothing.
+//
+//   add square|circle|triangle|diamond X Y SIZE   by centre and one size
+//   add rect X Y W H            left, top, width, height
+//   add ellipse CX CY RX RY     centre and radii
+//   add line X1 Y1 X2 Y2
+//   add polyline|polygon X Y X Y ...
+//   add path D                  M, L, C, Q and Z, absolute
+//   add text X Y WORDS          left, top of the text
+//   connect SHAPE SHAPE [straight|elbow]   a connector, which follows them
+//       each of those: RESULT is the new object's id, shape-N
+//   move SHAPE X Y              its centre to X Y
+//   nudge SHAPE DX DY           by DX DY
+//   resize SHAPE SIZE | resize SHAPE W H
+//   rotate SHAPE DEGREES        clockwise, about its centre
+//   set SHAPE PROPERTY VALUE    fill stroke width opacity text font rx arrow route angle
+//   get SHAPE                   RESULT is "KIND X Y SIZE", or "KIND X Y W H"
+//   get SHAPE PROPERTY          one property; also kind x y w h size bounds z parent from to points d
+//   delete SHAPE
+//   duplicate SHAPE [DX DY]     RESULT is the copy's id
+//   front|back|forward|backward SHAPE      its place back to front
+//   group SHAPE SHAPE ...       RESULT is the group's id
+//   ungroup SHAPE
+//   align left|right|top|bottom|center|middle SHAPE SHAPE ...
+//   distribute horizontal|vertical SHAPE SHAPE SHAPE ...
+//   select SHAPE ... | select all | select none
+//   selection                   RESULT is the selected ids
+//   ids                         RESULT is every id, back to front
+//   count [KIND]                RESULT is how many objects (of that kind)
+//   at X Y                      RESULT is the front-most object there, or nothing
+//   bounds [SHAPE]              RESULT is "X Y W H", of it or of everything
+//   page [W H]                  RESULT is the page's size; with W H, sets it
+//   undo | redo                 one command at a time
+//   clear                       remove everything
+//   save                        the application writes the drawing to its file
+//                               once this request is done
+//
+// SHAPE is an id, shape-N, or just its number N. A command is undone as one
+// step. run returns (rc, result, error_text) as a Rexx host replies to
+// ADDRESS: rc 0 done, rc 4 the drawing said no (no such shape, off the
+// canvas), rc 8 the command was not understood.
+import std.floatarr
+import std.intarr
+import std.string
+import examples.draw.doc
+import examples.draw.geom
+
+exports(run, verbs)
+
+verbs() -> string {
+    return "add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
+}
+
+is_blank(c: int) -> bool { return c == 32 || c == 9 }
+
+// Where the nth space-separated word of `text` starts (0-based), the
+// text's length past the end.
+word_start(text: string, n: int) -> int {
+    len = string.length(text)
+    i = 0
+    seen = 0
+    while i < len {
+        while i < len && is_blank(string.char_at(text, i)) { i = i + 1 }
+        if i < len && seen == n { return i }
+        while i < len && !is_blank(string.char_at(text, i)) { i = i + 1 }
+        seen = seen + 1
+    }
+    return len
+}
+
+// The nth word, "" past the end.
+word(text: string, n: int) -> string {
+    start = word_start(text, n)
+    i = start
+    while i < string.length(text) && !is_blank(string.char_at(text, i)) { i = i + 1 }
+    return string.substring(text, start, i)
+}
+
+words(text: string) -> int {
+    n = 0
+    while word(text, n) != "" { n = n + 1 }
+    return n
+}
+
+// Everything from the nth word on, as it was typed, less trailing blanks.
+rest(text: string, n: int) -> string {
+    return string.trim(string.substring(text, word_start(text, n), string.length(text)))
+}
+
+// The words from the nth on as numbers. Returns (a floatarr the caller
+// frees, ok); on a word that is not a number, (null, false).
+numbers(text: string, n: int) -> (ptr, bool) {
+    count = words(text) - n
+    if count < 0 { count = 0 }
+    out = floatarr.floatarr_new_raw(count)
+    for (i = 0; i < count; i++) {
+        v, ok = geom.parse_num(word(text, n + i))
+        if !ok {
+            floatarr.floatarr_free(out)
+            return null, false
+        }
+        floatarr.floatarr_set_raw(out, i, v)
+    }
+    return out, true
+}
+
+// The words from the nth on as shapes. Returns (an intarr the caller
+// frees, ok); on a word that is not an id, (null, false).
+shapes(text: string, n: int) -> (ptr, bool) {
+    count = words(text) - n
+    if count < 0 { count = 0 }
+    out = intarr.intarr_new_raw(count)
+    for (i = 0; i < count; i++) {
+        id, ok = doc.parse_id(word(text, n + i))
+        if !ok {
+            intarr.intarr_free(out)
+            return null, false
+        }
+        intarr.intarr_set_raw(out, i, id)
+    }
+    return out, true
+}
+
+ids_text(ids: ptr) -> string {
+    out = ""
+    for (i = 0; i < intarr.intarr_size(ids); i++) {
+        if i > 0 { out = "${out} " }
+        out = "${out}${doc.id_text(intarr.intarr_get_raw(ids, i))}"
+    }
+    return out
+}
+
+// A new object's reply: its id, or rc 4 and why not.
+made(id: int, why: string) -> (int, string, string) {
+    if why != "" { return 4, "", why }
+    return 0, doc.id_text(id), ""
+}
+
+// A change's reply: done, or rc 4 and why not.
+did(why: string) -> (int, string, string) {
+    if why != "" { return 4, "", why }
+    return 0, "", ""
+}
+
+add(d: ptr, text: string) -> (int, string, string) {
+    kind = string.to_lower(word(text, 1))
+    if kind == "path" {
+        nid, nwhy = doc.add_path(d, rest(text, 2))
+        return made(nid, nwhy)
+    }
+    if kind == "text" {
+        x, xok = geom.parse_num(word(text, 2))
+        y, yok = geom.parse_num(word(text, 3))
+        if !xok || !yok || words(text) < 5 { return 8, "", "add text takes X Y and the words" }
+        nid, nwhy = doc.add_text(d, x, y, rest(text, 4))
+        return made(nid, nwhy)
+    }
+    sized = kind == "square" || kind == "circle" || kind == "triangle" || kind == "diamond"
+    if !sized && kind != "rect" && kind != "ellipse" && kind != "line" && kind != "polyline" && kind != "polygon" {
+        return 8, "", "the kinds are ${doc.kinds_text()}"
+    }
+    n, ok = numbers(text, 2)
+    count = 0
+    if ok { count = floatarr.floatarr_size(n) }
+    if sized {
+        if count != 3 {
+            if ok { floatarr.floatarr_free(n) }
+            return 8, "", "add ${kind} takes X Y SIZE"
+        }
+        id, why = doc.add_sized(d, kind, floatarr.floatarr_get_raw(n, 0), floatarr.floatarr_get_raw(n, 1), floatarr.floatarr_get_raw(n, 2))
+        floatarr.floatarr_free(n)
+        return made(id, why)
+    }
+    if kind == "rect" || kind == "ellipse" {
+        if count != 4 {
+            if ok { floatarr.floatarr_free(n) }
+            if kind == "rect" { return 8, "", "add rect takes X Y W H" }
+            return 8, "", "add ellipse takes CX CY RX RY"
+        }
+        a = floatarr.floatarr_get_raw(n, 0)
+        b = floatarr.floatarr_get_raw(n, 1)
+        c = floatarr.floatarr_get_raw(n, 2)
+        e = floatarr.floatarr_get_raw(n, 3)
+        floatarr.floatarr_free(n)
+        if kind == "rect" {
+            nid, nwhy = doc.add_box(d, kind, a, b, c, e)
+            return made(nid, nwhy)
+        }
+        nid, nwhy = doc.add_box(d, kind, a - c, b - e, c * 2.0, e * 2.0)
+        return made(nid, nwhy)
+    }
+    if count < 4 || count % 2 != 0 || (kind == "line" && count != 4) {
+        if ok { floatarr.floatarr_free(n) }
+        if kind == "line" { return 8, "", "add line takes X1 Y1 X2 Y2" }
+        return 8, "", "add ${kind} takes X Y pairs"
+    }
+    nid, nwhy = doc.add_points(d, kind, n)
+    return made(nid, nwhy)
+}
+
+// The commands that take one shape first.
+on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
+    argc = words(text) - 1
+    id, idok = doc.parse_id(word(text, 1))
+    if !idok { return 8, "", "${verb} takes a shape first, such as shape-1" }
+    if verb == "move" || verb == "nudge" {
+        x, xok = geom.parse_num(word(text, 2))
+        y, yok = geom.parse_num(word(text, 3))
+        if argc != 3 || !xok || !yok {
+            if verb == "move" { return 8, "", "move takes SHAPE X Y" }
+            return 8, "", "nudge takes SHAPE DX DY"
+        }
+        if verb == "move" { return did(doc.move_to(d, id, x, y)) }
+        return did(doc.move_by(d, id, x, y))
+    }
+    if verb == "resize" {
+        w, wok = geom.parse_num(word(text, 2))
+        h, hok = geom.parse_num(word(text, 3))
+        if argc == 2 && wok { return did(doc.resize_square(d, id, w)) }
+        if argc == 3 && wok && hok {
+            if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
+            return did(doc.resize(d, id, w, h))
+        }
+        return 8, "", "resize takes SHAPE SIZE, or SHAPE W H"
+    }
+    if verb == "rotate" {
+        deg, ok = geom.parse_num(word(text, 2))
+        if argc != 2 || !ok { return 8, "", "rotate takes SHAPE DEGREES" }
+        return did(doc.rotate(d, id, deg))
+    }
+    if verb == "set" {
+        if argc < 3 { return 8, "", "set takes SHAPE PROPERTY VALUE" }
+        why, understood = doc.set_prop(d, id, string.to_lower(word(text, 2)), rest(text, 3))
+        if !understood { return 8, "", why }
+        return did(why)
+    }
+    if verb == "duplicate" {
+        dx, xok = geom.parse_num(word(text, 2))
+        dy, yok = geom.parse_num(word(text, 3))
+        if argc == 1 {
+            nid, nwhy = doc.duplicate(d, id, 20.0, 20.0)
+            return made(nid, nwhy)
+        }
+        if argc != 3 || !xok || !yok { return 8, "", "duplicate takes SHAPE, or SHAPE DX DY" }
+        nid, nwhy = doc.duplicate(d, id, dx, dy)
+        return made(nid, nwhy)
+    }
+    if verb == "get" && argc == 2 {
+        if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
+        value, ok = doc.get_prop(d, id, string.to_lower(word(text, 2)))
+        if !ok { return 8, "", "no property '${word(text, 2)}'" }
+        return 0, value, ""
+    }
+    if argc != 1 { return 8, "", "${verb} takes SHAPE" }
+    if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
+    if verb == "get" { return 0, doc.describe(d, doc.shape(d, id)), "" }
+    if verb == "delete" { return did(doc.remove(d, id)) }
+    if verb == "front" { return did(doc.front(d, id)) }
+    if verb == "back" { return did(doc.back(d, id)) }
+    if verb == "forward" { return did(doc.forward(d, id)) }
+    if verb == "backward" { return did(doc.backward(d, id)) }
+    return did(doc.ungroup(d, id))
+}
+
+// The commands that take several shapes.
+on_shapes(d: ptr, verb: string, text: string) -> (int, string, string) {
+    from = 1
+    if verb == "align" || verb == "distribute" { from = 2 }
+    how = string.to_lower(word(text, 1))
+    if verb == "select" && words(text) == 2 && (how == "all" || how == "none") {
+        if how == "all" { doc.select_all(d) } else { doc.select_none(d) }
+        return 0, "", ""
+    }
+    ids, ok = shapes(text, from)
+    if !ok || intarr.intarr_size(ids) == 0 {
+        if ok { intarr.intarr_free(ids) }
+        if verb == "select" { return 8, "", "select takes shapes, such as shape-1, or all or none" }
+        if from == 2 { return 8, "", "${verb} takes how, then shapes, such as shape-1" }
+        return 8, "", "${verb} takes shapes, such as shape-1"
+    }
+    rc = 0
+    result = ""
+    why = ""
+    if verb == "group" {
+        id, no = doc.group(d, ids)
+        why = no
+        if no == "" { result = doc.id_text(id) }
+    } else if verb == "align" {
+        why = doc.align(d, how, ids)
+        if string.starts_with(why, "align takes") == 1 { rc = 8 }
+    } else if verb == "distribute" {
+        why = doc.distribute(d, how, ids)
+        if string.starts_with(why, "distribute takes") == 1 { rc = 8 }
+    } else {
+        for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
+            if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
+        }
+        if why == "" {
+            doc.select_none(d)
+            for (i = 0; i < intarr.intarr_size(ids); i++) { doc.select_add(d, intarr.intarr_get_raw(ids, i)) }
+        }
+    }
+    intarr.intarr_free(ids)
+    if why != "" && rc == 0 { rc = 4 }
+    return rc, result, why
+}
+
+dispatch(d: ptr, text: string) -> (int, string, string) {
+    verb = string.to_lower(word(text, 0))
+    argc = words(text) - 1
+    if verb == "add" { return add(d, text) }
+    if verb == "connect" {
+        a, aok = doc.parse_id(word(text, 1))
+        b, bok = doc.parse_id(word(text, 2))
+        route = "straight"
+        if argc == 3 { route = string.to_lower(word(text, 3)) }
+        if argc < 2 || argc > 3 || !aok || !bok || (route != "straight" && route != "elbow") {
+            return 8, "", "connect takes SHAPE SHAPE, then straight or elbow"
+        }
+        nid, nwhy = doc.connect(d, a, b, route)
+        return made(nid, nwhy)
+    }
+    if verb == "clear" || verb == "save" || verb == "ids" || verb == "selection" {
+        if argc != 0 { return 8, "", "${verb} takes nothing" }
+        if verb == "clear" { doc.clear(d) }
+        if verb == "save" { doc.ask_save(d) }
+        if verb == "selection" {
+            ids = doc.selection(d)
+            out = ids_text(ids)
+            intarr.intarr_free(ids)
+            return 0, out, ""
+        }
+        if verb == "ids" {
+            out = ""
+            for (i = 0; i < doc.count(d); i++) {
+                if i > 0 { out = "${out} " }
+                out = "${out}${doc.id_text(doc.s_id(doc.nth(d, i)))}"
+            }
+            return 0, out, ""
+        }
+        return 0, "", ""
+    }
+    if verb == "count" {
+        if argc == 0 { return 0, string.from_int(doc.count(d)), "" }
+        kind = string.to_lower(word(text, 1))
+        if argc != 1 || !doc.kind_known(kind) { return 8, "", "count takes nothing, or a kind: ${doc.kinds_text()}, connector or group" }
+        return 0, string.from_int(doc.count_kind(d, kind)), ""
+    }
+    if verb == "at" {
+        x, xok = geom.parse_num(word(text, 1))
+        y, yok = geom.parse_num(word(text, 2))
+        if argc != 2 || !xok || !yok { return 8, "", "at takes X Y" }
+        hit = doc.shape_at(d, x, y)
+        if hit == 0 { return 0, "", "" }
+        return 0, doc.id_text(hit), ""
+    }
+    if verb == "bounds" {
+        if argc == 0 {
+            x, y, w, h = doc.extent(d)
+            return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
+        }
+        id, ok = doc.parse_id(word(text, 1))
+        if argc != 1 || !ok { return 8, "", "bounds takes nothing, or a shape" }
+        if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
+        x, y, w, h = doc.bounds(d, id)
+        return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
+    }
+    if verb == "page" {
+        if argc == 0 { return 0, "${geom.num(doc.page_w(d))} ${geom.num(doc.page_h(d))}", "" }
+        w, wok = geom.parse_num(word(text, 1))
+        h, hok = geom.parse_num(word(text, 2))
+        if argc != 2 || !wok || !hok { return 8, "", "page takes nothing, or W H" }
+        return did(doc.set_page(d, w, h))
+    }
+    if verb == "group" || verb == "align" || verb == "distribute" || verb == "select" { return on_shapes(d, verb, text) }
+    if verb == "move" || verb == "nudge" || verb == "resize" || verb == "rotate" || verb == "set" || verb == "get" ||
+        verb == "delete" || verb == "duplicate" || verb == "front" || verb == "back" || verb == "forward" ||
+        verb == "backward" || verb == "ungroup" {
+        return on_shape(d, verb, text)
+    }
+    return 8, "", "unknown command '${verb}' (${verbs()})"
+}
+
+// One command. Returns (rc, result, error_text).
+run(d: ptr, text: string) -> (int, string, string) {
+    verb = string.to_lower(word(text, 0))
+    if verb == "undo" || verb == "redo" {
+        if words(text) != 1 { return 8, "", "${verb} takes nothing" }
+        if verb == "undo" && !doc.undo(d) { return 4, "", "nothing to undo" }
+        if verb == "redo" && !doc.redo(d) { return 4, "", "nothing to redo" }
+        return 0, "", ""
+    }
+    doc.begin(d)
+    rc, result, error = dispatch(d, text)
+    doc.commit(d)
+    return rc, result, error
+}

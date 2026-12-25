@@ -64,7 +64,7 @@ rexx> DO i = 1 TO 3; 'add square' i * 100 100 30; END
 rexx> = RESULT
 shape-4
 rexx> :value SHAPE(RESULT)
-{"id":"shape-4","kind":"square","x":300,"y":100,"size":30}
+{"id":"shape-4","kind":"square","x":300,"y":100,"size":30,"w":30,"h":30,"z":4,"fill":"#3b82f6","stroke":"#1e293b","width":1.5,"opacity":1,"angle":0}
 ```
 
 `= EXPR` says a value; `:begin` ... `:run` sends several lines as one script;
@@ -78,7 +78,7 @@ The shapes appear in Draw's window as each request is served. What a
 script sent to Draw can do is in [Draw's README](../draw/README.md#rexx-in-the-drawing).
 
 `make remote-test` builds everything, runs the specs
-([tests/test_draw_doc.ae](../../tests/test_draw_doc.ae) and
+(Draw's own, `tests/test_draw_*.ae`, and
 [tests/test_remote.ae](../../tests/test_remote.ae), no sockets), then starts
 Draw headless at a port of its own and checks the conversation, the
 refusals and a squatter on its port

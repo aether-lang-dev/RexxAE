@@ -10,7 +10,9 @@ import rexxae
 import std.json
 import std.string
 import std.time
+import examples.draw.command
 import examples.draw.doc
+import examples.draw.svgout
 
 exports(open, close, submit, fresh, value, command, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
 
@@ -57,9 +59,15 @@ close(ctx: ptr) { rexxae.rexxae_destroy(ctx) }
 
 // The functions a script may call. Everything else it can reach is a
 // RexxAE builtin, which computes and touches nothing outside the engine.
+//   SHAPES()     every object, back to front, as an array of objects
+//   SHAPE(id)    one object, or null
+//   SELECTION()  the selected objects' ids, as an array
+//   SVG()        the drawing as SVG text (the application owns the file)
 mount(ctx: ptr) {
     rexxae.rexxae_register_function(ctx, "SHAPES", 0, 0)
     rexxae.rexxae_register_function(ctx, "SHAPE", 1, 1)
+    rexxae.rexxae_register_function(ctx, "SELECTION", 0, 0)
+    rexxae.rexxae_register_function(ctx, "SVG", 0, 0)
 }
 
 function_call(drawing: ptr, ctx: ptr) {
@@ -67,6 +75,30 @@ function_call(drawing: ptr, ctx: ptr) {
     if name == "SHAPES" {
         answered(drawing, "SHAPES(): ${doc.count(drawing)} shapes")
         rexxae.rexxae_reply_value(ctx, doc.shapes_json(drawing), "")
+        return
+    }
+    if name == "SELECTION" {
+        out = "["
+        first = true
+        for (i = 0; i < doc.count(drawing); i++) {
+            s = doc.nth(drawing, i)
+            if doc.s_selected(s) {
+                if !first { out = "${out}," }
+                out = "${out}\"${doc.id_text(doc.s_id(s))}\""
+                first = false
+            }
+        }
+        answered(drawing, "SELECTION(): ${doc.selected_count(drawing)} shapes")
+        rexxae.rexxae_reply_value(ctx, "${out}]", "")
+        return
+    }
+    if name == "SVG" {
+        text = svgout.text(drawing)
+        answered(drawing, "SVG(): ${string.length(text)} characters")
+        quoted = json.str(text)
+        encoded, _e = json.encode(quoted)
+        json.json_free(quoted)
+        rexxae.rexxae_reply_value(ctx, encoded, "")
         return
     }
     given = string.from_cstr(rexxae.rexxae_argument_text(ctx, 0))
@@ -189,7 +221,7 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
         if status == 2 {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
             if address == "draw" {
-                rc, result, error = doc.command(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
+                rc, result, error = command.run(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
                 answered(drawing, answer_text(rc, result, error))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
@@ -273,7 +305,7 @@ command(drawing: ptr, text: string, emit: fn) {
     doc.narrow_journal(drawing, 5)
     doc.note(drawing, "       --- a command, no script: ${string.trim(text)}")
     doc.note_script(drawing, "/* a command, no script */ '${string.trim(text)}'\n")
-    rc, result, error = doc.command(drawing, text)
+    rc, result, error = command.run(drawing, text)
     answered(drawing, answer_text(rc, result, error))
     o = json.obj()
     defer json.json_free(o)

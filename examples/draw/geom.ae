@@ -1,0 +1,184 @@
+// Plain geometry and number text for the drawing (doc.ae): nothing here
+// knows what a shape is. Points travel as std.floatarr arrays of x, y pairs.
+import std.floatarr
+import std.math
+import std.string
+
+exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy,
+    pts_text, colour_ok, norm_angle)
+
+// A number as the drawing writes it: whole when it is whole, otherwise at
+// most two decimal places, with no trailing zeros.
+num(v: float) -> string {
+    neg = v < 0.0
+    a = v
+    if neg { a = 0.0 - v }
+    n = (a * 100.0 + 0.5) as int
+    whole = n / 100
+    frac = n % 100
+    out = string.from_int(whole)
+    if frac != 0 {
+        if frac % 10 == 0 { out = "${out}.${frac / 10}" }
+        else if frac < 10 { out = "${out}.0${frac}" }
+        else { out = "${out}.${frac}" }
+    }
+    if neg && n != 0 { out = "-${out}" }
+    return out
+}
+
+// A number from a word: digits, with an optional sign and decimal part.
+// Returns (n, ok). Exponents, "inf" and "nan" are not numbers here.
+parse_num(text: string) -> (float, bool) {
+    len = string.length(text)
+    if len == 0 || len > 12 { return 0.0, false }
+    digits = 0
+    dots = 0
+    for (i = 0; i < len; i++) {
+        c = string.char_at(text, i)
+        if c >= 48 && c <= 57 { digits = digits + 1 }
+        else if c == 46 { dots = dots + 1 }
+        else if !((c == 45 || c == 43) && i == 0) { return 0.0, false }
+    }
+    if digits == 0 || dots > 1 { return 0.0, false }
+    v, err = string.to_float(text)
+    if err != "" { return 0.0, false }
+    return v, true
+}
+
+// An angle in degrees brought into 0..360.
+norm_angle(deg: float) -> float {
+    a = deg
+    while a < 0.0 { a = a + 360.0 }
+    while a >= 360.0 { a = a - 360.0 }
+    return a
+}
+
+// (px, py) turned by `deg` degrees clockwise (as SVG's rotate) about (cx, cy).
+rot(px: float, py: float, cx: float, cy: float, deg: float) -> (float, float) {
+    if deg == 0.0 { return px, py }
+    r = deg * 3.14159265358979 / 180.0
+    c = math.math_cos(r)
+    s = math.math_sin(r)
+    dx = px - cx
+    dy = py - cy
+    return cx + dx * c - dy * s, cy + dx * s + dy * c
+}
+
+// How far (px, py) is from the segment (x1, y1)-(x2, y2).
+seg_dist(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> float {
+    dx = x2 - x1
+    dy = y2 - y1
+    len2 = dx * dx + dy * dy
+    t = 0.0
+    if len2 > 0.0 { t = ((px - x1) * dx + (py - y1) * dy) / len2 }
+    if t < 0.0 { t = 0.0 }
+    if t > 1.0 { t = 1.0 }
+    ex = px - (x1 + t * dx)
+    ey = py - (y1 + t * dy)
+    return math.math_sqrt(ex * ex + ey * ey)
+}
+
+// Whether (px, py) is inside the polygon `pts` (even-odd).
+in_poly(pts: ptr, px: float, py: float) -> bool {
+    n = floatarr.floatarr_size(pts) / 2
+    inside = false
+    j = n - 1
+    for (i = 0; i < n; i++) {
+        xi = floatarr.floatarr_get_raw(pts, i * 2)
+        yi = floatarr.floatarr_get_raw(pts, i * 2 + 1)
+        xj = floatarr.floatarr_get_raw(pts, j * 2)
+        yj = floatarr.floatarr_get_raw(pts, j * 2 + 1)
+        if (yi > py) != (yj > py) {
+            if px < (xj - xi) * (py - yi) / (yj - yi) + xi { inside = !inside }
+        }
+        j = i
+    }
+    return inside
+}
+
+// Where the line from a box's centre toward (tx, ty) leaves the box: its
+// rectangle, or the ellipse inscribed in it. The box is centred on
+// (cx, cy) with half-width hw and half-height hh.
+box_edge(cx: float, cy: float, hw: float, hh: float, tx: float, ty: float, round: bool) -> (float, float) {
+    dx = tx - cx
+    dy = ty - cy
+    if (dx == 0.0 && dy == 0.0) || hw <= 0.0 || hh <= 0.0 { return cx, cy }
+    if round {
+        k = 1.0 / math.math_sqrt(dx * dx / (hw * hw) + dy * dy / (hh * hh))
+        return cx + dx * k, cy + dy * k
+    }
+    ax = dx
+    if ax < 0.0 { ax = 0.0 - ax }
+    ay = dy
+    if ay < 0.0 { ay = 0.0 - ay }
+    k = 0.0
+    if ax * hh >= ay * hw { k = hw / ax } else { k = hh / ay }
+    return cx + dx * k, cy + dy * k
+}
+
+// The three corners of an arrow head whose tip is (x2, y2), on a line
+// arriving from (x1, y1): tip, then the two barbs. `size` is its length.
+arrow_head(x1: float, y1: float, x2: float, y2: float, size: float) -> ptr {
+    out = floatarr.floatarr_new_raw(6)
+    dx = x2 - x1
+    dy = y2 - y1
+    len = math.math_sqrt(dx * dx + dy * dy)
+    ux = 1.0
+    uy = 0.0
+    if len > 0.0 {
+        ux = dx / len
+        uy = dy / len
+    }
+    bx = x2 - ux * size
+    by = y2 - uy * size
+    half = size * 0.45
+    floatarr.floatarr_set_raw(out, 0, x2)
+    floatarr.floatarr_set_raw(out, 1, y2)
+    floatarr.floatarr_set_raw(out, 2, bx - uy * half)
+    floatarr.floatarr_set_raw(out, 3, by + ux * half)
+    floatarr.floatarr_set_raw(out, 4, bx + uy * half)
+    floatarr.floatarr_set_raw(out, 5, by - ux * half)
+    return out
+}
+
+pts_new(n: int) -> ptr { return floatarr.floatarr_new_raw(n) }
+
+pts_copy(pts: ptr) -> ptr {
+    if pts == null { return null }
+    n = floatarr.floatarr_size(pts)
+    out = floatarr.floatarr_new_raw(n)
+    for (i = 0; i < n; i++) { floatarr.floatarr_set_raw(out, i, floatarr.floatarr_get_raw(pts, i)) }
+    return out
+}
+
+// Points as SVG writes them: "x,y x,y".
+pts_text(pts: ptr) -> string {
+    out = ""
+    n = floatarr.floatarr_size(pts) / 2
+    for (i = 0; i < n; i++) {
+        if i > 0 { out = "${out} " }
+        out = "${out}${num(floatarr.floatarr_get_raw(pts, i * 2))},${num(floatarr.floatarr_get_raw(pts, i * 2 + 1))}"
+    }
+    return out
+}
+
+// A colour the drawing takes: none, #rgb, #rrggbb, #rrggbbaa, or a name
+// of letters only (red, steelblue), which the painter resolves.
+colour_ok(text: string) -> bool {
+    len = string.length(text)
+    if len == 0 || len > 24 { return false }
+    if string.char_at(text, 0) == 35 {
+        if len != 4 && len != 7 && len != 9 { return false }
+        for (i = 1; i < len; i++) {
+            c = string.char_at(text, i)
+            hex = (c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70)
+            if !hex { return false }
+        }
+        return true
+    }
+    for (i = 0; i < len; i++) {
+        c = string.char_at(text, i)
+        if !(c >= 97 && c <= 122) { return false }
+    }
+    return true
+}

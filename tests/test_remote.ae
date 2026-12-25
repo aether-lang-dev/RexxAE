@@ -106,7 +106,7 @@ main() {
             session.value(drawing, s, "'text'", emit)
             session.value(drawing, s, "1 +", emit)
             s = session.submit(drawing, s, "SAY n", emit)
-            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"value\":4}|{\"value\":[{\"id\":\"shape-1\",\"kind\":\"square\",\"x\":10,\"y\":10,\"size\":30}]}|{\"value\":\"text\"}|{\"err\":\"expected expression\",\"line\":1}|{\"say\":\"4\"}|{\"ok\":0}", "answers")
+            spec.assert_str_eq(sent(log), "{\"ok\":0}|{\"value\":4}|{\"value\":[{\"id\":\"shape-1\",\"kind\":\"square\",\"x\":10,\"y\":10,\"size\":30,\"w\":30,\"h\":30,\"z\":1,\"fill\":\"#3b82f6\",\"stroke\":\"#1e293b\",\"width\":1.5,\"opacity\":1,\"angle\":0}]}|{\"value\":\"text\"}|{\"err\":\"expected expression\",\"line\":1}|{\"say\":\"4\"}|{\"ok\":0}", "answers")
             session.close(s)
             map.map_free(log)
             doc.free(drawing)
@@ -126,7 +126,7 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(drawing, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS DRAW 'burn 1'\nSAY RC ERRORTEXT", emit)
-            spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (add, move, resize, delete, get, count, clear, save)\"}|{\"ok\":0}", "answers")
+            spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save)\"}|{\"ok\":0}", "answers")
             map.map_free(log)
             doc.free(drawing)
         }
@@ -147,7 +147,7 @@ main() {
             session.command(drawing, "get 1", emit)
             session.command(drawing, "move 7 1 1", emit)
             session.command(drawing, "SAY 'hello'", emit)
-            spec.assert_str_eq(sent(log), "{\"rc\":0,\"result\":\"shape-1\",\"error\":\"\"}|{\"rc\":0,\"result\":\"triangle 30 40 20\",\"error\":\"\"}|{\"rc\":4,\"result\":\"\",\"error\":\"no shape-7\"}|{\"rc\":8,\"result\":\"\",\"error\":\"unknown command 'say' (add, move, resize, delete, get, count, clear, save)\"}", "answers")
+            spec.assert_str_eq(sent(log), "{\"rc\":0,\"result\":\"shape-1\",\"error\":\"\"}|{\"rc\":0,\"result\":\"triangle 30 40 20\",\"error\":\"\"}|{\"rc\":4,\"result\":\"\",\"error\":\"no shape-7\"}|{\"rc\":8,\"result\":\"\",\"error\":\"unknown command 'say' (add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save)\"}", "answers")
             map.map_free(log)
             doc.free(drawing)
         }

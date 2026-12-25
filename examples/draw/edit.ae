@@ -1,0 +1,161 @@
+// What the window's buttons and keys do to the selection: each is one
+// step for undo. Nothing here knows about windows; the buttons (draw.ae)
+// call these, and so can a spec. Each returns "" or, for the status line,
+// why nothing was done.
+import std.intarr
+import examples.draw.doc
+
+exports(delete, duplicate, order, group, ungroup, align, distribute, style, nudge, turn)
+
+
+nothing_selected() -> string { return "nothing is selected" }
+
+delete(d: ptr) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    doc.begin(d)
+    for (i = 0; i < n; i++) {
+        // A connector goes with a shape it joined: it may be gone already.
+        if doc.has(d, intarr.intarr_get_raw(ids, i)) { doc.remove(d, intarr.intarr_get_raw(ids, i)) }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    return ""
+}
+
+// Copy each selected object, a little down and right, and select the copies.
+duplicate(d: ptr) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    why = ""
+    doc.begin(d)
+    doc.select_none(d)
+    for (i = 0; i < n; i++) {
+        copy, no = doc.duplicate(d, intarr.intarr_get_raw(ids, i), 20.0, 20.0)
+        if no != "" { why = no } else { doc.select_add(d, copy) }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    return why
+}
+
+// front, back, forward or backward, for each selected object. To the
+// front and forward go front-most first, so the selection keeps its order.
+order(d: ptr, how: string) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    doc.begin(d)
+    for (k = 0; k < n; k++) {
+        id = intarr.intarr_get_raw(ids, k)
+        if how == "forward" || how == "back" { id = intarr.intarr_get_raw(ids, n - 1 - k) }
+        if how == "front" { doc.front(d, id) }
+        if how == "back" { doc.back(d, id) }
+        if how == "forward" { doc.forward(d, id) }
+        if how == "backward" { doc.backward(d, id) }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    return ""
+}
+
+// Make one group of the selection, and select it.
+group(d: ptr) -> string {
+    ids = doc.selection(d)
+    doc.begin(d)
+    id, why = doc.group(d, ids)
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if why == "" { doc.select_only(d, id) }
+    return why
+}
+
+// Dissolve each selected group, and select what was in them.
+ungroup(d: ptr) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    done = 0
+    doc.begin(d)
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if doc.s_kind(doc.shape(d, id)) == "group" {
+            for (k = 0; k < doc.count(d); k++) {
+                if doc.s_parent(doc.nth(d, k)) == id { doc.select_add(d, doc.s_id(doc.nth(d, k))) }
+            }
+            doc.ungroup(d, id)
+            done = done + 1
+        }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if done == 0 { return "no group is selected" }
+    return ""
+}
+
+align(d: ptr, how: string) -> string {
+    ids = doc.selection(d)
+    doc.begin(d)
+    why = doc.align(d, how, ids)
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    return why
+}
+
+distribute(d: ptr, how: string) -> string {
+    ids = doc.selection(d)
+    doc.begin(d)
+    why = doc.distribute(d, how, ids)
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    return why
+}
+
+// Set a property on every selected object that has it.
+style(d: ptr, prop: string, value: string) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    took = 0
+    why = ""
+    doc.begin(d)
+    for (i = 0; i < n; i++) {
+        no, _understood = doc.set_prop(d, intarr.intarr_get_raw(ids, i), prop, value)
+        if no == "" { took = took + 1 } else { why = no }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    if took > 0 { return "" }
+    return why
+}
+
+// Move the selection by (dx, dy).
+nudge(d: ptr, dx: float, dy: float) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    doc.begin(d)
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if doc.s_kind(doc.shape(d, id)) != "connector" { doc.move_by(d, id, dx, dy) }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    return ""
+}
+
+// Turn each selected object `by` degrees more.
+turn(d: ptr, by: float) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    doc.begin(d)
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if doc.s_kind(doc.shape(d, id)) != "connector" { doc.rotate(d, id, doc.s_angle(doc.shape(d, id)) + by) }
+    }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return nothing_selected() }
+    return ""
+}

@@ -18,13 +18,17 @@ language and builtins in `.ae` files.
   `build/ae` may differ from the installed `ae`; check the executable version.
   README.md is authoritative for supported toolchain versions and validation totals.
 - Keep reference checkouts unchanged unless the user asks otherwise.
-- The worked example is Draw (`examples/draw`): an aether-ui drawing
-  application that Rexx scripts in-app and, over `examples/remote`'s sealed
-  wire, from other processes. It is the only part of this repo that needs an
-  aether-ui checkout (`UI_DIR`, a sibling by default); `make remote-test`
-  runs its specs and the process tests with Draw headless. Check its window
-  through aether-ui's test driver (`AETHER_UI_WITH_DRIVER=1`), not by
-  compiling alone. Spraedsheet is a compatible sibling (RexxJS), reached by
+- The worked example is Draw (`examples/draw`): an aether-ui diagramming
+  application, painted with AeVG and saved as SVG, that Rexx scripts in-app
+  and, over `examples/remote`'s sealed wire, from other processes. It is the
+  only part of this repo that needs an aether-ui checkout (`UI_DIR`, a
+  sibling by default); `make remote-test` runs its specs and the process
+  tests with Draw headless. Keep its layers apart: `doc.ae`, `geom.ae`,
+  `command.ae` and `svgout.ae` import no aether-ui (the remote session and
+  `build/rexx` use them); `svgin.ae` and `paint.ae` use AeVG's pure modules
+  and are specified without a display; only `draw.ae` opens a window. Check
+  the window through aether-ui's test driver (`make draw-window-test`), not
+  by compiling alone. Spraedsheet is a compatible sibling (RexxJS), reached by
   `make remote-sheet-test`, not a RexxAE example.
 - Preserve RexxJS compatibility where tested. Record unsupported features,
   semantic restrictions and proposed omissions explicitly. npm dependence

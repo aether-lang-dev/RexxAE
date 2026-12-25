@@ -1,0 +1,134 @@
+// The drawing example's painter (examples/draw/paint.ae) on a windowless
+// AeVG surface (vg.offscreen): the pixels a drawing comes out as. Needs an
+// aether-ui checkout on the module path, and its text-metrics stub linked
+// in place of a toolkit; nothing here opens a window.
+import std.spec
+import vg
+import vg.offscreen
+import examples.draw.doc
+import examples.draw.command
+import examples.draw.paint
+
+// The colour painted at a canvas pixel, as "r g b".
+seen(off: ptr, x: int, y: int) -> string {
+    r, g, b, _a = offscreen.pixel_at(off, x, y)
+    return "${r} ${g} ${b}"
+}
+
+// Paint `d` on a 640 by 420 surface at the given view.
+painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
+    off = offscreen.offscreen(640, 420)
+    node = offscreen.frame(off)
+    paint.backdrop(node, 640.0, 420.0)
+    paint.picture(node, d, zoom, dx, dy)
+    if extras {
+        paint.selection(node, d, zoom, dx, dy)
+        paint.tags(node, d, zoom, dx, dy)
+    }
+    _p = offscreen.pixels(off)
+    return off
+}
+
+const PAGE = "251 251 248"
+const BLUE = "59 130 246"
+const ORANGE = "240 115 51"
+const INK = "30 41 59"
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "painting with AeVG") {
+        spec.it("paints the page and each shape in its outline and colour") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 40")
+            command.run(d, "add circle 300 100 60")
+            command.run(d, "add triangle 200 300 80")
+            command.run(d, "set 3 fill #ff0000")
+            command.run(d, "set 3 stroke none")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 600, 400), PAGE, "the page")
+            spec.assert_str_eq(seen(off, 100, 100), BLUE, "inside the square")
+            spec.assert_str_eq(seen(off, 300, 100), ORANGE, "inside the circle")
+            spec.assert_str_eq(seen(off, 273, 73), PAGE, "the circle's box's corner is not the circle")
+            spec.assert_str_eq(seen(off, 200, 320), "255 0 0", "inside the triangle")
+            spec.assert_str_eq(seen(off, 165, 265), PAGE, "beside its apex is page")
+            doc.free(d)
+        }
+        spec.it("paints back to front, and a turned shape turned") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 60")
+            command.run(d, "add circle 110 110 60")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 110, 110), ORANGE, "the circle, added last, is on top")
+            command.run(d, "front 1")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off2, 110, 110), BLUE, "brought to the front, the square is")
+            e = doc.new()
+            command.run(e, "add triangle 200 200 80")
+            command.run(e, "set 1 stroke none")
+            command.run(e, "rotate 1 180")
+            off3 = painted(e, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off3, 168, 168), "46 166 102", "turned over, its top corner is filled")
+            spec.assert_str_eq(seen(off3, 168, 232), PAGE, "and its bottom corner is not")
+            doc.free(d)
+            doc.free(e)
+        }
+        spec.it("paints lines, connectors and their arrow heads in the stroke") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 40")
+            command.run(d, "add square 400 100 40")
+            command.run(d, "connect 1 2")
+            command.run(d, "set 3 width 4")
+            command.run(d, "add line 100 300 400 300")
+            command.run(d, "set 4 stroke #ff0000")
+            command.run(d, "set 4 width 6")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 250, 100), INK, "the connector runs between them")
+            spec.assert_str_eq(seen(off, 368, 104), INK, "its head is wider than the line")
+            spec.assert_str_eq(seen(off, 250, 110), PAGE, "and the line is not that wide")
+            spec.assert_str_eq(seen(off, 250, 300), "255 0 0", "the line, in its own colour")
+            command.run(d, "move 2 400 300")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off2, 250, 100), PAGE, "the connector left with its shape")
+            doc.free(d)
+        }
+        spec.it("paints nothing for a fill of none, and less for less opacity") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 60")
+            command.run(d, "set 1 fill none")
+            command.run(d, "add square 300 100 60")
+            command.run(d, "set 2 fill #000000")
+            command.run(d, "set 2 stroke none")
+            command.run(d, "set 2 opacity 0.5")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 100, 100), PAGE, "the page shows through")
+            r, _g, _b, _a = offscreen.pixel_at(off, 300, 100)
+            spec.assert_true(r > 110 && r < 140, "half black over the page is grey")
+            doc.free(d)
+        }
+        spec.it("paints through the view: zoomed and moved") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 40")
+            off = painted(d, 2.0, 50.0, 10.0, false)
+            spec.assert_str_eq(seen(off, 250, 210), BLUE, "the square's centre, at twice the size and moved")
+            spec.assert_str_eq(seen(off, 100, 100), PAGE, "and not where it would be unzoomed")
+            spec.assert_str_eq(seen(off, 20, 200), "226 232 240", "beside the page is the canvas")
+            doc.free(d)
+        }
+        spec.it("frames the selection, with a handle when one object is selected") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 40")
+            command.run(d, "add square 300 100 40")
+            command.run(d, "select 1")
+            off = painted(d, 1.0, 0.0, 0.0, true)
+            spec.assert_str_eq(seen(off, 123, 123), "255 255 255", "the handle, at the bottom right")
+            spec.assert_true(seen(off, 100, 77) != PAGE, "the frame, a thin line just outside the shape")
+            spec.assert_str_eq(seen(off, 300, 77), PAGE, "no frame on the other")
+            command.run(d, "select 1 2")
+            off2 = painted(d, 1.0, 0.0, 0.0, true)
+            spec.assert_true(seen(off2, 300, 77) != PAGE, "both framed")
+            spec.assert_str_eq(seen(off2, 121, 125), PAGE, "and no handle for two")
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

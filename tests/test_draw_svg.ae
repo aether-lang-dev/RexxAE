@@ -1,0 +1,249 @@
+// The drawing example's SVG: what it writes (examples/draw/svgout.ae) and
+// what it reads (examples/draw/svgin.ae, on aether-ui's AeVG parser, path
+// normalizer and transform parser). Reading needs an aether-ui checkout on
+// the module path; nothing here opens a window.
+import std.spec
+import std.string
+import examples.draw.doc
+import examples.draw.command
+import examples.draw.svgout
+import examples.draw.svgin
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+// The lines of an SVG document between its <svg ...> and </svg>.
+body(svg: string) -> string {
+    start = string.index_of(svg, "data-draw=\"1\">\n") + 15
+    return string.substring(svg, start, string.index_of(svg, "</svg>"))
+}
+
+// A drawing read from `svg`, which must load; its note is checked by the caller.
+read(svg: string) -> ptr {
+    d = doc.new()
+    why, _note = svgin.load(d, svg)
+    spec.assert_str_eq(why, "", "loads")
+    return d
+}
+
+// What load says about `svg`: "error|note".
+loading(svg: string) -> string {
+    d = doc.new()
+    why, note = svgin.load(d, svg)
+    doc.free(d)
+    return "${why}|${note}"
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "writing SVG") {
+        spec.it("writes the page, and each kind as the element that draws it") callback {
+            d = doc.new()
+            spec.assert_str_eq(svgout.text(d), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"420\" viewBox=\"0 0 640 420\" data-draw=\"1\">\n</svg>\n", "an empty drawing is an empty page")
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 150 30")
+            said(d, "add triangle 300 100 50")
+            said(d, "add diamond 400 100 40")
+            said(d, "add rect 10 200 80 40")
+            said(d, "add ellipse 200 300 60 30")
+            said(d, "add line 10 10 90 20")
+            said(d, "add polyline 10 300 60 250 110 300")
+            said(d, "add polygon 400 300 450 300 425 350")
+            said(d, "add path M 300 200 C 320 150 360 250 380 200 Z")
+            spec.assert_str_eq(body(svgout.text(d)), "  <rect id=\"shape-1\" data-kind=\"square\" x=\"80\" y=\"80\" width=\"40\" height=\"40\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <ellipse id=\"shape-2\" data-kind=\"circle\" cx=\"200\" cy=\"150\" rx=\"15\" ry=\"15\" fill=\"#f07333\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <polygon id=\"shape-3\" data-kind=\"triangle\" points=\"300,75 325,125 275,125\" fill=\"#2ea666\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <polygon id=\"shape-4\" data-kind=\"diamond\" points=\"400,80 420,100 400,120 380,100\" fill=\"#a855f7\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <rect id=\"shape-5\" data-kind=\"rect\" x=\"10\" y=\"200\" width=\"80\" height=\"40\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <ellipse id=\"shape-6\" data-kind=\"ellipse\" cx=\"200\" cy=\"300\" rx=\"60\" ry=\"30\" fill=\"#f07333\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <line id=\"shape-7\" data-kind=\"line\" x1=\"10\" y1=\"10\" x2=\"90\" y2=\"20\" data-arrow=\"none\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n  <polyline id=\"shape-8\" data-kind=\"polyline\" points=\"10,300 60,250 110,300\" data-arrow=\"none\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n  <polygon id=\"shape-9\" data-kind=\"polygon\" points=\"400,300 450,300 425,350\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n  <path id=\"shape-10\" data-kind=\"path\" d=\"M 300 200 C 320 150 360 250 380 200 Z\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n", "ten kinds")
+            doc.free(d)
+        }
+        spec.it("writes looks, turns and labels, and text made safe for XML") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 100 40")
+            said(d, "set 1 rx 8")
+            said(d, "set 1 opacity 0.5")
+            said(d, "set 1 text a < b & \"c\"")
+            said(d, "rotate 1 30")
+            said(d, "add text 20 300 5 > 3")
+            said(d, "set 2 font 20")
+            spec.assert_str_eq(body(svgout.text(d)), "  <rect id=\"shape-1\" data-kind=\"rect\" x=\"100\" y=\"100\" width=\"100\" height=\"40\" rx=\"8\" data-label=\"a &lt; b &amp; &quot;c&quot;\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\" opacity=\"0.5\" transform=\"rotate(30 150 120)\"/>\n  <text data-part-of=\"shape-1\" x=\"150\" y=\"124.9\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\" transform=\"rotate(30 150 120)\">a &lt; b &amp; &quot;c&quot;</text>\n  <text id=\"shape-2\" data-kind=\"text\" x=\"20\" y=\"320\" font-family=\"sans-serif\" font-size=\"20\" fill=\"#111827\" stroke=\"none\" stroke-width=\"1.5\">5 &gt; 3</text>\n", "a labelled, turned rect and a text")
+            doc.free(d)
+        }
+        spec.it("writes a connector as its route, with its arrow head and label as parts") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 100 40")
+            said(d, "connect 1 2")
+            said(d, "set 3 text next")
+            spec.assert_true(string.contains(svgout.text(d), "  <path id=\"shape-3\" data-kind=\"connector\" data-from=\"shape-1\" data-to=\"shape-2\" data-route=\"straight\" d=\"M 120 100 L 280 100\" data-arrow=\"end\" data-label=\"next\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n  <path data-part-of=\"shape-3\" d=\"M 280 100 L 270 104.5 L 270 95.5 Z\" fill=\"#1e293b\" stroke=\"none\"/>\n  <text data-part-of=\"shape-3\" x=\"200\" y=\"96.5\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\">next</text>\n") == 1, "the route, the head, the label above the line")
+            said(d, "move 2 100 300")
+            spec.assert_true(string.contains(svgout.text(d), "<text data-part-of=\"shape-3\" x=\"122.8\" y=\"204.9\"") == 1, "beside an upright line, not on it")
+            doc.free(d)
+        }
+        spec.it("writes groups as nested <g>, closed where they end") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 200 100 40")
+            said(d, "add square 300 100 40")
+            said(d, "add square 400 100 40")
+            said(d, "group 1 2")
+            said(d, "group 5 3")
+            lines = string.split(body(svgout.text(d)), "\n")
+            spec.assert_str_eq(string.string_array_get(lines, 0), "  <g id=\"shape-6\">", "the outer group")
+            spec.assert_str_eq(string.string_array_get(lines, 1), "    <g id=\"shape-5\">", "the inner, indented")
+            spec.assert_true(string.starts_with(string.string_array_get(lines, 2), "      <rect id=\"shape-1\"") == 1, "its members further in")
+            spec.assert_str_eq(string.string_array_get(lines, 4), "    </g>", "the inner closes before the outer's next member")
+            spec.assert_true(string.starts_with(string.string_array_get(lines, 5), "    <rect id=\"shape-3\"") == 1, "which is the third square")
+            spec.assert_str_eq(string.string_array_get(lines, 6), "  </g>", "the outer closes")
+            spec.assert_true(string.starts_with(string.string_array_get(lines, 7), "  <rect id=\"shape-4\"") == 1, "before the one in no group")
+            string.string_array_free(lines)
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "reading what Draw wrote") {
+        spec.it("brings back the same drawing: kinds, looks, turns, labels, arrows") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "set 1 text A & B")
+            said(d, "set 1 rx 5")
+            said(d, "add circle 300 100 60")
+            said(d, "set 2 opacity 0.4")
+            said(d, "add triangle 200 300 50")
+            said(d, "rotate 3 45")
+            said(d, "add diamond 400 300 60")
+            said(d, "add rect 20 200 90 30")
+            said(d, "add ellipse 500 200 60 20")
+            said(d, "add line 10 10 90 20")
+            said(d, "set 7 arrow both")
+            said(d, "add polyline 10 400 60 350 110 400")
+            said(d, "add polygon 500 300 550 300 525 350")
+            said(d, "rotate 9 30")
+            said(d, "add path M 10 250 C 40 200 80 300 110 250")
+            said(d, "add text 400 380 Hello <world>")
+            said(d, "connect 1 2 elbow")
+            said(d, "set 12 text yes")
+            once = svgout.text(d)
+            e = read(once)
+            spec.assert_str_eq(svgout.text(e), once, "written again, it is the same file")
+            spec.assert_str_eq(doc.shapes_json(e), doc.shapes_json(d), "and the same objects")
+            doc.free(d)
+            doc.free(e)
+        }
+        spec.it("brings back groups and what they hold, numbered afresh") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 300 100 60")
+            said(d, "add triangle 200 300 50")
+            said(d, "connect 1 2")
+            said(d, "group 1 2 4")
+            said(d, "back 5")
+            e = read(svgout.text(d))
+            spec.assert_str_eq(said(e, "ids"), "0|shape-4 shape-1 shape-2 shape-3 shape-5|", "members first, then their group, in the order read")
+            spec.assert_str_eq("${said(e, "get 4 kind")} ${said(e, "get 1 parent")} ${said(e, "get 3 kind")} ${said(e, "get 3 parent")}", "0|group| 0|shape-4| 0|connector| 0|shape-4|", "the group and its members, the connector among them")
+            spec.assert_str_eq("${said(e, "get 3 from")} ${said(e, "get 3 to")}", "0|shape-1| 0|shape-2|", "the connector joins what it joined")
+            f = read(svgout.text(e))
+            spec.assert_str_eq(svgout.text(f), svgout.text(e), "read and written again, nothing moves")
+            doc.free(d)
+            doc.free(e)
+            doc.free(f)
+        }
+        spec.it("joins a connector written before the shapes it joins") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add square 300 100 40")
+            said(d, "connect 1 2")
+            said(d, "back 3")
+            e = read(svgout.text(d))
+            spec.assert_str_eq(said(e, "ids"), "0|shape-1 shape-2 shape-3|", "the connector is first, as written")
+            spec.assert_str_eq("${said(e, "get 1 kind")} ${said(e, "get 1 from")} ${said(e, "get 1 to")}", "0|connector| 0|shape-2| 0|shape-3|", "and joined once its shapes were read")
+            doc.free(d)
+            doc.free(e)
+        }
+        spec.it("leaves out a connector whose shape is not in the file") callback {
+            spec.assert_str_eq(loading("<svg data-draw=\"1\"><rect id=\"shape-1\" x=\"1\" y=\"1\" width=\"9\" height=\"9\"/><path data-kind=\"connector\" data-from=\"shape-1\" data-to=\"shape-7\" d=\"M 1 1 L 2 2\"/></svg>"), "|left out: 1 connector", "said, not guessed")
+        }
+    }
+    spec.describe(fw, "reading any SVG") {
+        spec.it("makes an object of each basic shape, with its paint") callback {
+            d = read("<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100'><rect x='10' y='20' width='30' height='40' rx='4' fill='red' stroke='#000' stroke-width='2'/><circle cx='100' cy='50' r='10'/><ellipse cx='150' cy='50' rx='20' ry='10' fill='none' stroke='blue'/><line x1='0' y1='0' x2='10' y2='10' stroke='green'/><polyline points='0,90 10,80 20,90' fill='none' stroke='black'/><polygon points='50,90 60,80 70,90'/></svg>")
+            spec.assert_str_eq(said(d, "page"), "0|200 100|", "the page is the file's size")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "get 1 fill")} ${said(d, "get 1 stroke")} ${said(d, "get 1 width")} ${said(d, "get 1 rx")}", "0|rect 25 40 30 40| 0|red| 0|#000| 0|2| 0|4|", "a rect")
+            spec.assert_str_eq("${said(d, "get 2")} ${said(d, "get 2 fill")} ${said(d, "get 2 stroke")}", "0|circle 100 50 20| 0|#000000| 0|none|", "a circle, black with no stroke as SVG has it")
+            spec.assert_str_eq("${said(d, "get 3")} ${said(d, "get 3 stroke")}", "0|ellipse 150 50 40 20| 0|blue|", "an ellipse")
+            spec.assert_str_eq("${said(d, "get 4 kind")} ${said(d, "get 4 points")}", "0|line| 0|0,0 10,10|", "a line")
+            spec.assert_str_eq("${said(d, "get 5 kind")} ${said(d, "get 5 points")}", "0|polyline| 0|0,90 10,80 20,90|", "a polyline")
+            spec.assert_str_eq("${said(d, "get 6 kind")} ${said(d, "get 6 points")}", "0|polygon| 0|50,90 60,80 70,90|", "a polygon")
+            doc.free(d)
+        }
+        spec.it("brings any path down to lines and curves") callback {
+            d = read("<svg width='100' height='100'><path d='m 10 10 h 20 v 10 l -20 0 z'/><path d='M 10 50 a 10 10 0 0 1 20 0' fill='none' stroke='#000'/><path d='M 50 50 q 10 -20 20 0 t 20 0' fill='none' stroke='#000'/></svg>")
+            spec.assert_str_eq(said(d, "get 1 d"), "0|M 10 10 L 30 10 L 30 20 L 10 20 Z|", "relative, horizontal and vertical made absolute lines")
+            spec.assert_true(string.starts_with(said(d, "get 2 d"), "0|M 10 50 C ") == 1, "an arc made curves")
+            spec.assert_true(string.ends_with(said(d, "get 2 d"), " 30 50|") == 1, "ending where the arc ended")
+            spec.assert_true(string.starts_with(said(d, "get 3 d"), "0|M 50 50 C ") == 1, "quadratics made cubics")
+            doc.free(d)
+        }
+        spec.it("fits the viewBox to the page") callback {
+            d = read("<svg viewBox='0 0 100 50' width='200' height='100'><rect x='10' y='10' width='20' height='10' stroke='#000' stroke-width='1'/></svg>")
+            spec.assert_str_eq(said(d, "page"), "0|200 100|", "the page is width by height")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|20 20 40 20|", "the viewBox's units, twice the size")
+            spec.assert_str_eq(said(d, "get 1 width"), "0|2|", "strokes scale with it")
+            e = read("<svg viewBox='10 20 300 200'><rect x='10' y='20' width='30' height='20'/></svg>")
+            spec.assert_str_eq(said(e, "page"), "0|300 200|", "with no width and height, the viewBox is the page")
+            spec.assert_str_eq(said(e, "get 1 bounds"), "0|0 0 30 20|", "its corner is the page's")
+            doc.free(d)
+            doc.free(e)
+        }
+        spec.it("keeps a moved, scaled or turned shape a shape") callback {
+            d = read("<svg width='400' height='400'><g transform='translate(100,50)'><rect x='0' y='0' width='20' height='10' transform='scale(2)'/></g><rect x='100' y='100' width='40' height='20' transform='rotate(90 120 110)'/><circle cx='10' cy='10' r='5' transform='translate(200 200) rotate(45)'/><polygon points='300,300 340,300 320,340' transform='rotate(180 320 320)'/></svg>")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|100 50 40 20|", "translate outside, scale inside")
+            spec.assert_str_eq("${said(d, "get 2")} ${said(d, "get 2 angle")}", "0|rect 120 110 40 20| 0|90|", "a turn about its centre is its angle")
+            spec.assert_str_eq("${said(d, "get 3 kind")} ${said(d, "get 3 x")} ${said(d, "get 3 angle")}", "0|circle| 0|200| 0|45|", "a turn about elsewhere moves it too")
+            spec.assert_str_eq("${said(d, "get 4 points")} ${said(d, "get 4 angle")}", "0|300,300 340,300 320,340| 0|180|", "a turned polygon keeps its points and carries the turn")
+            doc.free(d)
+        }
+        spec.it("makes a path of a shape that a skew or a flip would bend") callback {
+            d = read("<svg width='400' height='400'><rect x='100' y='100' width='40' height='20' transform='skewX(45)'/><rect x='10' y='10' width='40' height='20' transform='translate(200,0) scale(-1,1)'/><circle cx='50' cy='300' r='10' transform='scale(2,1)'/></svg>")
+            spec.assert_str_eq("${said(d, "get 1 kind")} ${said(d, "get 1 d")}", "0|path| 0|M 200 100 L 240 100 L 260 120 L 220 120 Z|", "a skewed rect is its four corners")
+            spec.assert_str_eq("${said(d, "get 2 kind")} ${said(d, "get 2 bounds")}", "0|path| 0|150 10 40 20|", "a flipped one too, where the flip put it")
+            spec.assert_str_eq("${said(d, "get 3 kind")} ${said(d, "get 3 bounds")}", "0|ellipse| 0|80 290 40 20|", "a circle scaled one way is an ellipse still")
+            doc.free(d)
+        }
+        spec.it("groups what a <g> holds, and hands down its paint") callback {
+            d = read("<svg width='200' height='200'><g fill='red' stroke='blue' stroke-width='3' opacity='0.5'><rect width='10' height='10'/><g><rect x='20' width='10' height='10' fill='green' opacity='0.5'/></g><rect x='40' width='10' height='10' style='fill: rgb(0, 128, 255); stroke:none'/></g></svg>")
+            spec.assert_str_eq(said(d, "ids"), "0|shape-4 shape-1 shape-2 shape-3|", "one group of three; a <g> of one is not a group")
+            spec.assert_str_eq("${said(d, "get 1 fill")} ${said(d, "get 1 stroke")} ${said(d, "get 1 width")} ${said(d, "get 1 opacity")}", "0|red| 0|blue| 0|3| 0|0.5|", "inherited")
+            spec.assert_str_eq("${said(d, "get 2 fill")} ${said(d, "get 2 opacity")}", "0|green| 0|0.25|", "its own fill; opacities multiply")
+            spec.assert_str_eq("${said(d, "get 3 fill")} ${said(d, "get 3 stroke")}", "0|#0080ff| 0|none|", "style=\"\" wins over attributes, rgb() is read")
+            doc.free(d)
+        }
+        spec.it("reads text: its words, size, anchor and entities") callback {
+            d = read("<svg width='400' height='200'><text x='100' y='50' font-size='20'>Fish &amp; chips</text><text x='200' y='100' font-size='10' text-anchor='middle'>one <tspan>two</tspan>\n  three</text></svg>")
+            spec.assert_str_eq("${said(d, "get 1 text")} ${said(d, "get 1 font")} ${said(d, "get 1 bounds")}", "0|Fish & chips| 0|20| 0|100 30 144 25|", "from its baseline's start to a box")
+            spec.assert_str_eq("${said(d, "get 2 text")} ${said(d, "get 2 x")}", "0|one three two| 0|200|", "on one line, centred on its anchor: its own words, then its tspans'")
+            doc.free(d)
+        }
+        spec.it("says what it left out, and paints what it cannot keep grey") callback {
+            spec.assert_str_eq(loading("<svg width='100' height='100'><defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect width='10' height='10' fill='url(#g)'/><image href='a.png' width='5' height='5'/><use href='#x'/><image href='b.png'/><title>t</title><rect width='5' height='5' display='none'/></svg>"), "|left out: 2 image, 1 use; 1 gradient or pattern paints shown grey", "counted by kind; definitions, titles and hidden shapes are not shapes")
+            d = read("<svg width='100' height='100'><rect width='10' height='10' fill='url(#g)'/><rect width='0' height='10'/></svg>")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1 fill")}", "0|1| 0|#888888|", "grey; a rect with no width draws nothing")
+            doc.free(d)
+        }
+        spec.it("refuses what is not SVG, leaving the drawing empty") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            why, _note = svgin.load(d, "square 100 100 40\n")
+            spec.assert_str_eq(why, "not an SVG file: it has no <svg>", "plain text")
+            spec.assert_eq(doc.count(d), 0, "empty")
+            spec.assert_false(svgin.is_svg("circle 1 1 1"), "not SVG")
+            spec.assert_true(svgin.is_svg("<?xml version='1.0'?>\n<svg/>"), "SVG")
+            doc.free(d)
+        }
+        spec.it("takes shapes off the page from a file, and holds commands to the page after") callback {
+            d = read("<svg width='100' height='100'><rect x='500' y='500' width='10' height='10'/><rect x='5' y='5' width='0.5' height='0.5'/></svg>")
+            spec.assert_str_eq(said(d, "count"), "0|2|", "both read, though one is off the page and one tiny")
+            spec.assert_str_eq(said(d, "add square 500 500 10"), "4||the centre must be on the canvas, 0..100 by 0..100", "a command is still held to the page")
+            spec.assert_str_eq(said(d, "undo"), "4||nothing to undo", "opening a file is not a step to undo")
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

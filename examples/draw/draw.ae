@@ -1,17 +1,21 @@
-// Draw: a small structured-drawing application that Rexx can script, as
-// ARexx scripted PageStream. Squares, circles and triangles on a canvas,
-// saved as a plain text file (doc.ae has the format). The window has three
-// shape buttons and Save; click the canvas to place the chosen shape, drag
-// a shape to move it. A panel beside the canvas shows each script running,
-// clause by clause with its values (RexxAE's TRACE R), and what the drawing
-// answered (doc.ae's journal).
+// Draw: a diagramming application that Rexx can script, as ARexx scripted
+// PageStream. Shapes, lines, text, connectors that follow what they join,
+// groups, a back-to-front order, colours and undo, painted with AeVG
+// (aether-ui's vector graphics) and saved as SVG. The window is the thin
+// part: the drawing is doc.ae, the pointer's gestures pointer.ae, the
+// buttons' actions edit.ae, the painting paint.ae, SVG svgout.ae and
+// svgin.ae. A panel beside the canvas shows each script running, clause by
+// clause with its values (RexxAE's TRACE R), and what the drawing answered
+// (doc.ae's journal).
 //
 //   draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 //
-// FILE is read if it is there and written by Save (or a script's 'save').
+// FILE is read if it is there and written by Save (or a script's 'save'):
+// SVG when it is named .svg, otherwise the plain text of doc.ae's older
+// format. Any SVG file can be opened; svgin.ae says what comes in.
 // Rexx reaches the drawing two ways, and both run through the same session
-// code (examples/remote/session.ae), with ADDRESS DRAW and the functions
-// SHAPES() and SHAPE(id):
+// code (examples/remote/session.ae), with ADDRESS DRAW (command.ae) and the
+// functions SHAPES(), SHAPE(id), SELECTION() and SVG():
 //
 //   - SCRIPT.rexx, if given, runs here once the window is up; what it SAYs
 //     goes to stdout and the status line.
@@ -27,37 +31,47 @@
 // --headless serves other processes with no window, until SIGINT or
 // SIGTERM; the remote example's process tests use it.
 import ui
+import vg
+import vg.live
 import std.fs
 import std.io
 import std.json
 import std.os
 import std.string
 import examples.draw.doc
+import examples.draw.edit
+import examples.draw.geom
+import examples.draw.paint
+import examples.draw.pointer
+import examples.draw.svgin
+import examples.draw.svgout
 import examples.remote.portname
 import examples.remote.secrets
 import examples.remote.server
 import examples.remote.session
 
-const SHAPE_SIZE = 40
 const DEFAULT_PORT = "draw" // 40406, by the port-calculator formula
 const CONSOLE_WIDTH = 300 // the command panel beside the canvas
+const CANVAS_W = 640      // the canvas, in the units the page is fitted to
+const CANVAS_H = 420
 
 struct App {
     drawing: ptr
+    pointer: ptr    // the tool, and the gesture under way
     file: string
+    scene: ptr      // the vg scene the drawing is painted on
     canvas: int
     status: ui.Widget // the status line's widget
     script_view: ui.Widget // the side panel's Script tab: each script as it arrives
     trace_view: ui.Widget  // and its Trace tab: each script as it runs (TRACE R)
     tabs: ui.Widget        // the two tabs, to know which is showing
-    kind: string    // what a click places
-    dragging: int   // the shape being dragged, 0 when none
-    drag_dx: int
-    drag_dy: int
     painted: int    // the drawing's version last painted
-    saved: int      // the drawing's version last saved
-    said: string    // the last thing a script said
+    saved: int      // the drawing's edit count last saved
+    said: string    // the last thing a script, or the drawing, said
     remote: string  // where scripts in other processes reach it, or why not
+    zoom: float     // 1 fits the page to the canvas
+    show_ids: bool  // paint each object's number
+    target: string  // what a colour button sets: fill or stroke
 }
 
 usage() -> int {
@@ -65,53 +79,71 @@ usage() -> int {
     return 2
 }
 
+is_svg_name(file: string) -> bool { return string.ends_with(string.to_lower(file), ".svg") == 1 }
+
+// Read the application's file into the drawing. Returns (error, note): the
+// note says what an SVG file had that the drawing has no word for.
+open(app: *App) -> (string, string) {
+    if fs.exists(app.file) != 1 { return "", "" }
+    text, rerr = fs.read(app.file)
+    if rerr != "" { return "cannot read ${app.file}: ${rerr}", "" }
+    if is_svg_name(app.file) || svgin.is_svg(text) {
+        lerr, note = svgin.load(app.drawing, text)
+        if lerr != "" { return "${app.file} is ${lerr}", "" }
+        return "", note
+    }
+    lerr = doc.load_text(app.drawing, text)
+    if lerr != "" { return "${app.file} ${lerr}", "" }
+    return "", ""
+}
+
 save(app: *App) -> string {
-    err = fs.write(app.file, doc.save_text(app.drawing))
+    text = ""
+    if is_svg_name(app.file) { text = svgout.text(app.drawing) }
+    else {
+        why = doc.text_savable(app.drawing)
+        if why != "" { return "cannot save ${app.file}: ${why}" }
+        text = doc.save_text(app.drawing)
+    }
+    err = fs.write(app.file, text)
     if err != "" { return "cannot save ${app.file}: ${err}" }
-    app.saved = doc.version(app.drawing)
+    app.saved = doc.edits(app.drawing)
     return ""
 }
 
 status_text(app: *App) -> string {
     n = doc.count(app.drawing)
     dirty = ""
-    if doc.version(app.drawing) != app.saved { dirty = ", not saved" }
-    line = "${app.file}: ${n} shapes${dirty}. A click places a ${app.kind}. ${app.remote}"
-    if app.said != "" { line = "${line}  Script: ${app.said}" }
+    if doc.edits(app.drawing) != app.saved { dirty = ", not saved" }
+    chosen = doc.selected_count(app.drawing)
+    line = "${app.file}: ${n} shapes${dirty}. Tool: ${pointer.tool(app.pointer)}. ${chosen} selected. Colours set the ${app.target}. ${app.remote}"
+    if app.said != "" { line = "${line}  ${app.said}" }
     return line
 }
 
-paint(app: *App) {
-    c = app.canvas
-    ui.canvas_clear(c)
-    ui.canvas_fill_rect(c, 0.0, 0.0, doc.WIDTH * 1.0, doc.HEIGHT * 1.0, 0.98, 0.98, 0.96, 1.0)
-    i = 0
-    while i < doc.count(app.drawing) {
-        s = doc.nth(app.drawing, i)
-        kind = doc.shape_kind(s)
-        x = doc.shape_x(s) * 1.0
-        y = doc.shape_y(s) * 1.0
-        size = doc.shape_size(s) * 1.0
-        half = size / 2.0
-        if kind == "square" {
-            ui.canvas_fill_rect(c, x - half, y - half, size, size, 0.23, 0.51, 0.96, 0.85)
-        } else if kind == "circle" {
-            ui.canvas_begin_path(c)
-            ui.canvas_arc(c, x, y, half, 0.0, 6.2831853)
-            ui.canvas_close_path(c)
-            ui.canvas_fill(c, 0.94, 0.45, 0.20, 0.85, 0)
-        } else {
-            ui.canvas_begin_path(c)
-            ui.canvas_move_to(c, x, y - half)
-            ui.canvas_line_to(c, x + half, y + half)
-            ui.canvas_line_to(c, x - half, y + half)
-            ui.canvas_close_path(c)
-            ui.canvas_fill(c, 0.18, 0.65, 0.40, 0.85, 0)
-        }
-        ui.canvas_fill_text(c, string.from_int(doc.shape_id(s)), x - 4.0, y + 4.0, 12.0, 1, "", 1.0, 1.0, 1.0, 1.0)
-        i = i + 1
-    }
-    ui.canvas_redraw(c)
+// The view: the page fitted to the canvas, times the zoom, centred.
+// Returns (zoom, dx, dy) as paint.ae takes them.
+view(app: *App) -> (float, float, float) {
+    fit = CANVAS_W * 1.0 / doc.page_w(app.drawing)
+    if CANVAS_H * 1.0 / doc.page_h(app.drawing) < fit { fit = CANVAS_H * 1.0 / doc.page_h(app.drawing) }
+    z = fit * app.zoom
+    return z, (CANVAS_W * 1.0 - doc.page_w(app.drawing) * z) / 2.0, (CANVAS_H * 1.0 - doc.page_h(app.drawing) * z) / 2.0
+}
+
+// Everything on the canvas: the picture, then what is only the window's.
+paint_all(app: *App, node: ptr) {
+    z, dx, dy = view(app)
+    paint.backdrop(node, CANVAS_W * 1.0, CANVAS_H * 1.0)
+    paint.picture(node, app.drawing, z, dx, dy)
+    if app.show_ids { paint.tags(node, app.drawing, z, dx, dy) }
+    paint.selection(node, app.drawing, z, dx, dy)
+    mode, x0, y0, x1, y1 = pointer.ghost(app.pointer)
+    if mode == pointer.BANDING || mode == pointer.DRAWING { paint.band(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
+    if mode == pointer.CONNECTING { paint.thread(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
+}
+
+repaint(app: *App) {
+    if app.scene != null { vg.scene_refresh(app.scene) }
     app.painted = doc.version(app.drawing)
 }
 
@@ -121,12 +153,19 @@ refresh(app: *App) {
         err = save(app)
         if err != "" { app.said = err }
     }
-    if doc.version(app.drawing) != app.painted { paint(app) }
+    if doc.version(app.drawing) != app.painted { repaint(app) }
     if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
     if app.trace_view != ui.NO_WIDGET {
         append_lines(app.script_view, doc.take_scripts(app.drawing))
         append_lines(app.trace_view, doc.take_journal(app.drawing))
     }
+}
+
+// A button's action is done: show why not, if it was not, and repaint.
+acted(app: *App, why: string) {
+    app.said = why
+    app.painted = -1
+    refresh(app)
 }
 
 const CONSOLE_LINES = 500
@@ -135,10 +174,10 @@ const CONSOLE_LINES = 500
 // nothing is selected. (aether-ui's macOS menu bar has no Edit menu, so
 // Command-C does not reach a text box.)
 copy_panel(app: *App) {
-    view = app.script_view
-    if ui.tab_selected(app.tabs) == 1 { view = app.trace_view }
-    text = ui.textarea_get_text(view)
-    from, to = ui.textarea_selection(view)
+    shown = app.script_view
+    if ui.tab_selected(app.tabs) == 1 { shown = app.trace_view }
+    text = ui.textarea_get_text(shown)
+    from, to = ui.textarea_selection(shown)
     if from >= 0 && to > from && to <= string.length(text) { text = string.substring(text, from, to) }
     ui.clipboard_write(text)
 }
@@ -171,12 +210,12 @@ script_output(app: *App) -> fn {
             if said != null {
                 text, _e = json.get_string(said)
                 io.stdout_write("${text}\n")
-                app.said = string.copy(text)
+                app.said = "Script: ${string.copy(text)}"
             } else if failed != null {
                 text, _e = json.get_string(failed)
                 n = json.json_get_int(json.json_object_get_raw(v, "line"))
                 io.stderr_write("draw: script line ${n}: ${text}\n")
-                app.said = "line ${n}: ${text}"
+                app.said = "Script: line ${n}: ${text}"
             }
             json.json_free(v)
         }
@@ -191,6 +230,50 @@ run_script(app: *App, path: string) {
         return
     }
     session.fresh(app.drawing, source, script_output(app))
+}
+
+// A pointer position on the canvas as a point on the page.
+on_page(app: *App, px: float, py: float) -> (float, float) {
+    z, dx, dy = view(app)
+    return (vg.scene_px_to_vb_x(app.scene, px) - dx) / z, (vg.scene_px_to_vb_y(app.scene, py) - dy) / z
+}
+
+choose(app: *App, tool: string) {
+    pointer.set_tool(app.pointer, tool)
+    acted(app, "")
+}
+
+// The next arrow a line or connector takes when Arrow is pressed.
+next_arrow(now: string) -> string {
+    if now == "none" { return "end" }
+    if now == "end" { return "both" }
+    if now == "both" { return "start" }
+    return "none"
+}
+
+// What the selected lines' arrows become: the first one's next.
+cycle_arrow(app: *App) -> string {
+    for (i = 0; i < doc.count(app.drawing); i++) {
+        s = doc.nth(app.drawing, i)
+        kind = doc.s_kind(s)
+        if doc.s_selected(s) && (kind == "line" || kind == "polyline" || kind == "connector") {
+            return edit.style(app.drawing, "arrow", next_arrow(doc.s_arrow(s)))
+        }
+    }
+    return "select a line or a connector"
+}
+
+// Make the selected objects' strokes `by` wider.
+widen(app: *App, by: float) -> string {
+    for (i = 0; i < doc.count(app.drawing); i++) {
+        s = doc.nth(app.drawing, i)
+        if doc.s_selected(s) {
+            w = doc.s_width(s) + by
+            if w < 0.0 { w = 0.0 }
+            return edit.style(app.drawing, "width", geom.num(w))
+        }
+    }
+    return "nothing is selected"
 }
 
 main() {
@@ -220,24 +303,27 @@ main() {
 
     app = heap.new(App)
     app.drawing = doc.new()
+    app.pointer = pointer.new()
     app.file = file
+    app.scene = null
     app.canvas = 0
     app.status = ui.NO_WIDGET
     app.script_view = ui.NO_WIDGET
     app.trace_view = ui.NO_WIDGET
     app.tabs = ui.NO_WIDGET
-    app.kind = "square"
-    app.dragging = 0
     app.painted = -1
     app.said = ""
     app.remote = ""
-    if fs.exists(file) == 1 {
-        text, rerr = fs.read(file)
-        if rerr != "" { io.stderr_write("draw: cannot read ${file}: ${rerr}\n"); return 1 }
-        lerr = doc.load_text(app.drawing, text)
-        if lerr != "" { io.stderr_write("draw: ${file} ${lerr}\n"); return 1 }
+    app.zoom = 1.0
+    app.show_ids = true
+    app.target = "fill"
+    oerr, note = open(app)
+    if oerr != "" { io.stderr_write("draw: ${oerr}\n"); return 1 }
+    if note != "" {
+        io.stderr_write("draw: ${file}: ${note}\n")
+        app.said = "Opened: ${note}."
     }
-    app.saved = doc.version(app.drawing)
+    app.saved = doc.edits(app.drawing)
 
     // Scripts in other processes: at the port, with the key. A window
     // that cannot listen still opens, and says why on its status line.
@@ -267,94 +353,192 @@ main() {
     }
 
     doc.keep_journal(app.drawing)
+    d = app.drawing
     split = ui.NO_WIDGET
-    root = ui.root_vstack(6) {
-        ui.hstack(6) {
-            ui.btn("Square") callback { app.kind = "square"; refresh(app) }
-            ui.btn("Circle") callback { app.kind = "circle"; refresh(app) }
-            ui.btn("Triangle") callback { app.kind = "triangle"; refresh(app) }
-            ui.btn("Save") callback {
-                err = save(app)
-                if err != "" { app.said = err }
+    ui.window("Draw", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 210) {
+        ui.vstack(4) {
+            // What the pointer does.
+            ui.hstack(4) {
+                ui.btn("Select") callback { choose(app, "select") }
+                ui.btn("Square") callback { choose(app, "square") }
+                ui.btn("Circle") callback { choose(app, "circle") }
+                ui.btn("Triangle") callback { choose(app, "triangle") }
+                ui.btn("Diamond") callback { choose(app, "diamond") }
+                ui.btn("Rect") callback { choose(app, "rect") }
+                ui.btn("Ellipse") callback { choose(app, "ellipse") }
+                ui.btn("Line") callback { choose(app, "line") }
+                ui.btn("Text") callback { choose(app, "text") }
+                ui.btn("Connect") callback { choose(app, "connect") }
+                ui.btn("Elbow") callback {
+                    // New connectors, and the selected ones, take the other route.
+                    to = "elbow"
+                    if pointer.route(app.pointer) == "elbow" { to = "straight" }
+                    pointer.set_route(app.pointer, to)
+                    edit.style(d, "route", to)
+                    acted(app, "Connectors are ${to}.")
+                }
+            }
+            // What is done to the selection.
+            ui.hstack(4) {
+                ui.btn("Undo") callback {
+                    if doc.undo(d) { acted(app, "") } else { acted(app, "Nothing to undo.") }
+                }
+                ui.btn("Redo") callback {
+                    if doc.redo(d) { acted(app, "") } else { acted(app, "Nothing to redo.") }
+                }
+                ui.btn("Delete") callback { acted(app, edit.delete(d)) }
+                ui.btn("Duplicate") callback { acted(app, edit.duplicate(d)) }
+                ui.btn("Front") callback { acted(app, edit.order(d, "front")) }
+                ui.btn("Forward") callback { acted(app, edit.order(d, "forward")) }
+                ui.btn("Backward") callback { acted(app, edit.order(d, "backward")) }
+                ui.btn("Back") callback { acted(app, edit.order(d, "back")) }
+                ui.btn("Group") callback { acted(app, edit.group(d)) }
+                ui.btn("Ungroup") callback { acted(app, edit.ungroup(d)) }
+                ui.btn("Turn") callback { acted(app, edit.turn(d, 15.0)) }
+                ui.btn("Save") callback { acted(app, save(app)) }
+            }
+            ui.hstack(4) {
+                ui.btn("Left") callback { acted(app, edit.align(d, "left")) }
+                ui.btn("Center") callback { acted(app, edit.align(d, "center")) }
+                ui.btn("Right") callback { acted(app, edit.align(d, "right")) }
+                ui.btn("Top") callback { acted(app, edit.align(d, "top")) }
+                ui.btn("Middle") callback { acted(app, edit.align(d, "middle")) }
+                ui.btn("Bottom") callback { acted(app, edit.align(d, "bottom")) }
+                ui.btn("Spread across") callback { acted(app, edit.distribute(d, "horizontal")) }
+                ui.btn("Spread down") callback { acted(app, edit.distribute(d, "vertical")) }
+                ui.btn("All") callback {
+                    doc.select_all(d)
+                    acted(app, "")
+                }
+                ui.btn("Ids") callback {
+                    app.show_ids = !app.show_ids
+                    acted(app, "")
+                }
+                ui.btn("Smaller") callback {
+                    if app.zoom > 0.3 { app.zoom = app.zoom / 1.25 }
+                    acted(app, "")
+                }
+                ui.btn("Larger") callback {
+                    if app.zoom < 8.0 { app.zoom = app.zoom * 1.25 }
+                    acted(app, "")
+                }
+                ui.btn("Fit") callback {
+                    app.zoom = 1.0
+                    acted(app, "")
+                }
+            }
+            // How the selection is painted.
+            ui.hstack(4) {
+                ui.btn("Fill/Stroke") callback {
+                    if app.target == "fill" { app.target = "stroke" } else { app.target = "fill" }
+                    acted(app, "")
+                }
+                ui.btn("Blue") callback { acted(app, edit.style(d, app.target, "#3b82f6")) }
+                ui.btn("Orange") callback { acted(app, edit.style(d, app.target, "#f07333")) }
+                ui.btn("Green") callback { acted(app, edit.style(d, app.target, "#2ea666")) }
+                ui.btn("Purple") callback { acted(app, edit.style(d, app.target, "#a855f7")) }
+                ui.btn("Red") callback { acted(app, edit.style(d, app.target, "#ef4444")) }
+                ui.btn("Yellow") callback { acted(app, edit.style(d, app.target, "#facc15")) }
+                ui.btn("White") callback { acted(app, edit.style(d, app.target, "#ffffff")) }
+                ui.btn("Black") callback { acted(app, edit.style(d, app.target, "#1e293b")) }
+                ui.btn("None") callback { acted(app, edit.style(d, app.target, "none")) }
+                ui.btn("Thinner") callback { acted(app, widen(app, -1.0)) }
+                ui.btn("Thicker") callback { acted(app, widen(app, 1.0)) }
+                ui.btn("Arrow") callback { acted(app, cycle_arrow(app)) }
+                label = ui.textfield("Label, then Return") callback |_t: string| { }
+                ui.on_submit(label) callback |t: string| { acted(app, edit.style(d, "text", t)) }
+            }
+            split = ui.splitview("h") {
+                live.vg(vg.view_box(0.0, 0.0, CANVAS_W * 1.0, CANVAS_H * 1.0), CANVAS_W, CANVAS_H) {
+                    anchor = vg.rect(0.0, 0.0, 0.0, 0.0)
+                    root_node = vg.vg_root(vg.node_scene(anchor))
+                    app.scene = vg.node_scene(root_node)
+                    app.canvas = vg.scene_canvas(app.scene)
+                    ui.style_width(ui.canvas_widget(app.canvas), CANVAS_W)
+                    ui.style_height(ui.canvas_widget(app.canvas), CANVAS_H)
+                    // The whole canvas is one region, repainted from the
+                    // drawing whenever it changes: nothing is kept between.
+                    region = live.canvas_region(root_node, 0.0, 0.0, CANVAS_W * 1.0, CANVAS_H * 1.0)
+                        callback |node: ptr, _t: float| {
+                            paint_all(app, node)
+                        }
+                    live.region_set_animated(region, 0)
+
+                    ui.canvas_on_click(app.canvas) callback |px: float, py: float| {
+                        x, y = on_page(app, px, py)
+                        z, _dx, _dy = view(app)
+                        pointer.press(app.pointer, d, x, y, paint.HANDLE / z)
+                        // A drag is painted by the scene's frame loop, not
+                        // once per pointer event.
+                        vg.scene_set_refreshing(app.scene, 1)
+                        refresh(app)
+                    }
+                    ui.canvas_on_move(app.canvas) callback |px: float, py: float| {
+                        if pointer.busy(app.pointer) {
+                            x, y = on_page(app, px, py)
+                            pointer.move(app.pointer, d, x, y)
+                        }
+                    }
+                    ui.canvas_on_release(app.canvas) callback |px: float, py: float| {
+                        if pointer.busy(app.pointer) {
+                            x, y = on_page(app, px, py)
+                            why = pointer.release(app.pointer, d, x, y)
+                            vg.scene_set_refreshing(app.scene, 0)
+                            acted(app, why)
+                        }
+                    }
+                }
+                ui.vstack(4) {
+                    app.tabs = ui.tabs() {
+                        ui.tab("Script") {
+                            app.script_view = ui.text_editor("") {
+                                ui.read_only()
+                                ui.nowrap()
+                                ui.monospace(11.0)
+                            }
+                        }
+                        ui.tab("Trace") {
+                            app.trace_view = ui.text_editor("") {
+                                ui.read_only()
+                                ui.nowrap()
+                                ui.monospace(11.0)
+                            }
+                        }
+                    }
+                    ui.hstack(6) {
+                        ui.btn("Copy") callback { copy_panel(app) }
+                    }
+                }
+            }
+            app.status = ui.text("")
+        }
+
+        ui.shortcut("Primary+Z") callback {
+            if doc.undo(d) { acted(app, "") } else { acted(app, "Nothing to undo.") }
+        }
+        ui.shortcut("Primary+Shift+Z") callback {
+            if doc.redo(d) { acted(app, "") } else { acted(app, "Nothing to redo.") }
+        }
+        ui.shortcut("Primary+D") callback { acted(app, edit.duplicate(d)) }
+        ui.shortcut("Primary+G") callback { acted(app, edit.group(d)) }
+        ui.shortcut("Primary+Shift+G") callback { acted(app, edit.ungroup(d)) }
+        ui.shortcut("Primary+S") callback { acted(app, save(app)) }
+
+        // Controllers in other processes get a turn every 20 ms, on this
+        // thread, so a script's commands and the pointer never race.
+        ui.timer(20) callback {
+            if srv != null && server.turn(srv, d, 0) != 0 { refresh(app) }
+        }
+        if script != "" {
+            ui.timer_once(200) callback {
+                run_script(app, script)
                 refresh(app)
             }
         }
-        split = ui.splitview("h") {
-            app.canvas = ui.canvas_create(doc.WIDTH, doc.HEIGHT)
-            ui.vstack(4) {
-                app.tabs = ui.tabs() {
-                    ui.tab("Script") {
-                        app.script_view = ui.text_editor("") {
-                            ui.read_only()
-                            ui.nowrap()
-                            ui.monospace(11.0)
-                        }
-                    }
-                    ui.tab("Trace") {
-                        app.trace_view = ui.text_editor("") {
-                            ui.read_only()
-                            ui.nowrap()
-                            ui.monospace(11.0)
-                        }
-                    }
-                }
-                ui.hstack(6) {
-                    ui.btn("Copy") callback { copy_panel(app) }
-                }
-            }
-        }
-        app.status = ui.text("")
+        ui.timer_once(1) callback { refresh(app) }
+        ui.split_set_position(split, CANVAS_W)
+        if os.getenv("AETHER_UI_TEST_PORT") != null { ui.enable_test_server(9222) }
     }
-
-    ui.canvas_on_click(app.canvas) callback |x: float, y: float| {
-        px = x as int
-        py = y as int
-        hit = doc.shape_at(app.drawing, px, py)
-        if hit != 0 {
-            s = doc.nth(app.drawing, 0)
-            k = 0
-            while k < doc.count(app.drawing) {
-                s = doc.nth(app.drawing, k)
-                if doc.shape_id(s) == hit { k = doc.count(app.drawing) } else { k = k + 1 }
-            }
-            app.dragging = hit
-            app.drag_dx = doc.shape_x(s) - px
-            app.drag_dy = doc.shape_y(s) - py
-        } else {
-            _id, why = doc.place(app.drawing, app.kind, px, py, SHAPE_SIZE)
-            if why != "" { app.said = why }
-        }
-        refresh(app)
-    }
-    ui.canvas_on_move(app.canvas) callback |x: float, y: float| {
-        if app.dragging != 0 {
-            doc.move_to(app.drawing, app.dragging, (x as int) + app.drag_dx, (y as int) + app.drag_dy)
-            refresh(app)
-        }
-    }
-    ui.canvas_on_release(app.canvas) callback |x: float, y: float| {
-        app.dragging = 0
-    }
-
-    // Controllers in other processes get a turn every 20 ms, on this
-    // thread, so a script's commands and the pointer never race.
-    ui.timer(20) callback {
-        if srv != null && server.turn(srv, app.drawing, 0) != 0 { refresh(app) }
-    }
-    if script != "" {
-        ui.timer_once(200) callback {
-            run_script(app, script)
-            refresh(app)
-        }
-    }
-    ui.timer_once(1) callback { refresh(app) }
-    ui.split_set_position(split, doc.WIDTH)
-
-    window = ui.app_create("Draw", doc.WIDTH + CONSOLE_WIDTH + 24, doc.HEIGHT + 90)
-    if os.getenv("AETHER_UI_TEST_PORT") != null {
-        ui.enable_test_server_root(9222, root)
-    }
-    ui.app_start(window, root)
     if srv != null { server.close(srv) }
     doc.free(app.drawing)
     return 0

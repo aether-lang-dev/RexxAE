@@ -1,5 +1,5 @@
 /* What is in the drawing, by kind, read with SHAPES(): an array of
-   {id, kind, x, y, size}. Changes nothing. */
+   {id, kind, x, y, size, ...}. Changes nothing. */
 squares = 0
 circles = 0
 triangles = 0

@@ -1,15 +1,25 @@
 #!/bin/sh
 # Draw's window, driven as a person would: buttons pressed and the canvas
-# clicked and dragged through aether-ui's test driver, on a virtual
-# display, then the saved SVG read back. Needs Draw built with the driver
-# (`make draw-window-test` does that), xvfb-run and python3.
+# clicked and dragged through aether-ui's test driver, then the saved SVG
+# read back. On Linux the window is on a virtual display (xvfb-run); on
+# macOS and Windows it shows on the desktop while the checks run. Needs Draw
+# built with the driver (`make draw-window-test` does that) and python3.
 #   tools/test_draw_window.sh build/draw/draw
 # Exits 3 when it cannot run here, non-zero if any check differs.
 set -u
 APP_ARG="${1:-build/draw/draw}"
 APP="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
 [ -x "$APP" ] || { echo "run 'make draw-window-test'"; exit 2; }
-command -v xvfb-run >/dev/null 2>&1 || { echo "skipped: no xvfb-run here"; exit 3; }
+# Linux needs a virtual display; macOS and Windows have a real one, where the
+# window shows on the desktop while the checks run.
+if command -v xvfb-run >/dev/null 2>&1; then
+    on_display() { xvfb-run -a -s "-screen 0 1280x900x24" "$@"; }
+else
+    case "$(uname -s)" in
+        Darwin|MINGW*|MSYS*) on_display() { "$@"; } ;;
+        *) echo "skipped: no xvfb-run here"; exit 3 ;;
+    esac
+fi
 command -v python3 >/dev/null 2>&1 || { echo "skipped: no python3 here"; exit 3; }
 
 WORK="$(mktemp -d)"
@@ -18,10 +28,10 @@ export HOME
 DRAW_KEY="a-key-for-the-window-test-$$"
 export DRAW_KEY
 PORT="${AETHER_UI_DRIVER_PORT:-9222}"
-AETHER_UI_TEST_PORT="$PORT" xvfb-run -a -s "-screen 0 1280x900x24" \
-    "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/pic.svg" > "$WORK/app.log" 2>&1 &
+export AETHER_UI_TEST_PORT="$PORT"
+on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/pic.svg" > "$WORK/app.log" 2>&1 &
 APP_PID=$!
-# xvfb-run is what $! names; Draw is its child, found by this run's port name.
+# Under xvfb-run, $! names xvfb-run and Draw is its child, found by this run's port name.
 trap 'pkill -f "port:rexxae-window-test-$$" 2>/dev/null; kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 
 python3 - "$PORT" "$WORK/pic.svg" <<'PY'
@@ -155,8 +165,8 @@ PY
 pkill -f "port:rexxae-window-test-$$" 2>/dev/null; kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null
 printf '<svg width="300" height="200"><rect x="10" y="10" width="50" height="30" fill="red"/><circle cx="200" cy="100" r="20"/><image href="a.png"/></svg>' > "$WORK/other.svg"
 printf 'not a drawing\n' > "$WORK/bad.svg"
-AETHER_UI_HEADLESS=1 AETHER_UI_TEST_PORT="$PORT" xvfb-run -a -s "-screen 0 1280x900x24" \
-    "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/first.svg" > "$WORK/app2.log" 2>&1 &
+export AETHER_UI_HEADLESS=1
+on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/first.svg" > "$WORK/app2.log" 2>&1 &
 APP_PID=$!
 
 python3 - "$PORT" "$WORK" <<'PY'

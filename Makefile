@@ -82,6 +82,14 @@ ifeq ($(UNAME_S),Darwin)
 LIBEXT := dylib
 RPATH := @loader_path
 endif
+# Windows (MSYS2, Git Bash): ae writes a .dll whatever -o says, and finds a
+# binary import only as lib<mod>.dll or <mod>.dll.
+ifneq ($(filter MINGW% MSYS% CYGWIN%,$(UNAME_S)),)
+LIBEXT := dll
+endif
+# The fixtures and sources are UTF-8; Python on Windows would read them as
+# the ANSI code page (cp1252) without this.
+export PYTHONUTF8 := 1
 LIB := build/librexxae.$(LIBEXT)
 
 .PHONY: repl reference-audit containment all aether-lib binary-test test spec parity inventory check-inventory tracking check-tracking memcheck clean
@@ -300,9 +308,10 @@ remote-test: remote
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/draw/draw
 
-# The window itself, through aether-ui's test driver on a virtual display:
-# buttons pressed, shapes dragged, the saved SVG read back. Rebuilds Draw
-# with the driver compiled in. Needs xvfb-run and python3; exits 3 without.
+# The window itself, through aether-ui's test driver: buttons pressed, shapes
+# dragged, the saved SVG read back. Rebuilds Draw with the driver compiled
+# in. On Linux it needs xvfb-run; on macOS and Windows the window shows on
+# the desktop while it runs. Needs python3; exits 3 without.
 draw-window-test: build/rexx
 	$(MAKE) -B build/draw/draw AETHER_UI_WITH_DRIVER=1
 	sh tools/test_draw_window.sh build/draw/draw

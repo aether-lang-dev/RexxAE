@@ -16,9 +16,12 @@
 //                                 shapes; a skew makes a shape a path
 //   fill stroke stroke-width opacity, as attributes or in style="..."
 //
-// and no further: gradients and patterns (painted grey), <use>, <image>,
-// clipping, masks, filters, <style> sheets and text on a path are left
-// out, and load says how many of which. An element's id is kept as the
+// What the drawing has no words for is kept whole instead, as an svg
+// object that can be moved, sized, turned and ordered but not edited
+// inside: an <image>, a <use>, anything painted with a gradient or
+// pattern, clipped, masked or filtered, with the definitions it uses.
+// What cannot be placed (an image with no size) is left out, and load
+// says how many of which. <style> sheets apply inside kept objects only. An element's id is kept as the
 // object's name. A text's own words come before
 // its tspans' (see words_of). Objects are numbered afresh.
 import std.floatarr
@@ -33,8 +36,11 @@ import vg.svg.parser
 import vg.svg.normalizer
 import vg.geom.transform
 import vg.grammar.utils
+import vg.geom.bbox
 
 exports(load, is_svg)
+
+extern free(p: ptr)
 
 struct Load {
     d: ptr
@@ -42,11 +48,15 @@ struct Load {
     joins: string   // connectors to join once everything is read: "N FROM TO" lines
     skipped: string // the tags left out, a word each
     grey: int       // paints that could not be kept
+    kept: int       // elements kept whole, as svg objects
+    defs: string    // the file's definitions and style sheets, as markup
+    root: ptr       // the file's <svg>, to find what a <use> refers to
 }
 
 // What an element inherits: where it is, and how it is painted.
 struct Ctx {
     m: ptr          // six numbers a b c d e f: x' = a x + c y + e, y' = b x + d y + f
+    above: ptr      // the same without the element's own transform: its parent's
     fill: string
     stroke: string
     width: float
@@ -184,6 +194,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     c = heap.new(Ctx)
     t = own_matrix(parser.node_attr(node, "transform"))
     c.m = mul(from.m, t)
+    c.above = geom.pts_copy(from.m)
     floatarr.floatarr_free(t)
     c.fill = from.fill
     c.stroke = from.stroke
@@ -200,6 +211,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
 
 release(c: *Ctx) {
     floatarr.floatarr_free(c.m)
+    if c.above != null { floatarr.floatarr_free(c.above) }
     heap.free(c)
 }
 
@@ -222,6 +234,8 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if label != "" { doc.set_prop(L.d, id, "text", label) }
     arrow = parser.node_attr(node, "data-arrow")
     if arrow != "" { doc.set_prop(L.d, id, "arrow", arrow) }
+    if parser.node_attr(node, "data-from-side") != "" { doc.set_prop(L.d, id, "from-side", parser.node_attr(node, "data-from-side")) }
+    if parser.node_attr(node, "data-to-side") != "" { doc.set_prop(L.d, id, "to-side", parser.node_attr(node, "data-to-side")) }
     remember(L, id, parser.node_attr(node, "id"))
 }
 
@@ -232,6 +246,170 @@ remember(L: *Load, id: int, given: string) {
     if given == "" || map.map_has(L.ids, given) == 1 { return }
     map.map_put(L.ids, given, string.from_int(id))
     if doc.name_ok(given) { doc.set_prop(L.d, id, "name", given) }
+}
+
+// ---- SVG kept whole ---------------------------------------------------------
+
+// A value made safe inside a double-quoted attribute. The parser leaves
+// entities as they were written, so only the quote needs care.
+quoted(value: string) -> string { return string.replace_all(value, "\"", "&quot;") }
+
+// Whether `a` sorts before `b`, byte by byte ("" before everything).
+before(a: string, b: string) -> bool {
+    la = string.length(a)
+    lb = string.length(b)
+    for (i = 0; i < la && i < lb; i++) {
+        if string.char_at(a, i) != string.char_at(b, i) { return string.char_at(a, i) < string.char_at(b, i) }
+    }
+    return la < lb
+}
+
+// An element and everything in it, written out again.
+markup_of(node: ptr) -> string {
+    tag = parser.node_tag(node)
+    if tag == "" { return "" }
+    out = "<${tag}"
+    attrs = parser.node_attrs(node)
+    names, kerr = map.keys(attrs)
+    if kerr == "" {
+        // In name order: the parser keeps them in no order of its own, and
+        // a file written twice should be the same file.
+        count = map.keys_size(names)
+        last = ""
+        for (i = 0; i < count; i++) {
+            next = ""
+            for (k = 0; k < count; k++) {
+                name = map.keys_get(names, k)
+                if before(last, name) && (next == "" || before(name, next)) { next = name }
+            }
+            out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\""
+            last = next
+        }
+        map.map_keys_free(names)
+    }
+    inner = parser.node_text(node)
+    for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
+    if inner == "" { return "${out}/>" }
+    return "${out}>${inner}</${tag}>"
+}
+
+// Whether a tag defines something others refer to, and draws nothing itself.
+defines(tag: string) -> bool {
+    return tag == "defs" || tag == "linearGradient" || tag == "radialGradient" || tag == "pattern" || tag == "marker" ||
+        tag == "symbol" || tag == "clipPath" || tag == "mask" || tag == "filter" || tag == "style"
+}
+
+// Every definition and style sheet in the file, wherever it is, as markup.
+definitions(node: ptr) -> string {
+    out = ""
+    for (i = 0; i < parser.node_child_count(node); i++) {
+        child = parser.node_child_at(node, i)
+        if defines(parser.node_tag(child)) { out = "${out}${markup_of(child)}" }
+        else { out = "${out}${definitions(child)}" }
+    }
+    return out
+}
+
+// The element whose id is `id`, anywhere under `node`; null when none is.
+by_id(node: @into ptr, id: string) -> ptr {
+    if parser.node_attr(node, "id") == id { return node }
+    for (i = 0; i < parser.node_child_count(node); i++) {
+        found = by_id(parser.node_child_at(node, i), id)
+        if found != null { return found }
+    }
+    return null
+}
+
+// What a <use> refers to, as markup inside <defs>, so it can be found by
+// the fragment that uses it; "" when it refers to a definition (already
+// carried) or to nothing.
+referred(L: *Load, node: ptr) -> string {
+    out = ""
+    if parser.node_tag(node) == "use" {
+        href = parser.node_attr(node, "href")
+        if href == "" { href = parser.node_attr(node, "xlink:href") }
+        if string.starts_with(href, "#") == 1 {
+            target = by_id(L.root, string.substring(href, 1, string.length(href)))
+            if target != null && !defines(parser.node_tag(target)) && string.index_of(L.defs, " id=\"${parser.node_attr(target, "id")}\"") < 0 {
+                out = "<defs>${markup_of(target)}</defs>"
+            }
+        }
+    }
+    for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${referred(L, parser.node_child_at(node, i))}" }
+    return out
+}
+
+refers(value: string) -> bool { return string.contains(value, "url(") == 1 }
+
+// Whether the drawing has no words for an element, so that it is kept
+// whole: an image, a <use>, anything painted with a gradient or pattern,
+// clipped, masked or filtered.
+beyond(node: ptr, tag: string) -> bool {
+    if tag == "image" || tag == "use" { return true }
+    if attr(node, "clip-path") != "" || attr(node, "mask") != "" || attr(node, "filter") != "" { return true }
+    if tag == "g" || tag == "svg" || tag == "a" || tag == "switch" { return false }
+    return refers(attr(node, "fill")) || refers(attr(node, "stroke"))
+}
+
+// An element as markup that AeVG's bounds can measure.
+stand_in(L: *Load, node: ptr) -> string {
+    tag = parser.node_tag(node)
+    own = parser.node_attr(node, "transform")
+    if tag == "image" {
+        return "<rect transform=\"${quoted(own)}\" x=\"${number(node, "x", 0.0)}\" y=\"${number(node, "y", 0.0)}\" width=\"${number(node, "width", 0.0)}\" height=\"${number(node, "height", 0.0)}\"/>"
+    }
+    if tag == "use" {
+        href = parser.node_attr(node, "href")
+        if href == "" { href = parser.node_attr(node, "xlink:href") }
+        target = null
+        if string.starts_with(href, "#") == 1 { target = by_id(L.root, string.substring(href, 1, string.length(href))) }
+        if target == null { return "" }
+        return "<g transform=\"${quoted(own)} translate(${number(node, "x", 0.0)} ${number(node, "y", 0.0)})\">${stand_in(L, target)}</g>"
+    }
+    if parser.node_child_count(node) == 0 { return markup_of(node) }
+    // A group: its children, each measured the same way.
+    out = "<g transform=\"${quoted(own)}\">"
+    for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${stand_in(L, parser.node_child_at(node, i))}" }
+    return "${out}</g>"
+}
+
+// Keep an element whole, as an svg object: its markup, the definitions it
+// may use, and the transform and paint it inherited. Where it is on the
+// page is what AeVG's bounds of that markup say; an element they cannot
+// place (an image with no size) is left out. Returns its number, or 0.
+keep_whole(L: *Load, node: ptr, c: *Ctx) -> int {
+    // In name order, as markup_of writes attributes, so the object is
+    // written the same after it has been read back.
+    carried = "fill=\"${c.fill}\" font-size=\"${geom.num(c.font)}\""
+    if c.opacity != 1.0 { carried = "${carried} opacity=\"${geom.num(c.opacity)}\"" }
+    carried = "${carried} stroke=\"${c.stroke}\" stroke-width=\"${geom.num(c.width)}\""
+    // The element's own transform is in its markup; what it inherited is here.
+    placed = "matrix(${g(c.above, 0)} ${g(c.above, 1)} ${g(c.above, 2)} ${g(c.above, 3)} ${g(c.above, 4)} ${g(c.above, 5)})"
+    inner = "${L.defs}${referred(L, node)}<g ${carried} transform=\"${placed}\">${markup_of(node)}</g>"
+    // AeVG's bounds do not look through a <use> or into an <image>: for
+    // measuring, a <use> is what it refers to, moved by its x and y, and
+    // an image is a rect of its size.
+    measured = "<g transform=\"${placed}\">${stand_in(L, node)}</g>"
+    probe = parser.parse_svg("<svg xmlns=\"http://www.w3.org/2000/svg\">${measured}</svg>")
+    b = bbox.compute_content_bounds(probe)
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    found = bbox.bounds_is_null(b) == 0
+    if found {
+        x0 = bbox.bounds_min_x(b)
+        y0 = bbox.bounds_min_y(b)
+        x1 = bbox.bounds_max_x(b)
+        y1 = bbox.bounds_max_y(b)
+    }
+    free(b)
+    parser.node_free(probe)
+    if !found || x1 - x0 <= 0.0 || y1 - y0 <= 0.0 { return 0 }
+    id, why = doc.add_svg(L.d, x0, y0, x1 - x0, y1 - y0, "${geom.num(x0)} ${geom.num(y0)} ${geom.num(x1 - x0)} ${geom.num(y1 - y0)}", inner)
+    if why != "" { return 0 }
+    L.kept = L.kept + 1
+    return id
 }
 
 // ---- shapes -------------------------------------------------------------------
@@ -482,7 +660,9 @@ skip(L: *Load, tag: string) { L.skipped = "${L.skipped}${tag} " }
 // Whether an element is left out without a word: it draws nothing itself,
 // or Draw drew it for another object and will draw it again.
 silent(node: ptr, tag: string) -> bool {
-    if parser.node_has_attr(node, "data-part-of") == 1 { return true }
+    // What Draw drew for another object is skipped, but not the <g> that
+    // carries a kept svg object's turn: that holds the object itself.
+    if parser.node_has_attr(node, "data-part-of") == 1 && tag != "g" { return true }
     if attr(node, "display") == "none" || attr(node, "visibility") == "hidden" { return true }
     return tag == "defs" || tag == "title" || tag == "desc" || tag == "metadata" || string.contains(tag, ":") == 1 ||
         tag == "linearGradient" || tag == "radialGradient" || tag == "pattern" || tag == "marker" || tag == "symbol" ||
@@ -494,9 +674,34 @@ silent(node: ptr, tag: string) -> bool {
 walk(L: *Load, node: ptr, from: *Ctx) -> string {
     tag = parser.node_tag(node)
     if silent(node, tag) { return "" }
+    greyed = L.grey
     c = inherit(L, node, from)
     id = 0
     made = ""
+    if parser.node_attr(node, "data-kind") == "svg" && tag == "svg" {
+        // An svg object Draw wrote: its markup and viewBox as they are.
+        inner = parser.node_text(node)
+        for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
+        sid, why = doc.add_svg(L.d, number(node, "x", 0.0), number(node, "y", 0.0), number(node, "width", 0.0), number(node, "height", 0.0), parser.node_attr(node, "viewBox"), inner)
+        if why == "" {
+            if number(node, "opacity", 1.0) != 1.0 { doc.set_prop(L.d, sid, "opacity", geom.num(number(node, "opacity", 1.0))) }
+            // Its turn was written on the <g> around it.
+            if kind_of(from.m) == 1 { doc.rotate(L.d, sid, turn_of(from.m)) }
+            remember(L, sid, parser.node_attr(node, "id"))
+            made = "${sid} "
+        } else { skip(L, tag) }
+        release(c)
+        return made
+    }
+    if beyond(node, tag) {
+        // Its gradient is kept with it, not painted grey.
+        L.grey = greyed
+        id = keep_whole(L, node, c)
+        if id == 0 { skip(L, tag) } else { remember(L, id, parser.node_attr(node, "id")) }
+        release(c)
+        if id == 0 { return "" }
+        return "${id} "
+    }
     if tag == "g" || tag == "svg" || tag == "a" || tag == "switch" {
         if tag == "svg" {
             // A nested <svg> is placed by its x and y.
@@ -667,6 +872,9 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     L.joins = ""
     L.skipped = ""
     L.grey = 0
+    L.kept = 0
+    L.root = root
+    L.defs = definitions(root)
     top = heap.new(Ctx)
     top.m = mat(fit, 0.0, 0.0, fit, 0.0 - vx * fit, 0.0 - vy * fit)
     top.fill = "#000000"
@@ -674,6 +882,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     top.width = 1.0
     top.opacity = 1.0
     top.font = 16.0
+    top.above = null
     base = inherit(L, root, top)
     // The root's own transform does not apply to it; its paint is inherited.
     floatarr.floatarr_free(base.m)
@@ -715,6 +924,10 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     if L.grey > 0 {
         if note != "" { note = "${note}; " }
         note = "${note}${L.grey} gradient or pattern paints shown grey"
+    }
+    if L.kept > 0 {
+        if note != "" { note = "${note}; " }
+        note = "${note}${L.kept} kept whole, not editable inside"
     }
     release(base)
     release(top)

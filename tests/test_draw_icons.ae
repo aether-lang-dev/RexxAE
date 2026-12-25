@@ -54,6 +54,13 @@ main() {
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
         }
+        spec.it("names the command a key on the canvas means") callback {
+            spec.assert_str_eq("${menus.for_key("Delete", false)} ${menus.for_key("BackSpace", false)}", "delete delete", "either deletes")
+            spec.assert_str_eq("${menus.for_key("Left", false)} ${menus.for_key("Right", false)} ${menus.for_key("Up", false)} ${menus.for_key("Down", false)}", "nudge:-1:0 nudge:1:0 nudge:0:-1 nudge:0:1", "an arrow nudges by one")
+            spec.assert_str_eq("${menus.for_key("Left", true)} ${menus.for_key("Down", true)}", "nudge:-10:0 nudge:0:10", "by ten with shift")
+            spec.assert_str_eq(menus.for_key("Escape", false), "select-none", "Escape selects nothing")
+            spec.assert_str_eq("${menus.for_key("a", false)}${menus.for_key("Return", false)}", "", "other keys mean nothing")
+        }
         spec.it("finds the cell under a point of the strip, and a command's cell") callback {
             spec.assert_str_eq(menus.cell_at(5.0, 5.0), "tool:select", "the first cell")
             spec.assert_str_eq(menus.cell_at(31.0, 29.0), "tool:square", "the second")
@@ -73,7 +80,7 @@ main() {
     }
     spec.describe(fw, "the icons, drawn with AeVG") {
         spec.it("has an icon for every cell of the strip and every kind of object, each with something drawn") callback {
-            names = "${menus.strip(0)} ${menus.strip(1)} square circle triangle diamond rect ellipse line polyline polygon path text connector group"
+            names = "${menus.strip(0)} ${menus.strip(1)} square circle triangle diamond rect ellipse line polyline polygon path text connector group svg"
             parts = string.split(names, " ")
             blank = ""
             for (i = 0; i < string.string_array_size(parts); i++) {

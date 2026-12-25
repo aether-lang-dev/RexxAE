@@ -57,7 +57,13 @@ lines in `settings.txt` in Draw's data folder (`~/.local/share/Draw`,
 drag to move it; a member of a group selects the group. With shift held, a
 press adds an object to the selection, or takes it out. Drag on empty
 canvas for a band that selects what it touches (with shift, adds it). One
-selected object shows a handle at its bottom right: drag it to resize.
+selected object shows a handle at its bottom right: drag it to resize. A
+selected line, polyline, polygon or path also shows a round handle on each
+of its points: drag one to move that point alone. A selected connector
+shows one at each end: drag an end onto another shape to join it there
+instead, or to another part of the same shape to choose the side it uses.
+While the canvas has the keyboard, Delete removes the selection, the arrow
+keys nudge it by one (by ten with shift), and Escape selects nothing.
 With a shape tool, a click places a shape of the usual size and a drag
 draws one, corner to corner or from its centre as the setting says;
 pressing an existing object moves it instead. The line tool is a drag, the
@@ -153,11 +159,14 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'add line 10 10 110 60'`, `'add polyline X Y X Y ...'`, `'add polygon X Y X Y X Y ...'` | Lines through points. |
 | `'add path M 10 200 C 40 150 80 250 110 200 Z'` | A path: SVG's absolute `M L C Q Z`, each with its letter. |
 | `'add text 200 300 Hello, world'` | Text, its left and top at X Y. |
+| `'add svg 100 200 80 40 0 0 20 10 <circle cx="5" cy="5" r="5"/>'` | SVG kept as it is: a box on the page (left, top, width, height), the markup's viewBox, then the markup. `'get 4 markup'` and `'get 4 view'` read it back. |
 | `'connect shape-1 shape-2'`, `'connect 1 2 elbow'` | A connector between two objects, from edge to edge. It follows them, and goes when one of them is deleted. |
 | `'move shape-3 200 150'`, `'nudge shape-3 10 -5'` | Its centre moved to X Y, or by DX DY. A group moves with its members. |
 | `'resize shape-3 60'`, `'resize shape-3 120 60'` | One size both ways, or a width and height, about its centre. |
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
+| `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -239,7 +248,7 @@ A file named `.svg` is saved as SVG 1.1 that any viewer shows
 `polyline`, `path` or `text` for each object, a `<g>` for each group, a
 turn as `transform="rotate(...)"`. What SVG has no word for rides in
 `data-` attributes (`data-kind`, `data-label`, a connector's `data-from`,
-`data-to`, `data-route`, `data-arrow`), and what Draw draws for another
+`data-to`, `data-route`, `data-arrow`, `data-from-side`, `data-to-side`), and what Draw draws for another
 object (its label, an arrow head) is marked `data-part-of`, so the file
 reads back as the drawing it was, connectors still joined. An element's
 `id` is the object's name when it has one and `shape-N` when it has not.
@@ -251,7 +260,7 @@ parser, path normalizer and transform parser, the front of its SVG loader;
 where that loader paints the elements, Draw makes objects of them:
 
 - `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path` and
-  `text` each become an object; a `<g>` holding two or more becomes a group;
+  `text` each become an object that is edited; a `<g>` holding two or more becomes a group;
 - any path, relative commands and arcs included, comes down to `M L C Z`;
 - `transform` is applied: a moved, scaled or turned shape stays a shape
   (the turn becomes its angle), a skewed or flipped one becomes a path;
@@ -261,12 +270,27 @@ where that loader paints the elements, Draw makes objects of them:
 - an element's `id` becomes the object's name (of two with one id, the
   first keeps it).
 
-Not kept, and said on stderr and the status line when a file has them
-(`left out: 2 image, 1 use`): gradients and patterns (painted grey),
-`<use>`, `<image>`, clipping, masks, filters, `<style>` sheets and text on
-a path. Stroke dashes, caps and joins, fill rules and fonts are not kept
-either, without a note. A text's box is estimated, since the drawing
-cannot measure a font, and a text's own words come before its `<tspan>`s'.
+What the drawing has no words for is **kept whole**, as an `svg` object:
+an `<image>`, a `<use>`, and any element painted with a gradient or
+pattern, clipped, masked or filtered. The object holds that element's
+markup with the definitions it uses and the transform and paint it
+inherited, in a box on the page where AeVG's bounds put it. It is painted
+by AeVG's own SVG loader, and it is moved, sized (keeping its
+proportions), turned, ordered, grouped, connected, named and made fainter
+like any object; its inside is not edited, and it keeps its own look. It
+is saved as a nested `<svg>` with its own `viewBox`, so the file reads back
+the same and other viewers show it. Opening says how many
+(`2 kept whole, not editable inside`).
+
+Left out, and said on stderr and the status line: what cannot be placed
+(an `<image>` with no size, a `<use>` of nothing) and text on a path.
+A gradient a shape only inherits from its group is painted grey. Stroke
+dashes, caps and joins, fill rules and fonts are not kept on shapes that
+are edited, without a note, and `<style>` sheets apply only inside objects
+kept whole. An image AeVG cannot draw (a file beside the SVG, say) shows
+nothing in Draw and is still saved. A text's box is estimated, since the
+drawing cannot measure a font, and a text's own words come before its
+`<tspan>`s'.
 
 ## The plain text file
 
@@ -284,16 +308,21 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: editing a path's or polygon's points with the pointer, freehand drawing,
-panning (zoom is about the page's centre), dashed strokes, gradients,
-images, and layers by name (the back-to-front order and groups stand in).
+Not in this version: adding or removing points with the pointer (the
+`point` command does), freehand drawing,
+panning (zoom is about the page's centre), dashed strokes, making a
+gradient or placing an image in Draw (those in an opened SVG are kept
+whole), and layers by name (the back-to-front order and groups stand in).
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The
 menu-bar setting takes effect at the next start. The Objects table shows
 names and labels and does not edit them (the properties overlay does),
-and a row is dragged one at a time. Connectors are attached to objects, not to chosen points
-on them, and take the box of a turned object, not its outline.
+and a row is dragged one at a time. Connectors join the middle of a side
+or the edge facing the other shape, not any point along a side, and take
+the box of a turned object, not its outline. Moving one point of a turned
+shape puts the turn into its points: it looks the same, and its angle
+reads 0.
 
 ## Building and testing
 

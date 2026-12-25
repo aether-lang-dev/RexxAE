@@ -88,6 +88,7 @@ struct App {
     zoom: float     // 1 fits the page to the canvas
     target: string  // what a colour button sets: fill or stroke
     discard: bool   // Open was pressed once with changes not saved
+    cache: ptr      // paint.ae's, of the SVG that svg objects hold
     settings: ptr   // settings.ae's, kept in settings_file
     settings_file: string
     strip: ptr      // the icon strip's vg scene
@@ -227,7 +228,7 @@ view(app: *App) -> (float, float, float) {
 paint_all(app: *App, node: ptr) {
     z, dx, dy = view(app)
     paint.backdrop(node, CANVAS_W * 1.0, CANVAS_H * 1.0)
-    paint.picture(node, app.drawing, z, dx, dy)
+    paint.picture(node, app.drawing, z, dx, dy, app.cache)
     if settings.get(app.settings, "ids") { paint.tags(node, app.drawing, z, dx, dy) }
     paint.selection(node, app.drawing, z, dx, dy)
     mode, x0, y0, x1, y1 = pointer.ghost(app.pointer)
@@ -524,6 +525,14 @@ perform(app: *App, cmd: string) {
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
     else if string.starts_with(cmd, "spread:") == 1 { why = edit.distribute(d, rest_of(cmd)) }
     else if cmd == "select-all" { doc.select_all(d) }
+    else if cmd == "select-none" { doc.select_none(d) }
+    else if string.starts_with(cmd, "nudge:") == 1 {
+        // nudge:DX:DY
+        both = rest_of(cmd)
+        dx, _a = geom.parse_num(string.substring(both, 0, string.index_of(both, ":")))
+        dy, _b = geom.parse_num(rest_of(both))
+        why = edit.nudge(d, dx, dy)
+    }
     else if cmd == "open" { why = open_other(app) }
     else if cmd == "save" { why = save(app) }
     else if cmd == "save-as" { why = save_as(app) }
@@ -663,6 +672,7 @@ main() {
     app.zoom = 1.0
     app.target = "fill"
     app.discard = false
+    app.cache = paint.cache_new()
     app.settings = settings.new()
     app.settings_file = "${courier.data_dir("Draw")}/settings.txt"
     app.strip = null
@@ -805,6 +815,12 @@ main() {
                         why = pointer.release(app.pointer, d, x, y)
                         vg.scene_set_refreshing(app.scene, 0)
                         acted(app, why)
+                    }
+                    // Keys, while the canvas has the keyboard: Delete,
+                    // the arrows, Escape (menus.for_key).
+                    ui.canvas_on_key(app.canvas) callback |key: string| {
+                        cmd = menus.for_key(key, ui.modifiers() % 2 == 1)
+                        if cmd != "" { perform(app, cmd) }
                     }
                 }
                 ui.vstack(4) {

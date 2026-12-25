@@ -10,13 +10,18 @@
 //   add polyline|polygon X Y X Y ...
 //   add path D                  M, L, C, Q and Z, absolute
 //   add text X Y WORDS          left, top of the text
+//   add svg X Y W H VX VY VW VH MARKUP   SVG kept as it is, its viewBox fitted to the box
 //   connect SHAPE SHAPE [straight|elbow]   a connector, which follows them
 //       each of those: RESULT is the new object's id, shape-N
 //   move SHAPE X Y              its centre to X Y
 //   nudge SHAPE DX DY           by DX DY
 //   resize SHAPE SIZE | resize SHAPE W H
 //   rotate SHAPE DEGREES        clockwise, about its centre
-//   set SHAPE PROPERTY VALUE    fill stroke width opacity text font rx arrow route angle name
+//   point SHAPE N [X Y]         a line's, polygon's or path's Nth point: RESULT is
+//                               "X Y", or with X Y it is moved there
+//   point SHAPE N delete | point SHAPE add X Y | point SHAPE insert N X Y
+//   set SHAPE PROPERTY VALUE    fill stroke width opacity text font rx arrow route
+//                               from-side to-side angle name
 //   get SHAPE                   RESULT is "KIND X Y SIZE", or "KIND X Y W H"
 //   get SHAPE PROPERTY          one property; also kind x y w h size bounds z parent from to points d
 //   delete SHAPE
@@ -53,7 +58,7 @@ import examples.draw.geom
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
+    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -168,6 +173,19 @@ did(why: string) -> (int, string, string) {
 
 add(d: ptr, text: string) -> (int, string, string) {
     kind = string.to_lower(word(text, 1))
+    if kind == "svg" {
+        // add svg X Y W H VX VY VW VH MARKUP: a box on the page, the
+        // markup's viewBox, then the SVG itself.
+        n, ok = numbers(string.substring(text, 0, word_start(text, 10)), 2)
+        if !ok || words(text) < 11 {
+            if ok { floatarr.floatarr_free(n) }
+            return 8, "", "add svg takes X Y W H, its viewBox as four numbers, then the SVG"
+        }
+        view = "${word(text, 6)} ${word(text, 7)} ${word(text, 8)} ${word(text, 9)}"
+        nid, nwhy = doc.add_svg(d, floatarr.floatarr_get_raw(n, 0), floatarr.floatarr_get_raw(n, 1), floatarr.floatarr_get_raw(n, 2), floatarr.floatarr_get_raw(n, 3), view, rest(text, 10))
+        floatarr.floatarr_free(n)
+        return made(nid, nwhy)
+    }
     if kind == "path" {
         nid, nwhy = doc.add_path(d, rest(text, 2))
         return made(nid, nwhy)
@@ -236,6 +254,38 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
         }
         if ahow == REF_UNKNOWN { return 4, "", unnamed(word(text, 3)) }
         return did(doc.place(d, id, where, anchor))
+    }
+    if verb == "point" {
+        // point SHAPE N [X Y | delete], point SHAPE add X Y, point SHAPE insert N X Y
+        usage = "point takes SHAPE N, then nothing, X Y or delete; or SHAPE add X Y; or SHAPE insert N X Y"
+        if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
+        sub = string.to_lower(word(text, 2))
+        count = doc.point_count(doc.shape(d, id))
+        if sub == "add" || sub == "insert" {
+            from = 3
+            at = count
+            if sub == "insert" {
+                given, _ok = doc.parse_id(word(text, 3))
+                at = given - 1
+                from = 4
+            }
+            x, xok = geom.parse_num(word(text, from))
+            y, yok = geom.parse_num(word(text, from + 1))
+            if argc != from + 1 || !xok || !yok || at < 0 { return 8, "", usage }
+            return did(doc.insert_point(d, id, at, x, y))
+        }
+        n, nok = doc.parse_id(word(text, 2))
+        if !nok || argc < 2 { return 8, "", usage }
+        if argc == 2 {
+            x, y, there = doc.point_at(d, id, n - 1)
+            if !there { return 4, "", "${doc.id_text(id)} has points 1..${count}" }
+            return 0, "${geom.num(x)} ${geom.num(y)}", ""
+        }
+        if argc == 3 && string.to_lower(word(text, 3)) == "delete" { return did(doc.delete_point(d, id, n - 1)) }
+        x, xok = geom.parse_num(word(text, 3))
+        y, yok = geom.parse_num(word(text, 4))
+        if argc != 4 || !xok || !yok { return 8, "", usage }
+        return did(doc.set_point(d, id, n - 1, x, y))
     }
     if verb == "move" || verb == "nudge" {
         x, xok = geom.parse_num(word(text, 2))
@@ -415,7 +465,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
     if verb == "group" || verb == "align" || verb == "distribute" || verb == "select" { return on_shapes(d, verb, text) }
     if verb == "move" || verb == "nudge" || verb == "resize" || verb == "rotate" || verb == "set" || verb == "get" ||
         verb == "delete" || verb == "duplicate" || verb == "front" || verb == "back" || verb == "forward" ||
-        verb == "backward" || verb == "ungroup" || verb == "place" {
+        verb == "backward" || verb == "ungroup" || verb == "place" || verb == "point" {
         return on_shape(d, verb, text)
     }
     return 8, "", "unknown command '${verb}' (${verbs()})"

@@ -94,6 +94,12 @@ kind(node: ptr, a: *At, name: string) -> bool {
         shape(node, a, box(a, 15.0, 13.0, 7.0, 7.0), "#f07333")
         line(node, a, "M ${p(a, 9.0, 7.5)} L ${p(a, 18.5, 7.5)} L ${p(a, 18.5, 13.0)}", INK, 1.6)
     }
+    else if name == "svg" {
+        // A picture in a frame: SVG kept as it is.
+        shape(node, a, box(a, 3.0, 4.0, 18.0, 16.0), "#ffffff")
+        solid(node, "M ${p(a, 4.0, 19.0)} L ${p(a, 10.0, 11.0)} L ${p(a, 14.0, 15.0)} L ${p(a, 17.0, 12.0)} L ${p(a, 20.0, 19.0)} Z", "#2ea666")
+        solid(node, oval(a, 16.0, 8.5, 2.0, 2.0), "#facc15")
+    }
     else if name == "group" {
         line(node, a, box(a, 2.5, 2.5, 19.0, 19.0), "#64748b", 1.2)
         shape(node, a, box(a, 5.0, 5.0, 8.0, 8.0), "#3b82f6")
@@ -106,7 +112,7 @@ kind(node: ptr, a: *At, name: string) -> bool {
 // Whether there is an icon for a command, or for a kind of object.
 known(name: string) -> bool {
     if string.starts_with(name, "fill:") == 1 || string.starts_with(name, "tool:") == 1 { return true }
-    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both route:straight route:elbow ", " ${name} ") >= 0
+    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both route:straight route:elbow ", " ${name} ") >= 0
 }
 
 // Draw one icon with its left and top at (x, y), `size` across. `name` is

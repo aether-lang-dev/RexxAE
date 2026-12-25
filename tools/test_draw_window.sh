@@ -318,6 +318,27 @@ tree("click", 1, x=5.0); tree("release", 1, x=5.0)
 tree("click", 2); tree("release", 2)
 check("and pressed again, shows them", "1 selected" in status(), True)
 
+# Keys on the canvas, and a line's points.
+def key(name, mods=0):
+    extra = "&mods=%d" % mods if mods else ""
+    return post("/canvas/%d/key?name=%s%s" % (MAIN, name, extra))
+
+do("tool:line"); drag(40, 380, 140, 380)
+svg = file()
+check("the line tool draws a line", 'x1="40" y1="380" x2="140" y2="380"' in svg, True)
+do("tool:select")
+key("Right"); key("Down", mods=1)
+check("an arrow key nudges the selection by one, by ten with shift", 'x1="41" y1="390" x2="141" y2="390"' in file(), True)
+drag(141, 390, 200, 340)
+check("dragging the handle on a line's end moves that point alone", 'x1="41" y1="390" x2="200" y2="340"' in file(), True)
+key("Escape")
+check("Escape selects nothing", "0 selected" in status(), True)
+key("Delete")
+check("so Delete then deletes nothing", ("nothing is selected" in status(), 'data-kind="line"' in file()), (True, True))
+click(41, 390)
+key("Delete")
+check("and with the line selected, deletes it", 'data-kind="line"' in file(), False)
+
 click(150, 200); drag(150, 200, 170, 220)
 svg = file()
 check("dragging a member on the canvas moves its whole group", ('x="140" y="190"' in svg, 'cx="520" cy="320"' in svg), (True, True))
@@ -340,6 +361,7 @@ stop
 # queued, so the commands' own work is checked without a person.
 printf '<svg width="300" height="200"><rect id="box" x="10" y="10" width="50" height="30" fill="red"/><circle cx="200" cy="100" r="20"/><image href="a.png"/></svg>' > "$WORK/other.svg"
 printf 'not a drawing\n' > "$WORK/bad.svg"
+printf '<svg width="300" height="200"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><rect id="sky" x="20" y="20" width="200" height="100" fill="url(#g)"/><rect x="20" y="140" width="40" height="40"/></svg>' > "$WORK/kept.svg"
 export AETHER_UI_HEADLESS=1
 start "$WORK/first.svg"
 python3 - "$WORK" <<'PY'
@@ -403,6 +425,23 @@ check("and the application's file is still the drawing's", status().startswith(c
 do("select-all", "Select all"); do("delete"); do("export", "Export selection...")
 check("with nothing selected, Export says so and asks for no file",
       ("nothing is selected" in status(), [p["title"] for p in json.loads(get("/prompts"))].count("Export the selection as")), (True, 1))
+# SVG the drawing has no words for is kept whole, and saved as it came.
+# (The deleting above is not saved: Open is asked twice, to discard it.)
+answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); do("open", "Open...")
+check("a gradient-filled shape opens as an object kept whole, beside one that is edited",
+      (status().split(": ")[1].startswith("2 shapes."), "1 kept whole, not editable inside" in status()), (True, True))
+page(100, 60)
+do("properties")
+check("its properties are where it is, not a fill to change", (field("Centre X") is not None, field("Fill"), field("Opacity") is not None), (True, None, True))
+type_in("Centre X", "170")
+do("properties")
+do("fill:#ef4444")
+check("a colour cell says why it does not paint it", "keeps its own look" in status(), True)
+kept = os.path.join(work, "kept-out.svg")
+answer("save", kept); do("save-as", "Save as...")
+out = read("kept-out.svg") or ""
+check("saved, it is a nested <svg> with its gradient, moved to where it was put",
+      ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
 do("set:menu-bar", "Use a menu bar (from the next start)")
 check("the menu bar setting is kept for the next start, and says so", "A menu bar from the next start." in status(), True)
 done()
@@ -411,7 +450,7 @@ PY
 stop
 
 # Started again, the setting has taken: the same commands are a menu bar.
-start "$WORK/copy.svg"
+start "$WORK/kept-out.svg"
 python3 - "$SETTINGS" <<'PY'
 import json, sys
 from drive import *
@@ -426,11 +465,12 @@ arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
 check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
-# copy.svg was saved with three objects.
-do("tool:square"); click(300, 300)
-check("the icon strip is there either way", "4 shapes, not saved" in status(), True)
+# kept-out.svg was saved with two objects, one of them SVG kept whole.
+check("a file with SVG kept whole opens again as it was saved", status().split(": ")[1].startswith("2 shapes."), True)
+do("tool:square"); click(600, 400)
+check("the icon strip is there either way", "3 shapes, not saved" in status(), True)
 post("/menu/%d/activate?label=Undo" % edit["handle"])
-check("a menu item does what its button did", status().split(": ")[1].startswith("3 shapes"), True)
+check("a menu item does what its button did", status().split(": ")[1].startswith("2 shapes"), True)
 post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar (from the next start)")))
 check("and the setting can be turned back from the menu", ("menu-bar=no" in open(sys.argv[1]).read(), "Buttons, not a menu bar" in status()), (True, True))
 done("all passed: Draw's window, through aether-ui's test driver")

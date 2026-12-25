@@ -36,7 +36,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     select_only, select_add, select_toggle, select_none, select_all, selection, selected_count,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
-    point_count, point_at, set_point, insert_point, delete_point,
+    point_count, point_at, set_point, insert_point, delete_point, segment_near,
     add_svg, s_markup, s_view,
     begin, commit, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
@@ -1511,6 +1511,25 @@ delete_point(doc: ptr, id: int, n: int) -> string {
     rebox(s)
     touch(d)
     return ""
+}
+
+// The stretch of a line, polyline or polygon that (x, y) is within
+// `reach` of, as the number of the point it starts at (0-based; a
+// polygon's last stretch runs back to its first point); -1 for none, or
+// for a path, whose points are not added to.
+segment_near(doc: ptr, id: int, x: float, y: float, reach: float) -> int {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null || s.pts == null || s.kind == "path" || !is_points(s.kind) { return -1 }
+    n = point_count(s)
+    last = n - 1
+    if s.kind == "polygon" { last = n }
+    for (i = 0; i < last; i++) {
+        ax, ay, _a = point_at(d, id, i)
+        bx, by, _b = point_at(d, id, (i + 1) % n)
+        if geom.seg_dist(x, y, ax, ay, bx, by) <= reach { return i }
+    }
+    return -1
 }
 
 // Join one end of a connector (its end, or its start) to another object,

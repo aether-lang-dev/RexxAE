@@ -38,6 +38,18 @@ that works while the window is up, on all three backends, with
 `attach_menu_bar` usable again afterwards. With it Draw's setting would
 switch at once. No upstream issue has been filed.
 
+## Open: AeVG has no dashed strokes
+
+Draw (examples/draw) keeps `stroke-dasharray` only inside SVG it keeps
+whole; it has no dash property of its own, because aether-ui's AeVG
+(ef0f45c) has no verb for one: `vg.stroke` takes a colour and a width, and
+`linecap` and `linejoin` are the only other stroke settings. Dashes could
+be faked by cutting each path into pieces, but a curve's pieces need
+arc-length sampling that belongs in AeVG's flattener, not in an example.
+
+The upstream request is a `vg.dash(node, "6 3")` (and an offset), honoured
+by the GTK, pixel and recording backends. No upstream issue has been filed.
+
 ## Resolved issues
 
 | Issue | Status and retained check |

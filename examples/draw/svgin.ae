@@ -21,7 +21,8 @@
 // inside: an <image>, a <use>, anything painted with a gradient or
 // pattern, clipped, masked or filtered, with the definitions it uses.
 // What cannot be placed (an image with no size) is left out, and load
-// says how many of which. <style> sheets apply inside kept objects only. An element's id is kept as the
+// says how many of which. A paint that is neither a colour nor a
+// gradient (hsl(), a system colour) is grey. <style> sheets apply inside kept objects only. An element's id is kept as the
 // object's name. A text's own words come before
 // its tspans' (see words_of). Objects are numbered afresh.
 import std.floatarr
@@ -59,6 +60,8 @@ struct Ctx {
     above: ptr      // the same without the element's own transform: its parent's
     fill: string
     stroke: string
+    fill_as: string   // the fill and stroke as the file wrote them: a
+    stroke_as: string // gradient's url(#id), which `fill` cannot hold
     width: float
     opacity: float
     font: float
@@ -185,7 +188,9 @@ colour(L: *Load, given: string) -> string {
         return out
     }
     if geom.colour_ok(v) { return v }
-    L.grey = L.grey + 1
+    // A gradient or pattern is not lost: what is painted with one is kept
+    // whole (beyond). Any other paint the drawing cannot read is grey.
+    if string.contains(v, "url(") != 1 { L.grey = L.grey + 1 }
     return "#888888"
 }
 
@@ -198,11 +203,19 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     floatarr.floatarr_free(t)
     c.fill = from.fill
     c.stroke = from.stroke
+    c.fill_as = from.fill_as
+    c.stroke_as = from.stroke_as
     c.width = from.width
     c.opacity = from.opacity
     c.font = from.font
-    if attr(node, "fill") != "" { c.fill = colour(L, attr(node, "fill")) }
-    if attr(node, "stroke") != "" { c.stroke = colour(L, attr(node, "stroke")) }
+    if attr(node, "fill") != "" {
+        c.fill = colour(L, attr(node, "fill"))
+        c.fill_as = string.copy(attr(node, "fill"))
+    }
+    if attr(node, "stroke") != "" {
+        c.stroke = colour(L, attr(node, "stroke"))
+        c.stroke_as = string.copy(attr(node, "stroke"))
+    }
     c.width = number(node, "stroke-width", c.width)
     c.opacity = c.opacity * number(node, "opacity", 1.0)
     if attr(node, "font-size") != "" { c.font = utils.parse_font_size(attr(node, "font-size")) }
@@ -342,13 +355,14 @@ referred(L: *Load, node: ptr) -> string {
 refers(value: string) -> bool { return string.contains(value, "url(") == 1 }
 
 // Whether the drawing has no words for an element, so that it is kept
-// whole: an image, a <use>, anything painted with a gradient or pattern,
-// clipped, masked or filtered.
-beyond(node: ptr, tag: string) -> bool {
+// whole: an image, a <use>, anything painted with a gradient or pattern
+// (its own, or one handed down by a group), clipped, masked or filtered.
+// `c` is what the element inherited, its own attributes included.
+beyond(node: ptr, tag: string, c: *Ctx) -> bool {
     if tag == "image" || tag == "use" { return true }
     if attr(node, "clip-path") != "" || attr(node, "mask") != "" || attr(node, "filter") != "" { return true }
     if tag == "g" || tag == "svg" || tag == "a" || tag == "switch" { return false }
-    return refers(attr(node, "fill")) || refers(attr(node, "stroke"))
+    return refers(c.fill_as) || refers(c.stroke_as)
 }
 
 // An element as markup that AeVG's bounds can measure.
@@ -380,9 +394,10 @@ stand_in(L: *Load, node: ptr) -> string {
 keep_whole(L: *Load, node: ptr, c: *Ctx) -> int {
     // In name order, as markup_of writes attributes, so the object is
     // written the same after it has been read back.
-    carried = "fill=\"${c.fill}\" font-size=\"${geom.num(c.font)}\""
+    // The paint as the file wrote it, so a gradient handed down is still one.
+    carried = "fill=\"${quoted(c.fill_as)}\" font-size=\"${geom.num(c.font)}\""
     if c.opacity != 1.0 { carried = "${carried} opacity=\"${geom.num(c.opacity)}\"" }
-    carried = "${carried} stroke=\"${c.stroke}\" stroke-width=\"${geom.num(c.width)}\""
+    carried = "${carried} stroke=\"${quoted(c.stroke_as)}\" stroke-width=\"${geom.num(c.width)}\""
     // The element's own transform is in its markup; what it inherited is here.
     placed = "matrix(${g(c.above, 0)} ${g(c.above, 1)} ${g(c.above, 2)} ${g(c.above, 3)} ${g(c.above, 4)} ${g(c.above, 5)})"
     inner = "${L.defs}${referred(L, node)}<g ${carried} transform=\"${placed}\">${markup_of(node)}</g>"
@@ -674,7 +689,6 @@ silent(node: ptr, tag: string) -> bool {
 walk(L: *Load, node: ptr, from: *Ctx) -> string {
     tag = parser.node_tag(node)
     if silent(node, tag) { return "" }
-    greyed = L.grey
     c = inherit(L, node, from)
     id = 0
     made = ""
@@ -693,9 +707,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
         release(c)
         return made
     }
-    if beyond(node, tag) {
-        // Its gradient is kept with it, not painted grey.
-        L.grey = greyed
+    if beyond(node, tag, c) {
         id = keep_whole(L, node, c)
         if id == 0 { skip(L, tag) } else { remember(L, id, parser.node_attr(node, "id")) }
         release(c)
@@ -879,6 +891,8 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     top.m = mat(fit, 0.0, 0.0, fit, 0.0 - vx * fit, 0.0 - vy * fit)
     top.fill = "#000000"
     top.stroke = "none"
+    top.fill_as = "#000000"
+    top.stroke_as = "none"
     top.width = 1.0
     top.opacity = 1.0
     top.font = 16.0
@@ -923,7 +937,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     if note != "" { note = "left out: ${note}" }
     if L.grey > 0 {
         if note != "" { note = "${note}; " }
-        note = "${note}${L.grey} gradient or pattern paints shown grey"
+        note = "${note}${L.grey} paints it could not read shown grey"
     }
     if L.kept > 0 {
         if note != "" { note = "${note}; " }

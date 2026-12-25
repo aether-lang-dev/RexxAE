@@ -3,6 +3,7 @@
 // depends on the tool and on what is under the press:
 //
 //   select     on a point of the selected line, polygon or path: move that point
+//                (a double click takes it away; one between two points adds one)
 //              on an end of the selected connector: move it to another shape,
 //                or to another side of the same one
 //              on the selected object's handle: resize it
@@ -24,7 +25,7 @@ import std.floatarr
 import std.intarr
 import examples.draw.doc
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy, double,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING)
 
 const DEFAULT_SIZE: float = 60.0
@@ -172,6 +173,30 @@ on_point(d: ptr, x: float, y: float, reach: float) -> int {
         if within(x, y, px, py, reach) { return i }
     }
     return -1
+}
+
+// A double click at (x, y), with the select tool, on the one selected
+// line, polyline or polygon: on a point, that point is taken away; on a
+// stretch between two, a point is put in there. One step for undo.
+// Returns "" (also when the double click was on nothing of the kind), or
+// why not.
+double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
+    p = pointer as *Pointer
+    id = only(d)
+    if p.tool != "select" || id == 0 { return "" }
+    kind = doc.s_kind(doc.shape(d, id))
+    if kind != "line" && kind != "polyline" && kind != "polygon" && kind != "path" { return "" }
+    spot = on_point(d, x, y, reach)
+    stretch = doc.segment_near(d, id, x, y, reach)
+    if spot < 0 && stretch < 0 {
+        if kind == "path" && doc.shape_at(d, x, y) == id { return "a path's points are moved, not added or removed" }
+        return ""
+    }
+    doc.begin(d)
+    why = ""
+    if spot >= 0 { why = doc.delete_point(d, id, spot) } else { why = doc.insert_point(d, id, stretch + 1, x, y) }
+    doc.commit(d)
+    return why
 }
 
 // The button went down at (x, y). `reach` is how far from the handle's

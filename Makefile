@@ -300,7 +300,7 @@ build/remote/test_draw_paint: tests/test_draw_paint.ae $(DRAW_PURE) examples/dra
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
-build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae | build/remote
+build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae examples/draw/viewport.ae | build/remote
 	$(AE) build $< -o $@
 
 build/remote/test_draw_icons: tests/test_draw_icons.ae $(DRAW_PURE) examples/draw/menus.ae examples/draw/icons.ae examples/draw/outline.ae examples/draw/treeview.ae | build/remote

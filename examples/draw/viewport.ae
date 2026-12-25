@@ -1,0 +1,92 @@
+// Where the page is on the canvas: how far it is zoomed and where it has
+// been pushed to. The window (draw.ae) keeps one of these, asks it where
+// to paint, and tells it about the wheel, a pinch and the zoom commands.
+// Nothing here knows about windows.
+//
+// A page point (x, y) is painted at (x * z + dx, y * z + dy), in the
+// canvas's own units; `place` gives z, dx and dy. Zoom 1 fits the whole
+// page on the canvas, centred.
+exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, MIN_ZOOM, MAX_ZOOM)
+
+const MIN_ZOOM: float = 0.25
+const MAX_ZOOM: float = 16.0
+
+struct Viewport {
+    zoom: float    // 1 fits the page to the canvas
+    pan_x: float   // how far the page is pushed from the middle, in canvas units
+    pan_y: float
+}
+
+new() -> ptr {
+    v = heap.new(Viewport)
+    v.zoom = 1.0
+    v.pan_x = 0.0
+    v.pan_y = 0.0
+    return v
+}
+
+free(viewport: ptr) { heap.free(viewport as *Viewport) }
+
+zoom(viewport: ptr) -> float { return (viewport as *Viewport).zoom }
+
+// The whole page again, in the middle.
+fit(viewport: ptr) {
+    v = viewport as *Viewport
+    v.zoom = 1.0
+    v.pan_x = 0.0
+    v.pan_y = 0.0
+}
+
+// The scale at which a page fits a canvas.
+fitted(page_w: float, page_h: float, wide: float, high: float) -> float {
+    f = wide / page_w
+    if high / page_h < f { f = high / page_h }
+    return f
+}
+
+// Where to paint a page_w by page_h page on a wide by high canvas:
+// (z, dx, dy).
+place(viewport: ptr, page_w: float, page_h: float, wide: float, high: float) -> (float, float, float) {
+    v = viewport as *Viewport
+    z = fitted(page_w, page_h, wide, high) * v.zoom
+    return z, (wide - page_w * z) / 2.0 + v.pan_x, (high - page_h * z) / 2.0 + v.pan_y
+}
+
+// The page point under the canvas point (cx, cy).
+to_page(viewport: ptr, page_w: float, page_h: float, wide: float, high: float, cx: float, cy: float) -> (float, float) {
+    z, dx, dy = place(viewport, page_w, page_h, wide, high)
+    return (cx - dx) / z, (cy - dy) / z
+}
+
+// Push the page by (dx, dy) canvas units. It cannot be pushed right off:
+// its middle stays on the canvas.
+pan_by(viewport: ptr, page_w: float, page_h: float, wide: float, high: float, dx: float, dy: float) {
+    v = viewport as *Viewport
+    z = fitted(page_w, page_h, wide, high) * v.zoom
+    v.pan_x = clamp(v.pan_x + dx, (wide + page_w * z) / 2.0)
+    v.pan_y = clamp(v.pan_y + dy, (high + page_h * z) / 2.0)
+}
+
+clamp(value: float, most: float) -> float {
+    if value > most { return most }
+    if value < 0.0 - most { return 0.0 - most }
+    return value
+}
+
+// Zoom by `factor`, keeping the page point under the canvas point
+// (cx, cy) where it is: the pointer for a pinch or Ctrl with the wheel,
+// the canvas's middle for the zoom commands. The zoom stays within
+// MIN_ZOOM..MAX_ZOOM.
+zoom_about(viewport: ptr, page_w: float, page_h: float, wide: float, high: float, factor: float, cx: float, cy: float) {
+    v = viewport as *Viewport
+    px, py = to_page(v, page_w, page_h, wide, high, cx, cy)
+    to = v.zoom * factor
+    if to < MIN_ZOOM { to = MIN_ZOOM }
+    if to > MAX_ZOOM { to = MAX_ZOOM }
+    v.zoom = to
+    // Where that page point would now be painted, and back to (cx, cy).
+    z, dx, dy = place(v, page_w, page_h, wide, high)
+    v.pan_x = v.pan_x + cx - (px * z + dx)
+    v.pan_y = v.pan_y + cy - (py * z + dy)
+    pan_by(v, page_w, page_h, wide, high, 0.0, 0.0)
+}

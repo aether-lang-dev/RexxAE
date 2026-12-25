@@ -9,6 +9,7 @@ import examples.draw.command
 import examples.draw.settings
 import examples.draw.props
 import examples.draw.outline
+import examples.draw.viewport
 
 said(d: ptr, text: string) -> string {
     rc, result, error = command.run(d, text)
@@ -50,6 +51,49 @@ main() {
             spec.assert_eq(settings.parse(s, ""), 0, "an empty file changes nothing")
             spec.assert_true(settings.get(s, "centred"), "still set")
             settings.free(s)
+        }
+    }
+    spec.describe(fw, "the view of the page") {
+        spec.it("fits the page to the canvas, in the middle") callback {
+            v = viewport.new()
+            z, dx, dy = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
+            spec.assert_str_eq("${z} ${dx} ${dy}", "1 0 0", "a page the size of the canvas is as it is")
+            z2, dx2, dy2 = viewport.place(v, 300.0, 200.0, 640.0, 420.0)
+            spec.assert_str_eq("${z2} ${dx2} ${dy2}", "2.1 5 0", "a smaller page is made bigger, and centred the way it has room")
+            x, y = viewport.to_page(v, 300.0, 200.0, 640.0, 420.0, 215.0, 210.0)
+            spec.assert_str_eq("${x} ${y}", "100 100", "a canvas point is the page point painted there")
+            viewport.free(v)
+        }
+        spec.it("zooms about a point, which stays where it is") callback {
+            v = viewport.new()
+            viewport.zoom_about(v, 640.0, 420.0, 640.0, 420.0, 2.0, 100.0, 100.0)
+            spec.assert_str_eq("${viewport.zoom(v)}", "2", "twice the size")
+            x, y = viewport.to_page(v, 640.0, 420.0, 640.0, 420.0, 100.0, 100.0)
+            spec.assert_str_eq("${x} ${y}", "100 100", "the page point under the pointer has not moved")
+            viewport.zoom_about(v, 640.0, 420.0, 640.0, 420.0, 0.5, 320.0, 210.0)
+            x2, y2 = viewport.to_page(v, 640.0, 420.0, 640.0, 420.0, 320.0, 210.0)
+            viewport.zoom_about(v, 640.0, 420.0, 640.0, 420.0, 100.0, 320.0, 210.0)
+            spec.assert_str_eq("${viewport.zoom(v)}", "16", "no further in than the most")
+            x3, y3 = viewport.to_page(v, 640.0, 420.0, 640.0, 420.0, 320.0, 210.0)
+            spec.assert_str_eq("${x2 == x3} ${y2 == y3}", "true true", "and still about that point")
+            viewport.zoom_about(v, 640.0, 420.0, 640.0, 420.0, 0.0001, 320.0, 210.0)
+            spec.assert_str_eq("${viewport.zoom(v)}", "0.25", "nor further out than the least")
+            viewport.fit(v)
+            z, dx, dy = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
+            spec.assert_str_eq("${z} ${dx} ${dy}", "1 0 0", "fit puts the whole page back in the middle")
+            viewport.free(v)
+        }
+        spec.it("is pushed about, and never right off the canvas") callback {
+            v = viewport.new()
+            viewport.pan_by(v, 640.0, 420.0, 640.0, 420.0, 30.0, -20.0)
+            _z, dx, dy = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
+            spec.assert_str_eq("${dx} ${dy}", "30 -20", "pushed right and up")
+            x, y = viewport.to_page(v, 640.0, 420.0, 640.0, 420.0, 130.0, 80.0)
+            spec.assert_str_eq("${x} ${y}", "100 100", "and points follow")
+            viewport.pan_by(v, 640.0, 420.0, 640.0, 420.0, 100000.0, 0.0)
+            _z2, dx2, _dy2 = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
+            spec.assert_str_eq("${dx2}", "640", "as far as its edge at the canvas's edge, no further")
+            viewport.free(v)
         }
     }
     spec.describe(fw, "the properties of an object") {

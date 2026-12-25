@@ -58,6 +58,7 @@ import examples.draw.settings
 import examples.draw.svgin
 import examples.draw.svgout
 import examples.draw.treeview
+import examples.draw.viewport
 import examples.remote.courier
 import examples.remote.portname
 import examples.remote.secrets
@@ -70,6 +71,7 @@ const CANVAS_W = 640      // the canvas, in the units the page is fitted to
 const CANVAS_H = 420
 const STRIP_W = 940      // the icon strip, across the window
 const TREE_H = 380       // the Objects table
+const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
 
 struct App {
     drawing: ptr
@@ -85,7 +87,7 @@ struct App {
     saved: int      // the drawing's edit count last saved
     said: string    // the last thing a script, or the drawing, said
     remote: string  // where scripts in other processes reach it, or why not
-    zoom: float     // 1 fits the page to the canvas
+    view: ptr       // viewport.ae's: how far the page is zoomed and pushed
     target: string  // what a colour button sets: fill or stroke
     discard: bool   // Open was pressed once with changes not saved
     cache: ptr      // paint.ae's, of the SVG that svg objects hold
@@ -162,7 +164,7 @@ open_other(app: *App) -> string {
     doc.forget(app.drawing)
     app.file = string.copy(path)
     app.saved = doc.edits(app.drawing)
-    app.zoom = 1.0
+    viewport.fit(app.view)
     if note != "" { return "Opened: ${note}." }
     return ""
 }
@@ -218,10 +220,13 @@ status_text(app: *App) -> string {
 // The view: the page fitted to the canvas, times the zoom, centred.
 // Returns (zoom, dx, dy) as paint.ae takes them.
 view(app: *App) -> (float, float, float) {
-    fit = CANVAS_W * 1.0 / doc.page_w(app.drawing)
-    if CANVAS_H * 1.0 / doc.page_h(app.drawing) < fit { fit = CANVAS_H * 1.0 / doc.page_h(app.drawing) }
-    z = fit * app.zoom
-    return z, (CANVAS_W * 1.0 - doc.page_w(app.drawing) * z) / 2.0, (CANVAS_H * 1.0 - doc.page_h(app.drawing) * z) / 2.0
+    z, dx, dy = viewport.place(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0)
+    return z, dx, dy
+}
+
+// Zoom by `factor` about the canvas point (cx, cy), in the canvas's units.
+zoom_at(app: *App, factor: float, cx: float, cy: float) {
+    viewport.zoom_about(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, factor, cx, cy)
 }
 
 // Everything on the canvas: the picture, then what is only the window's.
@@ -542,13 +547,9 @@ perform(app: *App, cmd: string) {
         if app.sheet_on && sheet_object(app) == 0 { why = "Select one object to see its properties." }
     }
     else if cmd == "ids" { why = flip_setting(app, "ids") }
-    else if cmd == "zoom-out" {
-        if app.zoom > 0.3 { app.zoom = app.zoom / 1.25 }
-    }
-    else if cmd == "zoom-in" {
-        if app.zoom < 8.0 { app.zoom = app.zoom * 1.25 }
-    }
-    else if cmd == "fit" { app.zoom = 1.0 }
+    else if cmd == "zoom-out" { zoom_at(app, 0.8, CANVAS_W / 2.0, CANVAS_H / 2.0) }
+    else if cmd == "zoom-in" { zoom_at(app, 1.25, CANVAS_W / 2.0, CANVAS_H / 2.0) }
+    else if cmd == "fit" { viewport.fit(app.view) }
     else if cmd == "set:centred" {
         why = flip_setting(app, "centred")
         if why == "" && settings.get(app.settings, "centred") { why = "Shapes are drawn from their centre." }
@@ -669,7 +670,7 @@ main() {
     app.painted = -1
     app.said = ""
     app.remote = ""
-    app.zoom = 1.0
+    app.view = viewport.new()
     app.target = "fill"
     app.discard = false
     app.cache = paint.cache_new()
@@ -815,6 +816,23 @@ main() {
                         why = pointer.release(app.pointer, d, x, y)
                         vg.scene_set_refreshing(app.scene, 0)
                         acted(app, why)
+                    }
+                    // A double click on the selected line or polygon adds
+                    // a point between two, or takes one away.
+                    ui.canvas_on_double_click(app.canvas) callback |px: float, py: float| {
+                        x, y = on_page(app, px, py)
+                        z, _dx, _dy = view(app)
+                        acted(app, pointer.double(app.pointer, d, x, y, paint.HANDLE / z))
+                    }
+                    // The wheel pushes the page about; a pinch, or Ctrl
+                    // with the wheel, zooms about the pointer.
+                    ui.canvas_on_scroll(app.canvas) callback |sx: float, sy: float| {
+                        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, 0.0 - sx * WHEEL, 0.0 - sy * WHEEL)
+                        acted(app, "")
+                    }
+                    ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| {
+                        zoom_at(app, scale, vg.scene_px_to_vb_x(app.scene, px), vg.scene_px_to_vb_y(app.scene, py))
+                        acted(app, "")
                     }
                     // Keys, while the canvas has the keyboard: Delete,
                     // the arrows, Escape (menus.for_key).

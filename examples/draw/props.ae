@@ -1,0 +1,100 @@
+// One object's properties as rows to show and edit: what the window's
+// properties overlay lists. A row is a key; this file says which keys an
+// object has, what each is called, its value now, whether it can be
+// changed, and changes it. Nothing here knows about windows.
+import std.string
+import examples.draw.doc
+import examples.draw.geom
+
+exports(keys, label, editable, value, apply)
+
+// The keys of the object's rows, in order, a space between them. The
+// first two say what it is; the rest depend on its kind.
+keys(d: ptr, id: int) -> string {
+    s = doc.shape(d, id)
+    if s == null { return "" }
+    kind = doc.s_kind(s)
+    out = "id kind name"
+    if kind != "group" && !doc.is_points(kind) { out = "${out} text" }
+    if kind != "connector" { out = "${out} x y w h angle" }
+    if kind != "group" { out = "${out} fill stroke width opacity" }
+    if kind != "group" && !doc.is_points(kind) { out = "${out} font" }
+    if kind == "rect" || kind == "square" { out = "${out} rx" }
+    if kind == "line" || kind == "polyline" || kind == "connector" { out = "${out} arrow" }
+    if kind == "connector" { out = "${out} route from to" }
+    if doc.s_parent(s) != 0 { out = "${out} parent" }
+    return out
+}
+
+// What a row is called.
+label(key: string) -> string {
+    if key == "id" { return "Number" }
+    if key == "kind" { return "Kind" }
+    if key == "name" { return "Id (name)" }
+    if key == "text" { return "Label" }
+    if key == "x" { return "Centre X" }
+    if key == "y" { return "Centre Y" }
+    if key == "w" { return "Width" }
+    if key == "h" { return "Height" }
+    if key == "angle" { return "Angle" }
+    if key == "fill" { return "Fill" }
+    if key == "stroke" { return "Stroke" }
+    if key == "width" { return "Stroke width" }
+    if key == "opacity" { return "Opacity" }
+    if key == "font" { return "Font size" }
+    if key == "rx" { return "Corner radius" }
+    if key == "arrow" { return "Line ends" }
+    if key == "route" { return "Route" }
+    if key == "from" { return "From" }
+    if key == "to" { return "To" }
+    if key == "parent" { return "In group" }
+    return key
+}
+
+// Whether a row's value can be typed over.
+editable(key: string) -> bool {
+    return key != "id" && key != "kind" && key != "from" && key != "to" && key != "parent"
+}
+
+// A row's value now, "" for a key the object has not.
+value(d: ptr, id: int, key: string) -> string {
+    if key == "id" {
+        if !doc.has(d, id) { return "" }
+        return doc.id_text(id)
+    }
+    v, ok = doc.get_prop(d, id, key)
+    if !ok { return "" }
+    return v
+}
+
+// Change a row's value to what was typed, as one step for undo. Returns
+// "" or why not. x and y move the object, w and h resize it; the rest
+// are properties.
+apply(d: ptr, id: int, key: string, typed: string) -> string {
+    s = doc.shape(d, id)
+    if s == null { return "no ${doc.id_text(id)}" }
+    if !editable(key) { return "${label(key)} cannot be changed here" }
+    if string.index_of(" ${keys(d, id)} ", " ${key} ") < 0 { return "a ${doc.s_kind(s)} has no ${label(key)}" }
+    given = string.trim(typed)
+    why = ""
+    doc.begin(d)
+    if key == "x" || key == "y" || key == "w" || key == "h" {
+        n, ok = geom.parse_num(given)
+        bx, by, bw, bh = doc.bounds(d, id)
+        if !ok { why = "${label(key)} takes a number" }
+        else if key == "x" { why = doc.move_to(d, id, n, by + bh / 2.0) }
+        else if key == "y" { why = doc.move_to(d, id, bx + bw / 2.0, n) }
+        else {
+            sw, _a = geom.parse_num(value(d, id, "w"))
+            sh, _b = geom.parse_num(value(d, id, "h"))
+            if key == "w" { why = doc.resize(d, id, n, sh) } else { why = doc.resize(d, id, sw, n) }
+        }
+    } else {
+        // A label keeps its spaces; everything else is one trimmed word.
+        if key == "text" { given = typed }
+        no, _understood = doc.set_prop(d, id, key, given)
+        why = no
+    }
+    doc.commit(d)
+    return why
+}

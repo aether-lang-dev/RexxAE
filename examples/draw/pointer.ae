@@ -3,11 +3,14 @@
 // depends on the tool and on what is under the press:
 //
 //   select     on the selected object's handle: resize it
-//              on an object: select it (its group, when it is in one) and move it
+//              on an object: select it (its group, when it is in one) and move it;
+//                with shift, add it to the selection or take it out
 //              on nothing: a band; what it touches is selected on release
+//                (added to the selection, with shift)
 //   a box kind (square circle triangle diamond rect ellipse)
 //              on an object: move it, as with select
-//              on nothing: drag out a new one; a click places one at DEFAULT_SIZE
+//              on nothing: drag out a new one, corner to corner, or from its
+//                centre when set_centred; a click places one at DEFAULT_SIZE
 //   line       drag out a line
 //   text       a click places a text to be reworded
 //   connect    drag from one object to another: a connector joins them
@@ -18,7 +21,7 @@ import std.floatarr
 import std.intarr
 import examples.draw.doc
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, press, move, release, busy,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING)
 
 const DEFAULT_SIZE: float = 60.0
@@ -41,6 +44,8 @@ struct Pointer {
     target: int     // the object being resized, or the one a connector starts at
     left: float     // the resized object's corner that stays put
     top: float
+    centred: bool   // a shape is drawn from its centre, not from a corner
+    toggled: bool   // this press was a shift-click, which only changes the selection
 }
 
 new() -> ptr {
@@ -55,6 +60,8 @@ new() -> ptr {
     p.target = 0
     p.left = 0.0
     p.top = 0.0
+    p.centred = false
+    p.toggled = false
     return p
 }
 
@@ -78,6 +85,12 @@ set_route(pointer: ptr, name: string) {
     if name == "straight" || name == "elbow" { (pointer as *Pointer).route = name }
 }
 
+// Whether a box is drawn from its centre: the press is its middle and the
+// release a corner. Otherwise the press and the release are opposite corners.
+centred(pointer: ptr) -> bool { return (pointer as *Pointer).centred }
+
+set_centred(pointer: ptr, on: bool) { (pointer as *Pointer).centred = on }
+
 // Whether a gesture is under way.
 busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }
 
@@ -87,8 +100,20 @@ busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }
 ghost(pointer: ptr) -> (int, float, float, float, float) {
     p = pointer as *Pointer
     if p.mode == BANDING || p.mode == CONNECTING { return p.mode, p.x0, p.y0, p.x, p.y }
-    if p.mode == DRAWING && p.tool != "text" { return p.mode, p.x0, p.y0, p.x, p.y }
+    if p.mode == DRAWING && p.tool != "text" {
+        x0, y0, x1, y1 = corners(p)
+        return p.mode, x0, y0, x1, y1
+    }
     return IDLE, 0.0, 0.0, 0.0, 0.0
+}
+
+// The box a drawing gesture spans, as two opposite corners: from the
+// press to the pointer, or, drawn from its centre, the pointer's corner
+// and the one across the press from it. A line always runs from the
+// press to the pointer.
+corners(p: *Pointer) -> (float, float, float, float) {
+    if !p.centred || p.tool == "line" { return p.x0, p.y0, p.x, p.y }
+    return 2.0 * p.x0 - p.x, 2.0 * p.y0 - p.y, p.x, p.y
 }
 
 // The one selected object's number when (x, y) is on its resize handle,
@@ -105,9 +130,12 @@ on_handle(d: ptr, x: float, y: float, reach: float) -> int {
 }
 
 // The button went down at (x, y). `reach` is how far from the handle's
-// centre still counts as on it, in page units.
-press(pointer: ptr, d: ptr, x: float, y: float, reach: float) {
+// centre still counts as on it, in page units. With `extend` (shift held)
+// a press on an object adds it to the selection, or takes it out, and
+// starts no drag; a press on nothing leaves the selection as it is.
+press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     p = pointer as *Pointer
+    p.toggled = false
     p.x0 = x
     p.y0 = y
     p.x = x
@@ -136,13 +164,18 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float) {
         return
     }
     hit = doc.shape_at(d, x, y)
+    if hit != 0 && extend {
+        doc.select_toggle(d, doc.top_of(d, hit))
+        p.toggled = true
+        return
+    }
     if hit != 0 {
         top = doc.top_of(d, hit)
         if !doc.s_selected(doc.shape(d, top)) { doc.select_only(d, top) }
         p.mode = MOVING
         return
     }
-    doc.select_none(d)
+    if !extend { doc.select_none(d) }
     if p.tool == "select" { p.mode = BANDING } else { p.mode = DRAWING }
 }
 
@@ -235,17 +268,25 @@ draw(p: *Pointer, d: ptr) -> (int, string) {
         id, why = doc.add_box(d, p.tool, p.x - DEFAULT_SIZE * 0.75, p.y - DEFAULT_SIZE / 2.0, DEFAULT_SIZE * 1.5, DEFAULT_SIZE)
         return id, why
     }
-    x = p.x0
-    if p.x < x { x = p.x }
-    y = p.y0
-    if p.y < y { y = p.y }
-    w = p.x - p.x0
+    ax, ay, bx, by = corners(p)
+    x = ax
+    if bx < x { x = bx }
+    y = ay
+    if by < y { y = by }
+    w = bx - ax
     if w < 0.0 { w = 0.0 - w }
-    h = p.y - p.y0
+    h = by - ay
     if h < 0.0 { h = 0.0 - h }
     if p.tool == "square" || p.tool == "circle" {
-        if h > w { w = h }
-        h = w
+        side = w
+        if h > side { side = h }
+        // Drawn from the centre, it stays centred on the press.
+        if p.centred {
+            x = p.x0 - side / 2.0
+            y = p.y0 - side / 2.0
+        }
+        w = side
+        h = side
     }
     if w < 1.0 { w = 1.0 }
     if h < 1.0 { h = 1.0 }
@@ -257,6 +298,11 @@ draw(p: *Pointer, d: ptr) -> (int, string) {
 // the gesture made nothing.
 release(pointer: ptr, d: ptr, x: float, y: float) -> string {
     p = pointer as *Pointer
+    if p.toggled {
+        p.toggled = false
+        doc.commit(d)
+        return ""
+    }
     if p.mode == MOVING || p.mode == RESIZING { move(p, d, x, y) }
     p.x = x
     p.y = y

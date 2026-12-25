@@ -1,0 +1,86 @@
+// Draw's settings: how the window is laid out and how the pointer draws,
+// kept between runs as lines of text, `key=yes` or `key=no`. Nothing here
+// knows where they are kept; the application (draw.ae) reads and writes
+// the file.
+//
+//   menu-bar   File, Edit, Arrange and View are a menu bar; otherwise each
+//              is a button that opens its own rectangle of buttons
+//   centred    a shape is drawn from its centre, not corner to corner
+//   ids        each object's number is shown on the canvas
+import std.string
+
+exports(new, free, get, set, known, parse, text, keys)
+
+struct Settings {
+    menu_bar: bool
+    centred: bool
+    ids: bool
+}
+
+new() -> ptr {
+    s = heap.new(Settings)
+    s.menu_bar = false
+    s.centred = false
+    s.ids = true
+    return s
+}
+
+free(settings: ptr) { heap.free(settings as *Settings) }
+
+keys() -> string { return "menu-bar centred ids" }
+
+known(key: string) -> bool { return key == "menu-bar" || key == "centred" || key == "ids" }
+
+// A setting, false for a key there is not.
+get(settings: ptr, key: string) -> bool {
+    s = settings as *Settings
+    if key == "menu-bar" { return s.menu_bar }
+    if key == "centred" { return s.centred }
+    if key == "ids" { return s.ids }
+    return false
+}
+
+// Change a setting. Returns whether there is such a key.
+set(settings: ptr, key: string, on: bool) -> bool {
+    s = settings as *Settings
+    if key == "menu-bar" { s.menu_bar = on }
+    else if key == "centred" { s.centred = on }
+    else if key == "ids" { s.ids = on }
+    else { return false }
+    return true
+}
+
+// Take the settings `given` holds into `settings`. Blank lines and lines
+// starting with # are skipped; a line that is not key=yes or key=no for
+// a key there is, is left out and counted. Returns how many were.
+parse(settings: ptr, given: string) -> int {
+    lines = string.split(given, "\n")
+    stray = 0
+    for (i = 0; i < string.string_array_size(lines); i++) {
+        line = string.trim(string.string_array_get(lines, i))
+        if line != "" && string.starts_with(line, "#") != 1 {
+            eq = string.index_of(line, "=")
+            key = ""
+            value = ""
+            if eq > 0 {
+                key = string.trim(string.substring(line, 0, eq))
+                value = string.to_lower(string.trim(string.substring(line, eq + 1, string.length(line))))
+            }
+            if known(key) && (value == "yes" || value == "no") { set(settings, key, value == "yes") }
+            else { stray = stray + 1 }
+        }
+    }
+    string.string_array_free(lines)
+    return stray
+}
+
+word(on: bool) -> string {
+    if on { return "yes" }
+    return "no"
+}
+
+// The settings as the text parse reads.
+text(settings: ptr) -> string {
+    s = settings as *Settings
+    return "# Draw's settings; see examples/draw/README.md\nmenu-bar=${word(s.menu_bar)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\n"
+}

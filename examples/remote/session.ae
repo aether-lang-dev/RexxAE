@@ -123,6 +123,16 @@ function_call(drawing: ptr, ctx: ptr) {
         return
     }
     id, ok = doc.parse_id(given)
+    // Or the name it was given; a name no object has is no object: null.
+    if !ok && doc.name_ok(given) {
+        id = doc.named(drawing, given)
+        if id == 0 {
+            answered(drawing, "SHAPE(${given}): null")
+            rexxae.rexxae_reply_value(ctx, "null", "")
+            return
+        }
+        ok = true
+    }
     if !ok {
         answered(drawing, "SHAPE(${given}): takes a shape, such as shape-1")
         rexxae.rexxae_reply_value(ctx, "null", "SHAPE takes a shape, such as shape-1")

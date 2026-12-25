@@ -1,0 +1,147 @@
+// Draw's commands by name: what each is called, which go in which menu,
+// and which sit on the icon strip. The window (draw.ae) carries each out;
+// this file is only the lists, so the menu bar, the popup rectangles of
+// buttons and the icon strip are all built from one place, and a spec can
+// read them without a window.
+//
+// A command is a word: `undo`, `front`, `tool:square`, `fill:#ef4444`,
+// `arrow:both`, `set:centred`.
+import std.string
+
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, CELL, GAP)
+
+const CELL: float = 30.0   // an icon's cell on the strip, square
+const GAP: float = 10.0    // between groups of cells
+
+// The menus, in order.
+menus() -> string { return "File Edit Arrange View" }
+
+// A menu's commands, in order; `-` is a separator.
+items(menu: string) -> string {
+    if menu == "File" { return "open save save-as export" }
+    if menu == "Edit" { return "undo redo - delete duplicate - select-all" }
+    if menu == "Arrange" {
+        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
+    }
+    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:menu-bar" }
+    return ""
+}
+
+// What a command is called, on a menu item, a button or a hint.
+label(cmd: string) -> string {
+    if cmd == "open" { return "Open..." }
+    if cmd == "save" { return "Save" }
+    if cmd == "save-as" { return "Save as..." }
+    if cmd == "export" { return "Export selection..." }
+    if cmd == "undo" { return "Undo" }
+    if cmd == "redo" { return "Redo" }
+    if cmd == "delete" { return "Delete" }
+    if cmd == "duplicate" { return "Duplicate" }
+    if cmd == "select-all" { return "Select all" }
+    if cmd == "front" { return "Bring to front" }
+    if cmd == "forward" { return "Bring forward" }
+    if cmd == "backward" { return "Send backward" }
+    if cmd == "back" { return "Send to back" }
+    if cmd == "group" { return "Group" }
+    if cmd == "ungroup" { return "Ungroup" }
+    if cmd == "align:left" { return "Align left" }
+    if cmd == "align:center" { return "Align centres" }
+    if cmd == "align:right" { return "Align right" }
+    if cmd == "align:top" { return "Align top" }
+    if cmd == "align:middle" { return "Align middles" }
+    if cmd == "align:bottom" { return "Align bottom" }
+    if cmd == "spread:horizontal" { return "Spread across" }
+    if cmd == "spread:vertical" { return "Spread down" }
+    if cmd == "turn" { return "Turn 15 degrees" }
+    if cmd == "properties" { return "Properties" }
+    if cmd == "ids" { return "Show numbers" }
+    if cmd == "zoom-out" { return "Smaller" }
+    if cmd == "zoom-in" { return "Larger" }
+    if cmd == "fit" { return "Fit the page" }
+    if cmd == "set:centred" { return "Draw shapes from their centre" }
+    if cmd == "set:menu-bar" { return "Use a menu bar (from the next start)" }
+    if cmd == "target:fill" { return "Colours set the fill" }
+    if cmd == "target:stroke" { return "Colours set the stroke" }
+    if cmd == "thinner" { return "Thinner stroke" }
+    if cmd == "thicker" { return "Thicker stroke" }
+    if cmd == "arrow:none" { return "Line with no arrow" }
+    if cmd == "arrow:end" { return "Arrow at the end -->" }
+    if cmd == "arrow:start" { return "Arrow at the start <--" }
+    if cmd == "arrow:both" { return "Arrows at both ends <-->" }
+    if cmd == "route:straight" { return "Straight connectors" }
+    if cmd == "route:elbow" { return "Right-angled connectors" }
+    if string.starts_with(cmd, "tool:") == 1 {
+        tool = string.substring(cmd, 5, string.length(cmd))
+        if tool == "select" { return "Select, move and resize" }
+        if tool == "connect" { return "Connect: drag from one shape to another" }
+        if tool == "line" { return "Line: drag" }
+        if tool == "text" { return "Text: click" }
+        return "Draw a ${tool}: click, or drag"
+    }
+    if string.starts_with(cmd, "fill:") == 1 {
+        colour = string.substring(cmd, 5, string.length(cmd))
+        if colour == "none" { return "No colour" }
+        return "Colour ${colour}"
+    }
+    return cmd
+}
+
+// The same, for the status line as the pointer passes over a cell.
+hint(cmd: string) -> string { return label(cmd) }
+
+strip_rows() -> int { return 2 }
+
+// The icon strip's cells, a row at a time: commands, `|` for a gap.
+strip(row: int) -> string {
+    if row == 0 {
+        return "tool:select tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
+    }
+    if row == 1 {
+        return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | route:straight route:elbow"
+    }
+    return ""
+}
+
+// The nth space-separated word of `text` (0-based), "" past the end.
+word(text: string, n: int) -> string {
+    parts = string.split(text, " ")
+    out = ""
+    if n >= 0 && n < string.string_array_size(parts) { out = string.copy(string.string_array_get(parts, n)) }
+    string.string_array_free(parts)
+    return out
+}
+
+// The command whose cell the strip point (x, y) is in, "" for none (a
+// gap, or off the strip).
+cell_at(x: float, y: float) -> string {
+    if x < 0.0 || y < 0.0 { return "" }
+    row = (y / CELL) as int
+    cells = strip(row)
+    at = 0.0
+    for (i = 0; word(cells, i) != ""; i++) {
+        cmd = word(cells, i)
+        if cmd == "|" { at = at + GAP }
+        else {
+            if x >= at && x < at + CELL { return cmd }
+            at = at + CELL
+        }
+    }
+    return ""
+}
+
+// The left and top of a command's cell on the strip, and whether it has one.
+cell_of(wanted: string) -> (float, float, bool) {
+    for (row = 0; row < strip_rows(); row++) {
+        cells = strip(row)
+        at = 0.0
+        for (i = 0; word(cells, i) != ""; i++) {
+            cmd = word(cells, i)
+            if cmd == "|" { at = at + GAP }
+            else {
+                if cmd == wanted { return at, (row * 1.0) * CELL, true }
+                at = at + CELL
+            }
+        }
+    }
+    return 0.0, 0.0, false
+}

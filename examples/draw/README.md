@@ -25,32 +25,84 @@ opened; [what comes in](#svg) is below.
 
 ## The window
 
-| Row | Buttons |
-|---|---|
-| What the pointer does | **Select**; **Square Circle Triangle Diamond Rect Ellipse**; **Line**, **Text**, **Connect**; **Elbow** switches new and selected connectors between a straight route and a right-angled one. |
-| What is done to the selection | **Undo Redo** (Ctrl+Z, Ctrl+Shift+Z), **Delete**, **Duplicate** (Ctrl+D), **Front Forward Backward Back**, **Group Ungroup** (Ctrl+G, Ctrl+Shift+G), **Turn** (15 degrees), **Save** (Ctrl+S), **Save as**, **Open**, **Export** (the selection alone, to an SVG file of its own). |
-| Lining up and looking | **Left Center Right Top Middle Bottom** align; **Spread across**, **Spread down** space centres evenly; **All** selects everything; **Ids** shows or hides each object's number; **Smaller Larger Fit** zoom. |
-| Paint | **Fill/Stroke** chooses which the colour buttons set; nine colours and **None**; **Thinner Thicker**; **Arrow** steps a line's or connector's arrow heads through end, both, start, none; the field sets the selection's label (a text's words) on Return. |
+**The icon strip** runs across the top: two rows of icons drawn with AeVG
+([icons.ae](icons.ae)), a cell a command. The cell that is on is lit, and
+the status line names the cell the pointer is over.
 
-With **Select**, press an object to select it and drag to move it; a
-member of a group selects the group. Drag on empty canvas for a band that
-selects what it touches. One selected object shows a handle at its bottom
-right: drag it to resize. With a shape tool, a click places a shape of
-the usual size and a drag draws one from corner to corner; pressing an
-existing object moves it instead. **Line** is a drag, **Text** a click,
-**Connect** a drag from one object to another. Each gesture, and each
-button, is one step for Undo (100 are kept).
+| Row | Cells |
+|---|---|
+| Tools and the selection | Select; square, circle, triangle, diamond, rect, ellipse; line, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
+| Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; connectors straight or right-angled. |
+
+**The menus**, File, Edit, Arrange and View, hold what a menu classically
+does: Open, Save, Save as, Export; undo, redo, delete, duplicate, select
+all; the back-to-front order, grouping, aligning, spreading, turning;
+properties, numbers on or off, zoom, and the settings. They are a menu bar
+when the setting says so. Otherwise each is a button that opens its
+commands as a rectangle of buttons below it, which closes when one is
+pressed or the button is pressed again. Either way they are the same
+commands ([menus.ae](menus.ae)), carried out in one place.
+
+**Settings** are in the View menu and kept between runs, as `key=yes`
+lines in `settings.txt` in Draw's data folder (`~/.local/share/Draw`,
+`~/Library/Application Support/Draw`, `%APPDATA%/Draw`):
+
+| Setting | When it is on |
+|---|---|
+| `menu-bar` | The menus are a menu bar. It takes effect at the next start. |
+| `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
+| `ids` | Each object's number is shown on the canvas. |
+
+**On the canvas**, with the select tool, press an object to select it and
+drag to move it; a member of a group selects the group. With shift held, a
+press adds an object to the selection, or takes it out. Drag on empty
+canvas for a band that selects what it touches (with shift, adds it). One
+selected object shows a handle at its bottom right: drag it to resize.
+With a shape tool, a click places a shape of the usual size and a drag
+draws one, corner to corner or from its centre as the setting says;
+pressing an existing object moves it instead. The line tool is a drag, the
+text tool a click, the connect tool a drag from one object to another.
+Each gesture, and each command, is one step for undo (100 are kept).
+
+**The properties overlay** (its cell on the strip, the View menu, or
+Ctrl+I) floats over the canvas and lists the selected object's properties
+([props.ae](props.ae)): its number and kind, then fields for its id, label,
+centre, width and height, angle, fill, stroke, stroke width, opacity, and
+whatever else its kind has. Type in a field and press Return to change it;
+a value the drawing refuses is said on the status line. It follows the
+selection, and shows nothing unless exactly one object is selected.
+
+An object's **id** is a name of your own for it, such as `start`: a
+letter or `_`, then letters, digits, `_`, `.` and `-`. It is saved as the
+element's `id` in the SVG, read back from it, and kept for the ids another
+tool's SVG came with, whether or not the numbers are shown. Groups have
+one too. Scripts take it wherever they take `shape-N`.
+
+**The Objects table**, the first tab beside the canvas, is every object in
+a tree-table drawn with AeVG ([treeview.ae](treeview.ae)): the front-most
+first, a group's members indented under it, each row with its kind's icon,
+what it is, and its id and label. Click a row to select its object, with
+shift to add or take out; click a group's twisty to hide or show its
+members; turn the wheel to scroll. Drag a row onto another to move its
+object in the order: onto the top third of a row to go just above that
+object, the bottom third to go just behind it, and the middle of a group's
+row to join the group. Dropping by a group's member joins that group at
+that place, and dropping by something outside takes an object out of its
+group.
 
 **Open** reads another file, which becomes the one Save writes; a file
 that is not a drawing is refused and the drawing left as it was, and the
-steps kept for Undo are dropped, being another drawing's. **Save as**
+steps kept for undo are dropped, being another drawing's. **Save as**
 writes under a new name, SVG for `.svg` and the plain text format
 otherwise. **Export** writes the selection alone as SVG, a connector only
 with both the objects it joins, and leaves the application's file alone.
+Shortcuts: Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D duplicate, Ctrl+G
+and Ctrl+Shift+G group and ungroup, Ctrl+S save, Ctrl+O open, Ctrl+I
+properties.
 
 The status line says how many objects there are, whether they are saved,
 the tool, how many are selected, and the last thing a script or the
-drawing said (why a button did nothing, what an opened SVG left out).
+drawing said (why a command did nothing, what an opened SVG left out).
 
 Beside the canvas, a panel with two tabs shows every script Draw runs, the
 window's own or one sent from another process. **Script** lists each one as
@@ -105,11 +157,12 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'move shape-3 200 150'`, `'nudge shape-3 10 -5'` | Its centre moved to X Y, or by DX DY. A group moves with its members. |
 | `'resize shape-3 60'`, `'resize shape-3 120 60'` | One size both ways, or a width and height, about its centre. |
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `angle`. |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
 | `'front 3'`, `'back 3'`, `'forward 3'`, `'backward 3'` | Its place back to front: all the way, or past one neighbour. A group's member moves among the members. |
+| `'place 3 behind 5'`, `'place 3 above 5'`, `'place 3 into 7'` | Next to another object, joining its group if it is in one; or into a group, in front of its members. A group left with no member goes. |
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
 | `'align left 1 2 3'` | `left right top bottom center middle`, to the box around them. |
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
@@ -125,8 +178,10 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `SVG()`, `SVG('selection')` | The drawing as SVG text; the selected objects alone, on a page that just holds them (empty when nothing is selected). |
 | `ADDRESS SYSTEM 'id'`, or any other environment | Refused with `RC` 13. |
 
-An object's id is `shape-` and the number the canvas shows on it; commands
-and `SHAPE` also take the number alone (`'move 3 200 150'`). Ids are not
+An object is `shape-` and the number the canvas shows on it; commands
+and `SHAPE` also take the number alone (`'move 3 200 150'`), or the name
+it was given (`'set 3 name start'`, then `'move start 200 150'`). `RESULT`
+and `SHAPES()` always give `shape-N`; `SHAPES()` adds `name` where there is one. Ids are not
 reused, except that undoing an `add` frees its number.
 
 A command the drawing refuses (no such shape, a centre off the page, a
@@ -186,8 +241,10 @@ turn as `transform="rotate(...)"`. What SVG has no word for rides in
 `data-` attributes (`data-kind`, `data-label`, a connector's `data-from`,
 `data-to`, `data-route`, `data-arrow`), and what Draw draws for another
 object (its label, an arrow head) is marked `data-part-of`, so the file
-reads back as the drawing it was, connectors still joined. Objects are
-numbered afresh, in the file's order, when a file is read.
+reads back as the drawing it was, connectors still joined. An element's
+`id` is the object's name when it has one and `shape-N` when it has not.
+Objects are numbered afresh, in the file's order, when a file is read;
+their names stay.
 
 Any other SVG is read ([svgin.ae](svgin.ae)) with aether-ui's own SVG
 parser, path normalizer and transform parser, the front of its SVG loader;
@@ -200,7 +257,9 @@ where that loader paints the elements, Draw makes objects of them:
   (the turn becomes its angle), a skewed or flipped one becomes a path;
 - `fill`, `stroke`, `stroke-width` and `opacity` are read as attributes or
   from `style="..."`, and inherited from groups; the `viewBox` is fitted
-  to the page.
+  to the page;
+- an element's `id` becomes the object's name (of two with one id, the
+  first keeps it).
 
 Not kept, and said on stderr and the status line when a file has them
 (`left out: 2 image, 1 use`): gradients and patterns (painted grey),
@@ -225,12 +284,15 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: multi-select by shift-click (use a band, or **All**),
-editing a path's or polygon's points with the pointer, freehand drawing,
+Not in this version: editing a path's or polygon's points with the pointer, freehand drawing,
 panning (zoom is about the page's centre), dashed strokes, gradients,
 images, and layers by name (the back-to-front order and groups stand in).
-**Open** with changes not saved asks by being pressed twice, not with a
-dialog. Connectors are attached to objects, not to chosen points
+Open with changes not saved asks by being asked twice, not with a
+dialog. The icon strip is one picture, so its cells are not buttons a
+keyboard or a screen reader reaches: the menus and shortcuts are. The
+menu-bar setting takes effect at the next start. The Objects table shows
+names and labels and does not edit them (the properties overlay does),
+and a row is dragged one at a time. Connectors are attached to objects, not to chosen points
 on them, and take the box of a turned object, not its outline.
 
 ## Building and testing
@@ -245,31 +307,40 @@ is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
   its commands, with no window or Rexx.
 - [tests/test_draw_pointer.ae](../../tests/test_draw_pointer.ae): the
   pointer's gestures and the buttons' actions, with no window.
+- [tests/test_draw_panels.ae](../../tests/test_draw_panels.ae): the
+  settings, the properties' rows and the Objects table's rows and drops,
+  with no window.
 - [tests/test_draw_svg.ae](../../tests/test_draw_svg.ae): SVG written, read
   back, and read from other tools' files. Needs aether-ui on the module
   path, as the next does; neither needs a display.
 - [tests/test_draw_paint.ae](../../tests/test_draw_paint.ae): the pixels a
   drawing is painted as, on a windowless AeVG surface.
+- [tests/test_draw_icons.ae](../../tests/test_draw_icons.ae): the command
+  lists, and the icons, icon strip and Objects table as painted pixels.
 - `make remote-test`: those specs, the remote session specs, and the
   process tests with Draw headless
   ([tools/test_remote.sh](../../tools/test_remote.sh)).
-- `make draw-window-test`: the window itself, on a virtual display on
-  Linux (`xvfb-run`) and the real one on macOS and Windows, through
-  aether-ui's test driver: buttons pressed, shapes
-  placed, dragged, connected, grouped and undone, and the saved SVG read
-  back; then Open, Save as and Export, their file dialogs answered by the
-  driver (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer?kind=open|save&value=PATH`) ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).
-  It rebuilds Draw with `AETHER_UI_WITH_DRIVER=1`; by hand, run that
-  build with `AETHER_UI_TEST_PORT=9222` and use `POST /widget/{id}/click`,
-  `POST /canvas/1/click|move|release?x=&y=`, `GET /widgets` and
-  `GET /screenshot`.
+- `make draw-window-test`: the window itself through aether-ui's test
+  driver, on a virtual display on Linux (`xvfb-run`) and the real one on
+  macOS and Windows ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).
+  Three starts: the icon strip, popups, pointer, shift-click, centred
+  drawing, line ends, the properties overlay and the Objects table; then
+  Open, Save as and Export, their file dialogs answered by the driver
+  (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer`); then the menu bar. It
+  rebuilds Draw with `AETHER_UI_WITH_DRIVER=1`. By hand, run that build
+  with `AETHER_UI_TEST_PORT=9222`: canvas 1 is the strip, 2 the drawing, 3
+  the Objects table (`POST /canvas/N/click|move|release?x=&y=&mods=1`),
+  `GET /widgets`, `GET /menus`, `GET /screenshot`.
 
 | File | What it is |
 |---|---|
-| [draw.ae](draw.ae) | The application: the window, its buttons, the file, the in-app script and the remote listener's turn every 20 ms. |
+| [draw.ae](draw.ae) | The application: the window, every command carried out, the file, the settings file, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [command.ae](command.ae) | The command language `ADDRESS DRAW` speaks. |
-| [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what the buttons do to the selection. |
+| [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
+| [menus.ae](menus.ae), [settings.ae](settings.ae) | The commands by name, their menus and their cells on the strip; the settings as text. |
+| [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
+| [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

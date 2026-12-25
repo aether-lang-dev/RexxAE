@@ -172,6 +172,14 @@ check "SVG() gives a script the drawing as SVG text" 0 "an svg document
 with the label
 and a connector" -- \
     "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
+check "an object takes a name, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
+start rect
+4 no shape named nobody
+null" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'set 1 name start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.name s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
+check "place puts one object behind, above or into another" 0 "shape-3 shape-6 shape-1 shape-2 shape-4 shape-5
+shape-6 shape-1 shape-2 shape-3 shape-4 shape-5" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"
 check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
     "$SVGSEND" do "ADDRESS DRAW 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
 check "what a script said before an error comes out before the error" 1 "said first

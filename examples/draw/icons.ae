@@ -1,0 +1,200 @@
+// Draw's icons, drawn with AeVG: each is a few vg shapes in a 24 by 24
+// box, so they are sharp at any size and need no image files. `draw` puts
+// one icon at a place on a scene node; `strip` lays out the whole icon
+// strip (menus.ae says which cells), marking the ones that are on. The
+// tree-table of objects (outline.ae) is painted by treeview.ae with the
+// same small pictures of each kind.
+import std.string
+import vg
+import examples.draw.menus
+
+exports(draw, strip, known, INK, ON)
+
+const INK = "#1e293b"
+const ON = "#bfdbfe"    // behind a cell that is on
+
+struct At {
+    x: float    // the icon's left and top,
+    y: float
+    s: float    // and its size over 24
+}
+
+// A point of the 24-box as the scene has it: "X Y".
+p(a: *At, x: float, y: float) -> string { return "${a.x + x * a.s} ${a.y + y * a.s}" }
+
+// A path, stroked in `colour`.
+line(node: ptr, a: *At, d: string, colour: string, width: float) {
+    e = vg.path(node, d)
+    vg.fill(e, "none")
+    vg.stroke(e, colour, width * a.s)
+    vg.linecap(e, "round")
+    vg.linejoin(e, "round")
+}
+
+// A path, filled.
+solid(node: ptr, d: string, colour: string) {
+    e = vg.path(node, d)
+    vg.fill(e, colour)
+}
+
+// A filled and outlined closed path.
+shape(node: ptr, a: *At, d: string, fill: string) {
+    e = vg.path(node, d)
+    vg.fill(e, fill)
+    vg.stroke(e, INK, 1.4 * a.s)
+}
+
+box(a: *At, x: float, y: float, w: float, h: float) -> string {
+    return "M ${p(a, x, y)} L ${p(a, x + w, y)} L ${p(a, x + w, y + h)} L ${p(a, x, y + h)} Z"
+}
+
+// An ellipse as four curves.
+oval(a: *At, cx: float, cy: float, rx: float, ry: float) -> string {
+    kx = rx * 0.5523
+    ky = ry * 0.5523
+    return "M ${p(a, cx + rx, cy)} C ${p(a, cx + rx, cy + ky)} ${p(a, cx + kx, cy + ry)} ${p(a, cx, cy + ry)} C ${p(a, cx - kx, cy + ry)} ${p(a, cx - rx, cy + ky)} ${p(a, cx - rx, cy)} C ${p(a, cx - rx, cy - ky)} ${p(a, cx - kx, cy - ry)} ${p(a, cx, cy - ry)} C ${p(a, cx + kx, cy - ry)} ${p(a, cx + rx, cy - ky)} ${p(a, cx + rx, cy)} Z"
+}
+
+// An arrow head at (x, y) pointing left (dir -1) or right (dir 1).
+head(node: ptr, a: *At, x: float, y: float, dir: float) {
+    solid(node, "M ${p(a, x, y)} L ${p(a, x - 6.0 * dir, y - 4.0)} L ${p(a, x - 6.0 * dir, y + 4.0)} Z", INK)
+}
+
+// A curved arrow: undo turns left, redo right.
+turn(node: ptr, a: *At, dir: float) {
+    cx = 12.0
+    line(node, a, "M ${p(a, cx - 6.0 * dir, 9.0)} L ${p(a, cx + 2.0 * dir, 9.0)} C ${p(a, cx + 8.0 * dir, 9.0)} ${p(a, cx + 8.0 * dir, 18.0)} ${p(a, cx + 2.0 * dir, 18.0)} L ${p(a, cx - 3.0 * dir, 18.0)}", INK, 2.0)
+    solid(node, "M ${p(a, cx - 9.0 * dir, 9.0)} L ${p(a, cx - 4.0 * dir, 5.0)} L ${p(a, cx - 4.0 * dir, 13.0)} Z", INK)
+}
+
+// Two sheets, one over the other: `first` is drawn first, so behind.
+sheets(node: ptr, a: *At, back_fill: string, front_fill: string) {
+    shape(node, a, box(a, 4.0, 4.0, 11.0, 11.0), back_fill)
+    shape(node, a, box(a, 9.0, 9.0, 11.0, 11.0), front_fill)
+}
+
+// The picture of a kind of object, as the strip's tools and the
+// tree-table's rows show it.
+kind(node: ptr, a: *At, name: string) -> bool {
+    if name == "square" { shape(node, a, box(a, 5.0, 5.0, 14.0, 14.0), "#3b82f6") }
+    else if name == "rect" { shape(node, a, box(a, 3.0, 7.0, 18.0, 10.0), "#3b82f6") }
+    else if name == "circle" { shape(node, a, oval(a, 12.0, 12.0, 7.5, 7.5), "#f07333") }
+    else if name == "ellipse" { shape(node, a, oval(a, 12.0, 12.0, 9.0, 5.5), "#f07333") }
+    else if name == "triangle" { shape(node, a, "M ${p(a, 12.0, 4.0)} L ${p(a, 20.0, 19.0)} L ${p(a, 4.0, 19.0)} Z", "#2ea666") }
+    else if name == "diamond" { shape(node, a, "M ${p(a, 12.0, 3.0)} L ${p(a, 21.0, 12.0)} L ${p(a, 12.0, 21.0)} L ${p(a, 3.0, 12.0)} Z", "#a855f7") }
+    else if name == "line" { line(node, a, "M ${p(a, 4.0, 19.0)} L ${p(a, 20.0, 5.0)}", INK, 2.0) }
+    else if name == "polyline" { line(node, a, "M ${p(a, 3.0, 18.0)} L ${p(a, 9.0, 7.0)} L ${p(a, 15.0, 16.0)} L ${p(a, 21.0, 6.0)}", INK, 2.0) }
+    else if name == "polygon" { shape(node, a, "M ${p(a, 12.0, 3.0)} L ${p(a, 21.0, 10.0)} L ${p(a, 17.0, 20.0)} L ${p(a, 7.0, 20.0)} L ${p(a, 3.0, 10.0)} Z", "#3b82f6") }
+    else if name == "path" { line(node, a, "M ${p(a, 3.0, 16.0)} C ${p(a, 8.0, 2.0)} ${p(a, 15.0, 24.0)} ${p(a, 21.0, 8.0)}", INK, 2.0) }
+    else if name == "text" {
+        line(node, a, "M ${p(a, 5.0, 6.0)} L ${p(a, 19.0, 6.0)} M ${p(a, 12.0, 6.0)} L ${p(a, 12.0, 20.0)}", INK, 2.6)
+    }
+    else if name == "connect" || name == "connector" {
+        shape(node, a, box(a, 2.0, 4.0, 7.0, 7.0), "#3b82f6")
+        shape(node, a, box(a, 15.0, 13.0, 7.0, 7.0), "#f07333")
+        line(node, a, "M ${p(a, 9.0, 7.5)} L ${p(a, 18.5, 7.5)} L ${p(a, 18.5, 13.0)}", INK, 1.6)
+    }
+    else if name == "group" {
+        line(node, a, box(a, 2.5, 2.5, 19.0, 19.0), "#64748b", 1.2)
+        shape(node, a, box(a, 5.0, 5.0, 8.0, 8.0), "#3b82f6")
+        shape(node, a, oval(a, 15.0, 15.0, 4.0, 4.0), "#f07333")
+    }
+    else { return false }
+    return true
+}
+
+// Whether there is an icon for a command, or for a kind of object.
+known(name: string) -> bool {
+    if string.starts_with(name, "fill:") == 1 || string.starts_with(name, "tool:") == 1 { return true }
+    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both route:straight route:elbow ", " ${name} ") >= 0
+}
+
+// Draw one icon with its left and top at (x, y), `size` across. `name` is
+// a command (menus.ae) or a kind of object. An unknown name draws a
+// question-mark box, so a missing icon shows.
+draw(node: ptr, name: string, x: float, y: float, size: float) {
+    a = heap.new(At)
+    a.x = x
+    a.y = y
+    a.s = size / 24.0
+    what = name
+    if string.starts_with(name, "tool:") == 1 { what = string.substring(name, 5, string.length(name)) }
+    if string.starts_with(name, "fill:") == 1 {
+        colour = string.substring(name, 5, string.length(name))
+        if colour == "none" {
+            shape(node, a, box(a, 4.0, 4.0, 16.0, 16.0), "#ffffff")
+            line(node, a, "M ${p(a, 4.0, 20.0)} L ${p(a, 20.0, 4.0)}", "#ef4444", 1.8)
+        } else { shape(node, a, box(a, 4.0, 4.0, 16.0, 16.0), colour) }
+    }
+    else if what == "select" { shape(node, a, "M ${p(a, 6.0, 3.0)} L ${p(a, 6.0, 19.0)} L ${p(a, 10.5, 15.0)} L ${p(a, 13.5, 21.0)} L ${p(a, 16.0, 19.8)} L ${p(a, 13.0, 14.0)} L ${p(a, 18.5, 13.5)} Z", "#ffffff") }
+    else if kind(node, a, what) { }
+    else if what == "undo" { turn(node, a, 1.0) }
+    else if what == "redo" { turn(node, a, -1.0) }
+    else if what == "delete" { line(node, a, "M ${p(a, 6.0, 6.0)} L ${p(a, 18.0, 18.0)} M ${p(a, 18.0, 6.0)} L ${p(a, 6.0, 18.0)}", "#dc2626", 2.6) }
+    else if what == "duplicate" { sheets(node, a, "#ffffff", "#bfdbfe") }
+    else if what == "front" || what == "forward" {
+        // The blue sheet is the selection: in front.
+        sheets(node, a, "#cbd5e1", "#3b82f6")
+        if what == "front" { line(node, a, "M ${p(a, 3.0, 2.0)} L ${p(a, 21.0, 2.0)}", INK, 1.6) }
+    }
+    else if what == "back" || what == "backward" {
+        sheets(node, a, "#3b82f6", "#cbd5e1")
+        if what == "back" { line(node, a, "M ${p(a, 3.0, 22.0)} L ${p(a, 21.0, 22.0)}", INK, 1.6) }
+    }
+    else if what == "ungroup" {
+        shape(node, a, box(a, 3.0, 3.0, 8.0, 8.0), "#3b82f6")
+        shape(node, a, oval(a, 16.5, 16.5, 4.5, 4.5), "#f07333")
+        line(node, a, "M ${p(a, 14.0, 4.0)} L ${p(a, 20.0, 10.0)} M ${p(a, 20.0, 4.0)} L ${p(a, 14.0, 10.0)}", "#64748b", 1.4)
+    }
+    else if what == "properties" {
+        line(node, a, "M ${p(a, 4.0, 6.0)} L ${p(a, 20.0, 6.0)} M ${p(a, 4.0, 12.0)} L ${p(a, 20.0, 12.0)} M ${p(a, 4.0, 18.0)} L ${p(a, 20.0, 18.0)}", INK, 1.6)
+        shape(node, a, oval(a, 9.0, 6.0, 2.4, 2.4), "#ffffff")
+        shape(node, a, oval(a, 15.0, 12.0, 2.4, 2.4), "#ffffff")
+        shape(node, a, oval(a, 8.0, 18.0, 2.4, 2.4), "#ffffff")
+    }
+    else if what == "target:fill" { shape(node, a, box(a, 5.0, 5.0, 14.0, 14.0), "#64748b") }
+    else if what == "target:stroke" { line(node, a, box(a, 5.0, 5.0, 14.0, 14.0), "#64748b", 3.0) }
+    else if what == "thinner" { line(node, a, "M ${p(a, 4.0, 12.0)} L ${p(a, 20.0, 12.0)}", INK, 1.2) }
+    else if what == "thicker" { line(node, a, "M ${p(a, 4.0, 12.0)} L ${p(a, 20.0, 12.0)}", INK, 4.5) }
+    else if string.starts_with(what, "arrow:") == 1 {
+        ends = string.substring(what, 6, string.length(what))
+        line(node, a, "M ${p(a, 5.0, 12.0)} L ${p(a, 19.0, 12.0)}", INK, 1.8)
+        if ends == "end" || ends == "both" { head(node, a, 22.0, 12.0, 1.0) }
+        if ends == "start" || ends == "both" { head(node, a, 2.0, 12.0, -1.0) }
+    }
+    else if what == "route:straight" { line(node, a, "M ${p(a, 4.0, 19.0)} L ${p(a, 20.0, 5.0)}", INK, 1.8) }
+    else if what == "route:elbow" { line(node, a, "M ${p(a, 4.0, 19.0)} L ${p(a, 12.0, 19.0)} L ${p(a, 12.0, 5.0)} L ${p(a, 20.0, 5.0)}", INK, 1.8) }
+    else {
+        line(node, a, box(a, 4.0, 4.0, 16.0, 16.0), "#dc2626", 1.5)
+        t = vg.text_anchored(node, a.x + 12.0 * a.s, a.y + 17.0 * a.s, 13.0 * a.s, "middle", "?")
+        vg.fill(t, "#dc2626")
+    }
+    heap.free(a)
+}
+
+// The whole icon strip, its top left at the scene's: every cell
+// menus.strip names, with ON behind each command in `on` (commands with
+// a space either side of each, as " tool:square target:fill ").
+strip(node: ptr, on: string, width: float) {
+    back = vg.rect(node, 0.0, 0.0, width, menus.CELL * (menus.strip_rows() * 1.0))
+    vg.fill(back, "#f1f5f9")
+    for (row = 0; row < menus.strip_rows(); row++) {
+        parts = string.split(menus.strip(row), " ")
+        at = 0.0
+        for (i = 0; i < string.string_array_size(parts); i++) {
+            cmd = string.string_array_get(parts, i)
+            if cmd == "|" { at = at + menus.GAP }
+            else if cmd != "" {
+                top = (row * 1.0) * menus.CELL
+                if string.index_of(on, " ${cmd} ") >= 0 {
+                    lit = vg.rrect(node, at + 1.0, top + 1.0, menus.CELL - 2.0, menus.CELL - 2.0, 5.0)
+                    vg.fill(lit, ON)
+                    vg.stroke(lit, "#2563eb", 1.0)
+                }
+                draw(node, cmd, at + 3.0, top + 3.0, menus.CELL - 6.0)
+                at = at + menus.CELL
+            }
+        }
+        string.string_array_free(parts)
+    }
+}

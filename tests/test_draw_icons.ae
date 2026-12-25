@@ -1,0 +1,163 @@
+// The drawing example's command lists (examples/draw/menus.ae), its AeVG
+// icons and icon strip (icons.ae) and its AeVG tree-table (treeview.ae),
+// on a windowless AeVG surface. Needs an aether-ui checkout on the module
+// path and its text-metrics stub; nothing here opens a window.
+import std.spec
+import std.string
+import vg
+import vg.offscreen
+import examples.draw.doc
+import examples.draw.command
+import examples.draw.menus
+import examples.draw.icons
+import examples.draw.outline
+import examples.draw.treeview
+
+seen(off: ptr, x: int, y: int) -> string {
+    r, g, b, _a = offscreen.pixel_at(off, x, y)
+    return "${r} ${g} ${b}"
+}
+
+// How many of a w by h box's pixels, its corner at (x, y), are not `ground`.
+inked(off: ptr, x: int, y: int, w: int, h: int, ground: string) -> int {
+    n = 0
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            if seen(off, i, j) != ground { n = n + 1 }
+        }
+    }
+    return n
+}
+
+const STRIP = "241 245 249"   // the strip's ground
+const WHITE = "255 255 255"
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "the commands") {
+        spec.it("every menu item and every cell of the strip has a name of its own to show") callback {
+            lists = "${menus.items("File")} ${menus.items("Edit")} ${menus.items("Arrange")} ${menus.items("View")} ${menus.strip(0)} ${menus.strip(1)}"
+            parts = string.split(lists, " ")
+            unnamed = ""
+            count = 0
+            for (i = 0; i < string.string_array_size(parts); i++) {
+                cmd = string.string_array_get(parts, i)
+                if cmd != "-" && cmd != "|" && cmd != "" {
+                    count = count + 1
+                    if menus.label(cmd) == cmd { unnamed = "${unnamed}${cmd} " }
+                }
+            }
+            string.string_array_free(parts)
+            spec.assert_str_eq(unnamed, "", "none shows its own command word")
+            spec.assert_eq(count, 71, "4 File, 5 Edit, 15 Arrange, 7 View, 21 and 19 cells")
+            spec.assert_str_eq(menus.menus(), "File Edit Arrange View", "the menus")
+            spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
+            spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
+        }
+        spec.it("finds the cell under a point of the strip, and a command's cell") callback {
+            spec.assert_str_eq(menus.cell_at(5.0, 5.0), "tool:select", "the first cell")
+            spec.assert_str_eq(menus.cell_at(31.0, 29.0), "tool:square", "the second")
+            spec.assert_str_eq(menus.cell_at(299.0, 5.0), "tool:connect", "the tenth, to its edge")
+            spec.assert_str_eq(menus.cell_at(305.0, 5.0), "", "the gap after the tools")
+            spec.assert_str_eq(menus.cell_at(311.0, 5.0), "undo", "the cell after the gap")
+            spec.assert_str_eq(menus.cell_at(5.0, 35.0), "target:fill", "the second row")
+            spec.assert_str_eq(menus.cell_at(5.0, 65.0), "", "below the strip")
+            spec.assert_str_eq(menus.cell_at(-1.0, 5.0), "", "left of it")
+            spec.assert_str_eq(menus.cell_at(2000.0, 5.0), "", "right of it")
+            x, y, there = menus.cell_of("undo")
+            spec.assert_str_eq("${x} ${y} ${there}", "310 0 true", "where undo is")
+            spec.assert_str_eq(menus.cell_at(x + 1.0, y + 1.0), "undo", "and back again")
+            _x, _y, missing = menus.cell_of("open")
+            spec.assert_false(missing, "a menu command has no cell")
+        }
+    }
+    spec.describe(fw, "the icons, drawn with AeVG") {
+        spec.it("has an icon for every cell of the strip and every kind of object, each with something drawn") callback {
+            names = "${menus.strip(0)} ${menus.strip(1)} square circle triangle diamond rect ellipse line polyline polygon path text connector group"
+            parts = string.split(names, " ")
+            blank = ""
+            for (i = 0; i < string.string_array_size(parts); i++) {
+                name = string.string_array_get(parts, i)
+                if name != "|" && name != "" {
+                    off = offscreen.offscreen(24, 24)
+                    node = offscreen.frame(off)
+                    ground = vg.rect(node, 0.0, 0.0, 24.0, 24.0)
+                    vg.fill(ground, "#f1f5f9")
+                    icons.draw(node, name, 0.0, 0.0, 24.0)
+                    _p = offscreen.pixels(off)
+                    if !icons.known(name) || inked(off, 0, 0, 24, 24, STRIP) < 20 { blank = "${blank}${name} " }
+                }
+            }
+            string.string_array_free(parts)
+            spec.assert_str_eq(blank, "", "none is missing or empty")
+            spec.assert_false(icons.known("teapot"), "there is no icon for what is not a command")
+        }
+        spec.it("draws a colour's cell in that colour, and the three line endings apart") callback {
+            off = offscreen.offscreen(96, 24)
+            node = offscreen.frame(off)
+            ground = vg.rect(node, 0.0, 0.0, 96.0, 24.0)
+            vg.fill(ground, "#f1f5f9")
+            icons.draw(node, "fill:#ef4444", 0.0, 0.0, 24.0)
+            icons.draw(node, "arrow:end", 24.0, 0.0, 24.0)
+            icons.draw(node, "arrow:start", 48.0, 0.0, 24.0)
+            icons.draw(node, "arrow:both", 72.0, 0.0, 24.0)
+            _p = offscreen.pixels(off)
+            spec.assert_str_eq(seen(off, 12, 12), "239 68 68", "the swatch")
+            spec.assert_true(inked(off, 24 + 17, 8, 4, 8, STRIP) > 8 && inked(off, 24 + 1, 8, 3, 3, STRIP) == 0, "--> has a head at the right only")
+            spec.assert_true(inked(off, 48 + 3, 8, 4, 8, STRIP) > 8 && inked(off, 48 + 20, 8, 3, 3, STRIP) == 0, "<-- at the left only")
+            spec.assert_true(inked(off, 72 + 3, 8, 4, 8, STRIP) > 8 && inked(off, 72 + 17, 8, 4, 8, STRIP) > 8, "<--> at both")
+        }
+        spec.it("lays the strip out by its cells, and marks the ones that are on") callback {
+            off = offscreen.offscreen(640, 60)
+            node = offscreen.frame(off)
+            icons.strip(node, " tool:circle target:stroke ", 640.0)
+            _p = offscreen.pixels(off)
+            spec.assert_str_eq(seen(off, 303, 15), STRIP, "a gap is bare")
+            spec.assert_true(inked(off, 3, 3, 24, 24, STRIP) > 20, "the first cell has its icon")
+            spec.assert_str_eq(seen(off, 63, 3), "191 219 254", "the tool that is on is lit, just inside its cell's corner")
+            spec.assert_str_eq(seen(off, 33, 3), STRIP, "and its neighbour is not")
+            spec.assert_str_eq(seen(off, 33, 33), "191 219 254", "the second row's lit cell")
+            x, y, _t = menus.cell_of("fill:#2ea666")
+            spec.assert_str_eq(seen(off, (x as int) + 15, (y as int) + 15), "46 166 102", "a swatch is where its cell is")
+        }
+    }
+    spec.describe(fw, "the tree-table, painted with AeVG") {
+        spec.it("paints a row an object, tints the selected, and shows where a drop would land") callback {
+            d = doc.new()
+            o = outline.new()
+            command.run(d, "add square 100 100 40")
+            command.run(d, "add circle 200 100 40")
+            command.run(d, "add triangle 300 100 40")
+            command.run(d, "group 1 2")
+            command.run(d, "select 3")
+            // Rows: triangle 3, group 4, circle 2, square 1.
+            off = offscreen.offscreen(300, 120)
+            node = offscreen.frame(off)
+            treeview.paint(node, d, o, 300.0, 120.0, 0, -1, 0)
+            _p = offscreen.pixels(off)
+            spec.assert_str_eq(seen(off, 290, 10), "219 234 254", "the selected row is tinted")
+            spec.assert_str_eq(seen(off, 290, 30), WHITE, "the next is not")
+            spec.assert_true(inked(off, 17, 2, 16, 16, "219 234 254") > 20, "the first row has its kind's icon")
+            spec.assert_true(inked(off, 2, 20, 14, 19, WHITE) > 8, "the group's row has a twisty")
+            spec.assert_true(inked(off, 2, 40, 14, 19, WHITE) == 0, "a member's row has none there: it is indented")
+            spec.assert_true(inked(off, 31, 42, 16, 16, WHITE) > 20, "its icon is a level in")
+            spec.assert_str_eq(seen(off, 150, 90), WHITE, "below the last row is bare")
+            off2 = offscreen.offscreen(300, 120)
+            node2 = offscreen.frame(off2)
+            treeview.paint(node2, d, o, 300.0, 120.0, 0, 1, outline.BEHIND)
+            _q = offscreen.pixels(off2)
+            spec.assert_str_eq(seen(off2, 290, 40), "37 99 235", "a line under the row a drop would go behind")
+            off3 = offscreen.offscreen(300, 120)
+            node3 = offscreen.frame(off3)
+            outline.toggle(o, 4)
+            treeview.paint(node3, d, o, 300.0, 120.0, 0, 1, outline.INTO)
+            _r = offscreen.pixels(off3)
+            spec.assert_str_eq(seen(off3, 150, 50), WHITE, "collapsed, the group's members are not painted")
+            spec.assert_str_eq(seen(off3, 150, 21), "37 99 235", "a frame around the group a drop would go into")
+            spec.assert_true(treeview.twisty_hit(5.0, 0) && !treeview.twisty_hit(5.0, 1) && treeview.twisty_hit(18.0, 1), "the twisty is hit where it is drawn")
+            outline.free(o)
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

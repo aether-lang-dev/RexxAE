@@ -16,6 +16,7 @@ import examples.remote.sealed
 import examples.remote.secrets
 import examples.remote.session
 import examples.remote.sheetbus
+import examples.draw.command
 import examples.draw.doc
 
 // Answers so far, joined with "|".
@@ -126,7 +127,7 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(drawing, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS DRAW 'burn 1'\nSAY RC ERRORTEXT", emit)
-            spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save)\"}|{\"ok\":0}", "answers")
+            spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (${command.verbs()})\"}|{\"ok\":0}", "answers")
             map.map_free(log)
             doc.free(drawing)
         }
@@ -153,7 +154,7 @@ main() {
             session.command(drawing, "get 1", emit)
             session.command(drawing, "move 7 1 1", emit)
             session.command(drawing, "SAY 'hello'", emit)
-            spec.assert_str_eq(sent(log), "{\"rc\":0,\"result\":\"shape-1\",\"error\":\"\"}|{\"rc\":0,\"result\":\"triangle 30 40 20\",\"error\":\"\"}|{\"rc\":4,\"result\":\"\",\"error\":\"no shape-7\"}|{\"rc\":8,\"result\":\"\",\"error\":\"unknown command 'say' (add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save)\"}", "answers")
+            spec.assert_str_eq(sent(log), "{\"rc\":0,\"result\":\"shape-1\",\"error\":\"\"}|{\"rc\":0,\"result\":\"triangle 30 40 20\",\"error\":\"\"}|{\"rc\":4,\"result\":\"\",\"error\":\"no shape-7\"}|{\"rc\":8,\"result\":\"\",\"error\":\"unknown command 'say' (${command.verbs()})\"}", "answers")
             map.map_free(log)
             doc.free(drawing)
         }

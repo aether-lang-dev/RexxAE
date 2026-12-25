@@ -29,16 +29,26 @@ export HOME
 DRAW_KEY="a-key-for-the-window-test-$$"
 export DRAW_KEY
 PORT="${AETHER_UI_DRIVER_PORT:-9222}"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+case "$(uname -s)" in
+    Darwin) SETTINGS="$HOME/Library/Application Support/Draw/settings.txt" ;;
+    *) SETTINGS="$HOME/.local/share/Draw/settings.txt" ;;
+esac
 export AETHER_UI_TEST_PORT="$PORT"
-on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/pic.svg" > "$WORK/app.log" 2>&1 &
-APP_PID=$!
+APP_PID=""
 # xvfb-run is what $! names; Draw is its child, found by this run's port name.
-trap 'pkill -f "port:rexxae-window-test-$$" 2>/dev/null; kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
+stop() { pkill -f "port:rexxae-window-test-$$" 2>/dev/null; [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null; [ -n "$APP_PID" ] && wait "$APP_PID" 2>/dev/null; }
+trap 'stop; rm -rf "$WORK"' EXIT
+start() { on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
 
-python3 - "$PORT" "$WORK/pic.svg" <<'PY'
-import json, re, sys, time, urllib.request
-base = "http://127.0.0.1:%s" % sys.argv[1]
-saved = sys.argv[2]
+# What each part below uses to drive the window. A command (menus.ae names
+# them) is done as a person would: by its cell on the icon strip, or by
+# its button in the rectangle its menu's button opens. Where the cells
+# are is read from menus.ae, not written out again here.
+cat > "$WORK/drive.py" <<'PY'
+import json, os, re, sys, time, urllib.parse, urllib.request
+base = "http://127.0.0.1:%s" % os.environ["AETHER_UI_TEST_PORT"]
+STRIP, MAIN, TREE = 1, 2, 3     # the three canvases, in the order they are made
 
 def get(path):
     return urllib.request.urlopen(base + path, timeout=10).read()
@@ -47,44 +57,110 @@ def post(path):
     req = urllib.request.Request(base + path, method="POST", data=b"")
     return urllib.request.urlopen(req, timeout=10).read().decode()
 
-for _ in range(100):
-    try:
-        get("/widgets"); break
-    except Exception:
-        time.sleep(0.1)
-else:
+def up():
+    for _ in range(100):
+        try:
+            get("/widgets"); return
+        except Exception:
+            time.sleep(0.1)
     print("FAIL: Draw's window did not come up"); sys.exit(1)
 
 def widgets():
     return json.loads(get("/widgets"))
 
+def buttons():
+    return [w["text"] for w in widgets() if w["type"] == "button"]
+
 def press(label):
     for w in widgets():
         if w["type"] == "button" and w["text"] == label:
             return post("/widget/%d/click" % w["id"])
     raise SystemExit("FAIL: no button %r" % label)
 
-def canvas(what, x, y):
-    return post("/canvas/1/%s?x=%s&y=%s" % (what, x, y))
+def canvas_box(n):
+    return [w for w in widgets() if w["type"] == "canvas" and w["canvas"] == n][0]
 
-def click(x, y):
-    canvas("click", x, y); canvas("release", x, y)
+def scaled(n, wide, high, x, y):
+    # A point of a canvas's own units as the pixel the driver takes.
+    box = canvas_box(n)
+    k = min(box["w"] / wide, box["h"] / high)
+    return ((box["w"] - wide * k) / 2 + x * k, (box["h"] - high * k) / 2 + y * k)
+
+def canvas(n, what, x, y, mods=0):
+    extra = "&mods=%d" % mods if mods else ""
+    return post("/canvas/%d/%s?x=%s&y=%s%s" % (n, what, x, y, extra))
+
+def at(x, y):        # a point of the 640 by 420 page, on the main canvas
+    return scaled(MAIN, 640.0, 420.0, x, y)
+
+def click(x, y, mods=0):
+    px, py = at(x, y)
+    canvas(MAIN, "click", px, py, mods); canvas(MAIN, "release", px, py, mods)
 
 def drag(x0, y0, x1, y1):
-    canvas("click", x0, y0)
-    canvas("move", (x0 + x1) / 2, (y0 + y1) / 2)
-    canvas("move", x1, y1)
-    canvas("release", x1, y1)
+    a, b = at(x0, y0), at(x1, y1)
+    canvas(MAIN, "click", *a)
+    canvas(MAIN, "move", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    canvas(MAIN, "move", *b)
+    canvas(MAIN, "release", *b)
+
+source = open(os.path.join(os.environ["DRAW_SRC"], "menus.ae")).read()
+CELL = float(re.search(r"const CELL: float = ([0-9.]+)", source).group(1))
+GAP = float(re.search(r"const GAP: float = ([0-9.]+)", source).group(1))
+ROWS = re.findall(r'if row == \d \{\s*return "([^"]+)"', source)
+MENUS = dict(re.findall(r'if menu == "(\w+)" \{\s*return "([^"]+)"', source))
+
+def cell(cmd):
+    for row, cells in enumerate(ROWS):
+        x = 0.0
+        for c in cells.split():
+            if c == "|":
+                x += GAP
+                continue
+            if c == cmd:
+                return (x + CELL / 2, row * CELL + CELL / 2)
+            x += CELL
+    return None
+
+def do(cmd, label=None):
+    """Carry a command out: by its cell on the strip, or its menu's button."""
+    where = cell(cmd)
+    if where:
+        px, py = scaled(STRIP, 940.0, CELL * len(ROWS), *where)
+        return canvas(STRIP, "click", px, py)
+    for menu, items in MENUS.items():
+        if cmd in items.split():
+            press(menu)
+            return press(label)
+    raise SystemExit("FAIL: no command %r" % cmd)
+
+def tree(what, row, part=0.5, x=100.0, mods=0):
+    # The Objects table: `part` of the way down row `row` (20 units a row).
+    px, py = scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
+    return canvas(TREE, what, px, py, mods)
 
 def status():
-    return [w["text"] for w in widgets() if w["type"] == "text" and ".svg:" in w["text"]][0]
+    return [w["text"] for w in widgets() if w["type"] == "text" and " shapes" in w["text"]][0]
 
-def file():
-    press("Save")
-    return open(saved).read()
+def field(label):
+    # The properties overlay's field for a row: the text field after its name.
+    ws = widgets()
+    for i, w in enumerate(ws):
+        if w["type"] == "text" and w["text"] == label:
+            for nxt in ws[i + 1:i + 3]:
+                if nxt["type"] == "textfield":
+                    return nxt
+    return None
+
+def type_in(label, value):
+    f = field(label)
+    if f is None:
+        raise SystemExit("FAIL: no field %r" % label)
+    post("/widget/%d/set_text?v=%s" % (f["id"], urllib.parse.quote(value, safe="")))
+    post("/widget/%d/submit" % f["id"])
 
 def ids(svg):
-    return re.findall(r'<\w+ id="shape-(\d+)" data-kind="(\w+)"', svg) + re.findall(r'<g id="shape-(\d+)"()', svg)
+    return re.findall(r'<\w+ id="([\w.-]+)" data-kind="(\w+)"', svg)
 
 fails = 0
 def check(name, got, want):
@@ -95,178 +171,265 @@ def check(name, got, want):
         fails += 1
         print("  FAIL  %s\n        wanted: %r\n        got:    %r" % (name, want, got))
 
-# The canvas is 640 by 420 page units; the driver's points are in its
-# pixels, so scale by what it is showing.
-cv = [w for w in widgets() if w["type"] == "canvas"][0]
-k = min(cv["w"] / 640.0, cv["h"] / 420.0)
-ox = (cv["w"] - 640 * k) / 2
-oy = (cv["h"] - 420 * k) / 2
-def at(x, y): return (ox + x * k, oy + y * k)
+def done(last=None):
+    if fails:
+        print("%d failed" % fails); sys.exit(1)
+    if last:
+        print(last)
+PY
+export DRAW_SRC="$HERE/examples/draw"
+export PYTHONPATH="$WORK"
 
-press("Square"); click(*at(100, 100))
-press("Circle"); click(*at(300, 100))
+start "$WORK/pic.svg"
+python3 - "$WORK/pic.svg" "$SETTINGS" <<'PY'
+import os, re, sys
+from drive import *
+saved, settings = sys.argv[1], sys.argv[2]
+up()
+
+def file():
+    do("save", "Save")
+    return open(saved).read()
+
+check("with no menu bar, each menu is a button", [b for b in buttons() if b in MENUS], ["File", "Edit", "Arrange", "View"])
+press("Arrange")
+check("which opens its commands as a rectangle of buttons", ("Bring to front" in buttons(), "Spread down" in buttons()), (True, True))
+press("Arrange")
+check("and pressed again, closes it", "Bring to front" in buttons(), False)
+
+do("tool:square"); click(100, 100)
+do("tool:circle"); click(300, 100)
 svg = file()
-check("a click with a shape tool places that shape", [kind for _, kind in ids(svg)], ["square", "circle"])
-check("the status line counts them and says what is selected", ("2 shapes." in status(), "1 selected" in status()), (True, True))
+check("a cell of the icon strip chooses a tool, and a click places that shape", [kind for _, kind in ids(svg)], ["square", "circle"])
+check("the status line counts them and says what is selected", ("2 shapes." in status(), "1 selected" in status(), "Tool: circle" in status()), (True, True, True))
 
-press("Rect"); drag(*at(400, 250), *at(520, 310))
+do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
 check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
 
-press("Select"); drag(*at(100, 100), *at(150, 200))
+do("set:centred", "Draw shapes from their centre")
+drag(500, 100, 540, 120)
 svg = file()
-check("a drag with Select moves what is pressed", '<rect id="shape-1" data-kind="square" x="120" y="170"' in svg, True)
+check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
+check("and the setting is kept", "centred=yes" in open(settings).read(), True)
+do("set:centred", "Draw shapes from their centre")
+check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
+do("undo")
 
-press("Connect"); drag(*at(150, 200), *at(300, 100))
+do("tool:select"); drag(100, 100, 150, 200)
 svg = file()
-check("a drag with Connect joins two shapes", 'data-kind="connector" data-from="shape-1" data-to="shape-2"' in svg, True)
-press("Select"); drag(*at(300, 100), *at(300, 300))
+check("a drag with the select tool moves what is pressed", '<rect id="shape-1" data-kind="square" x="120" y="170"' in svg, True)
+
+click(300, 100)
+click(150, 200, mods=1)
+check("a click with shift held adds to the selection", "2 selected" in status(), True)
+click(300, 100, mods=1)
+check("and on a selected object, takes it out", "1 selected" in status(), True)
+do("fill:#ef4444")
+check("so a colour cell paints only what is left selected", ('data-kind="square" x="120" y="170" width="60" height="60" fill="#ef4444"' in file(), 'data-kind="circle" cx="300" cy="100" rx="30" ry="30" fill="#f07333"' in file()), (True, True))
+do("undo")
+
+do("tool:connect"); drag(150, 200, 300, 100)
+svg = file()
+check("a drag with the connect tool joins two shapes", 'data-kind="connector" data-from="shape-1" data-to="shape-2"' in svg, True)
+do("tool:select"); drag(300, 100, 300, 300)
 svg2 = file()
 m1 = re.search(r'data-route="straight" d="([^"]+)"', svg).group(1)
 m2 = re.search(r'data-route="straight" d="([^"]+)"', svg2).group(1)
 check("the connector follows a shape that is moved", m1 != m2, True)
 
-press("Red")
-check("a colour button paints the selection", '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"' in file(), True)
-press("Undo")
-check("Undo takes the colour back", 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"' in file(), True)
-press("Redo")
-check("Redo paints it again", 'fill="#ef4444"' in file(), True)
+# Line endings: the connector is selected through the Objects table, whose
+# first row is the front-most object.
+tree("click", 0); tree("release", 0)
+check("a click on a row of the Objects table selects its object", "1 selected" in status(), True)
+do("arrow:both")
+check("<--> puts a head at both ends", 'data-arrow="both"' in file(), True)
+do("arrow:start")
+check("<-- at the start only", 'data-arrow="start"' in file(), True)
+do("arrow:none")
+check("a plain line has none", 'data-arrow="none"' in file(), True)
+do("arrow:end")
+check("--> at the end only", 'data-arrow="end"' in file(), True)
+do("route:elbow")
+check("and the elbow cell turns the connector square", 'data-route="elbow"' in file(), True)
+do("route:straight")
 
-press("Back")
-check("Back sends the selection behind everything", [n for n, _ in ids(file())][0], "2")
-press("Front")
-check("Front brings it before everything", [n for n, kind in ids(file()) if kind][-1], "2")
+click(300, 300)
+do("fill:#ef4444")
+check("a colour cell paints the selection", '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"' in file(), True)
+do("undo")
+check("undo takes the colour back", 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"' in file(), True)
+do("redo")
+check("redo paints it again", 'fill="#ef4444"' in file(), True)
+do("target:stroke"); do("fill:#2ea666")
+check("set to the stroke, a colour cell paints that", 'fill="#ef4444" stroke="#2ea666"' in file(), True)
+do("target:fill")
 
-drag(*at(60, 60), *at(330, 330))     # a band around the square and the circle
-press("Group")
+do("back")
+check("back sends the selection behind everything", ids(file())[0][0], "shape-2")
+do("front")
+check("front brings it before everything", ids(file())[-1][0], "shape-2")
+
+# The properties overlay.
+do("properties")
+check("the properties overlay shows the selected object's rows, editable ones in fields",
+      (field("Id (name)") is not None, field("Centre X") is not None, field("Kind") is None, "Close properties" in buttons()), (True, True, True, True))
+type_in("Id (name)", "sun")
+check("a name typed there is the object's id in the file", '<ellipse id="sun" data-kind="circle"' in file(), True)
+type_in("Centre X", "500")
+type_in("Label", "Sol")
 svg = file()
-check("a band selects what it touches, and Group groups it", ('<g id="shape-5">' in svg, "1 selected" in status()), (True, True))
-drag(*at(150, 200), *at(170, 220))
-svg = file()
-check("dragging a member moves its whole group", ('x="140" y="190"' in svg, 'cx="320" cy="320"' in svg), (True, True))
-press("Ungroup")
-check("Ungroup dissolves it and selects its members, the connector among them", ("<g id=" in file(), "3 selected" in status()), (False, True))
+check("and its position and label are changed the same way", ('id="sun" data-kind="circle" cx="500" cy="300"' in svg, 'data-label="Sol"' in svg, '<text data-part-of="sun"' in svg), (True, True, True))
+check("the connector that joins it is written by that name", 'data-to="sun"' in svg, True)
+type_in("Centre X", "9000")
+check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), 'cx="500"' in file()), (True, True))
+click(150, 200)
+check("select another object and the overlay shows that one", (field("Corner radius") is not None, "shape-1" in " ".join(w["text"] for w in widgets() if w["type"] == "text")), (True, True))
+do("properties")
+check("closed, it is gone", (field("Centre X"), "Close properties" in buttons()), (None, False))
 
-press("Delete")
-check("Delete removes the selection, and the connector that joined it", [kind for _, kind in ids(file())], ["rect"])
-press("Undo")
-check("and Undo brings all three back", sorted(kind for _, kind in ids(file())), ["circle", "connector", "rect", "square"])
+# The Objects table: rows front-most first. Now: sun, connector, rect, square.
+# In the file, back to front: the square, the rect, the connector, the sun.
+check("the file is back to front; the table shows it the other way up", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
+tree("click", 0); tree("move", 3, 0.9); tree("release", 3, 0.9)
+check("a row dragged to the bottom of another goes behind that object", [n for n, _ in ids(file())], ["sun", "shape-1", "shape-3", "shape-4"])
+do("undo")
+check("as one step for undo", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
+tree("click", 3); tree("click", 2, mods=1); tree("release", 2, mods=1)
+check("shift on a row adds it to the selection", "2 selected" in status(), True)
+do("group")
+svg = file()
+check("group, from the strip, groups them", ('<g id="shape-5">' in svg, "1 selected" in status()), (True, True))
+tree("click", 0); tree("move", 2, 0.5); tree("release", 2, 0.5)
+svg = file()
+check("a row dropped on the middle of a group's row joins the group",
+      svg.index('<g id="shape-5">') < svg.index('id="sun"') < svg.index("</g>"), True)
+# Rows now: the connector, the group, then its members sun, rect, square.
+tree("click", 2); tree("release", 2)
+do("properties")
+check("a member's row, under its group's, selects the member", (field("Id (name)") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
+do("properties")
+tree("click", 1, x=5.0); tree("release", 1, x=5.0)
+tree("click", 2); tree("release", 2)
+check("a group's twisty hides its members: where the first was, there is no row", "0 selected" in status(), True)
+tree("click", 1, x=5.0); tree("release", 1, x=5.0)
+tree("click", 2); tree("release", 2)
+check("and pressed again, shows them", "1 selected" in status(), True)
+
+click(150, 200); drag(150, 200, 170, 220)
+svg = file()
+check("dragging a member on the canvas moves its whole group", ('x="140" y="190"' in svg, 'cx="520" cy="320"' in svg), (True, True))
+do("ungroup")
+check("ungroup dissolves it and selects its members", ("<g id=" in file(), "3 selected" in status()), (False, True))
+do("delete")
+check("delete removes the selection, and the connector that joined it", [kind for _, kind in ids(file())], [])
+do("undo")
+check("and undo brings all of it back", sorted(kind for _, kind in ids(file())), ["circle", "connector", "rect", "square"])
 
 shot = get("/screenshot")
 check("the window paints: a screenshot is a PNG of some size", (shot[:8] == b"\x89PNG\r\n\x1a\n", len(shot) > 5000), (True, True))
-if fails:
-    print("%d failed" % fails); sys.exit(1)
+done()
 PY
 [ $? -eq 0 ] || exit 1
+stop
 
 # Open, Save as and Export ask the toolkit for a file. With
 # AETHER_UI_HEADLESS no dialog opens: each takes the answer the driver
-# queued, so the buttons' own work is checked without a person.
-pkill -f "port:rexxae-window-test-$$" 2>/dev/null; kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null
-printf '<svg width="300" height="200"><rect x="10" y="10" width="50" height="30" fill="red"/><circle cx="200" cy="100" r="20"/><image href="a.png"/></svg>' > "$WORK/other.svg"
+# queued, so the commands' own work is checked without a person.
+printf '<svg width="300" height="200"><rect id="box" x="10" y="10" width="50" height="30" fill="red"/><circle cx="200" cy="100" r="20"/><image href="a.png"/></svg>' > "$WORK/other.svg"
 printf 'not a drawing\n' > "$WORK/bad.svg"
 export AETHER_UI_HEADLESS=1
-on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/first.svg" > "$WORK/app2.log" 2>&1 &
-APP_PID=$!
-
-python3 - "$PORT" "$WORK" <<'PY'
-import json, os, sys, time, urllib.parse, urllib.request
-base = "http://127.0.0.1:%s" % sys.argv[1]
-work = sys.argv[2]
-
-def get(path):
-    return urllib.request.urlopen(base + path, timeout=10).read()
-
-def post(path):
-    req = urllib.request.Request(base + path, method="POST", data=b"")
-    return urllib.request.urlopen(req, timeout=10).read().decode()
-
-for _ in range(100):
-    try:
-        get("/widgets"); break
-    except Exception:
-        time.sleep(0.1)
-else:
-    print("FAIL: Draw's window did not come up again"); sys.exit(1)
-
-def widgets():
-    return json.loads(get("/widgets"))
-
-def press(label):
-    for w in widgets():
-        if w["type"] == "button" and w["text"] == label:
-            return post("/widget/%d/click" % w["id"])
-    raise SystemExit("FAIL: no button %r" % label)
+start "$WORK/first.svg"
+python3 - "$WORK" <<'PY'
+import json, os, sys
+from drive import *
+work = sys.argv[1]
+up()
 
 def answer(kind, path):
     post("/prompts/answer?kind=%s&value=%s" % (kind, urllib.parse.quote(path, safe="")))
-
-def click(x, y):
-    post("/canvas/1/click?x=%s&y=%s" % (x, y)); post("/canvas/1/release?x=%s&y=%s" % (x, y))
-
-def status():
-    return [w["text"] for w in widgets() if w["type"] == "text" and " shapes" in w["text"]][0]
 
 def read(name):
     path = os.path.join(work, name)
     return open(path).read() if os.path.exists(path) else None
 
-fails = 0
-def check(name, got, want):
-    global fails
-    if got == want:
-        print("  ok    " + name)
-    else:
-        fails += 1
-        print("  FAIL  %s\n        wanted: %r\n        got:    %r" % (name, want, got))
+def page(x, y):     # a point of other.svg's 300 by 200 page, fitted 2.1 to 1
+    click(5 + x * 2.1, y * 2.1)
 
 other = os.path.join(work, "other.svg")
-answer("open", other); press("Open")
+answer("open", other); do("open", "Open...")
 check("Open reads the chosen file, makes it the application's, and says what it left out",
       (status().startswith(other + ": 2 shapes."), "left out: 1 image" in status()), (True, True))
-press("Undo")
+do("undo")
 check("the file opened is not a step to undo", "Nothing to undo." in status(), True)
 
-press("Circle"); click(100, 150)
-answer("open", other); press("Open")
+do("tool:circle"); page(50, 70)
+answer("open", other); do("open", "Open...")
 check("Open with changes not saved asks first, and opens nothing",
       ("3 shapes, not saved" in status(), "press Open again to discard" in status()), (True, True))
-press("Select")
-press("Open")
-check("only Open pressed again, straight after, discards: here it asks again", "press Open again to discard" in status(), True)
-press("Open")
+do("tool:select")
+do("open", "Open...")
+check("only Open again, straight after, discards: here it asks again", "press Open again to discard" in status(), True)
+do("open", "Open...")
 check("pressed again, it discards the changes and opens the file", status().startswith(other + ": 2 shapes."), True)
 
-answer("open", os.path.join(work, "bad.svg")); press("Open")
+answer("open", os.path.join(work, "bad.svg")); do("open", "Open...")
 check("a file that is not a drawing is refused, and this drawing is left as it was",
       (status().startswith(other + ": 2 shapes."), "bad.svg is not an SVG file" in status()), (True, True))
-press("Open")
+do("open", "Open...")
 check("a cancelled Open changes nothing", status().startswith(other + ": 2 shapes."), True)
 
 copy = os.path.join(work, "copy.svg")
-answer("save", copy); press("Save as")
+answer("save", copy); do("save-as", "Save as...")
 check("Save as writes the drawing under the new name, which becomes the application's file",
-      (status().startswith(copy + ": 2 shapes."), 'data-kind="rect" x="10" y="10" width="50" height="30" fill="red"' in (read("copy.svg") or "")), (True, True))
-press("Circle"); click(250, 50); press("Save")
+      (status().startswith(copy + ": 2 shapes."), '<rect id="box" data-kind="rect" x="10" y="10" width="50" height="30" fill="red"' in (read("copy.svg") or "")), (True, True))
+check("an id the opened file gave an element is kept as the object's name", 'id="box"' in read("copy.svg"), True)
+do("tool:circle"); page(120, 25); do("save", "Save")
 check("and Save now writes there", ((read("copy.svg") or "").count("<ellipse"), "<image" in read("other.svg")), (2, True))
 
-answer("save", os.path.join(work, "notes.txt")); press("Save as")
+answer("save", os.path.join(work, "notes.txt")); do("save-as", "Save as...")
 check("Save as a plain text file is refused when it cannot hold the drawing; the file stays the one it was",
       (read("notes.txt"), status().startswith(copy + ":"), "name the file .svg" in status()), (None, True, True))
 
-press("Select"); click(60, 60)     # on the rect: the page is fitted to the canvas, 2.1 to 1
+do("tool:select"); page(25, 25)
 part = os.path.join(work, "part.svg")
-answer("save", part); press("Export")
+answer("save", part); do("export", "Export selection...")
 out = read("part.svg") or ""
 check("Export writes the selection alone, on a page that just holds it",
-      ('viewBox="2 2 66 46"' in out, out.count(" id=\"shape-"), "<rect" in out), (True, 1, True))
+      ('viewBox="2 2 66 46"' in out, out.count(" data-kind="), '<rect id="box"' in out), (True, 1, True))
 check("and the application's file is still the drawing's", status().startswith(copy + ":"), True)
-press("All"); press("Delete"); press("Export")
+do("select-all", "Select all"); do("delete"); do("export", "Export selection...")
 check("with nothing selected, Export says so and asks for no file",
-      ("nothing is selected" in status(), json.loads(get("/prompts"))[-1].get("title", "") != "nothing"), (True, True))
+      ("nothing is selected" in status(), [p["title"] for p in json.loads(get("/prompts"))].count("Export the selection as")), (True, 1))
+do("set:menu-bar", "Use a menu bar (from the next start)")
+check("the menu bar setting is kept for the next start, and says so", "A menu bar from the next start." in status(), True)
+done()
+PY
+[ $? -eq 0 ] || exit 1
+stop
 
-if fails:
-    print("%d failed" % fails); sys.exit(1)
-print("all passed: Draw's window, through aether-ui's test driver")
+# Started again, the setting has taken: the same commands are a menu bar.
+start "$WORK/copy.svg"
+python3 - "$SETTINGS" <<'PY'
+import json, sys
+from drive import *
+up()
+check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
+check("with a menu bar there are no menu buttons", [b for b in buttons() if b in MENUS], [])
+bar = json.loads(get("/menus"))
+titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
+check("and the bar has the four menus, each with its commands",
+      sorted(m["items"][0] for m in bar), ["Bring to front", "Open...", "Properties", "Undo"])
+arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
+check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
+edit = [m for m in bar if m["items"][0] == "Undo"][0]
+view = [m for m in bar if m["items"][0] == "Properties"][0]
+# copy.svg was saved with three objects.
+do("tool:square"); click(300, 300)
+check("the icon strip is there either way", "4 shapes, not saved" in status(), True)
+post("/menu/%d/activate?label=Undo" % edit["handle"])
+check("a menu item does what its button did", status().split(": ")[1].startswith("3 shapes"), True)
+post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar (from the next start)")))
+check("and the setting can be turned back from the menu", ("menu-bar=no" in open(sys.argv[1]).read(), "Buttons, not a menu bar" in status()), (True, True))
+done("all passed: Draw's window, through aether-ui's test driver")
 PY

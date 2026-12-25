@@ -269,7 +269,7 @@ DRAW_PURE := examples/draw/doc.ae examples/draw/geom.ae examples/draw/command.ae
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(DRAW_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-DRAW_SPECS := build/remote/test_draw_doc build/remote/test_draw_pointer build/remote/test_draw_svg build/remote/test_draw_paint
+DRAW_SPECS := build/remote/test_draw_doc build/remote/test_draw_pointer build/remote/test_draw_panels build/remote/test_draw_svg build/remote/test_draw_paint build/remote/test_draw_icons
 remote: build/draw/draw build/rexx build/remote/test_remote $(DRAW_SPECS)
 
 build/remote:
@@ -296,11 +296,20 @@ build/remote/test_draw_paint: tests/test_draw_paint.ae $(DRAW_PURE) examples/dra
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
+build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae | build/remote
+	$(AE) build $< -o $@
+
+build/remote/test_draw_icons: tests/test_draw_icons.ae $(DRAW_PURE) examples/draw/menus.ae examples/draw/icons.ae examples/draw/outline.ae examples/draw/treeview.ae | build/remote
+	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
+	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
+
 remote-test: remote
 	./build/remote/test_draw_doc
 	./build/remote/test_draw_pointer
+	./build/remote/test_draw_panels
 	./build/remote/test_draw_svg
 	./build/remote/test_draw_paint
+	./build/remote/test_draw_icons
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/draw/draw
 

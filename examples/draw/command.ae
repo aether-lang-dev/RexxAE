@@ -16,12 +16,13 @@
 //   nudge SHAPE DX DY           by DX DY
 //   resize SHAPE SIZE | resize SHAPE W H
 //   rotate SHAPE DEGREES        clockwise, about its centre
-//   set SHAPE PROPERTY VALUE    fill stroke width opacity text font rx arrow route angle
+//   set SHAPE PROPERTY VALUE    fill stroke width opacity text font rx arrow route angle name
 //   get SHAPE                   RESULT is "KIND X Y SIZE", or "KIND X Y W H"
 //   get SHAPE PROPERTY          one property; also kind x y w h size bounds z parent from to points d
 //   delete SHAPE
 //   duplicate SHAPE [DX DY]     RESULT is the copy's id
 //   front|back|forward|backward SHAPE      its place back to front
+//   place SHAPE behind|above|into SHAPE    next to another, or into a group
 //   group SHAPE SHAPE ...       RESULT is the group's id
 //   ungroup SHAPE
 //   align left|right|top|bottom|center|middle SHAPE SHAPE ...
@@ -38,7 +39,8 @@
 //   save                        the application writes the drawing to its file
 //                               once this request is done
 //
-// SHAPE is an id, shape-N, or just its number N. A command is undone as one
+// SHAPE is an id, shape-N, just its number N, or the name it was given
+// with `set SHAPE name NAME`. A command is undone as one
 // step. run returns (rc, result, error_text) as a Rexx host replies to
 // ADDRESS: rc 0 done, rc 4 the drawing said no (no such shape, off the
 // canvas), rc 8 the command was not understood.
@@ -51,7 +53,7 @@ import examples.draw.geom
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
+    return "add, connect, move, nudge, resize, rotate, set, get, delete, duplicate, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -107,21 +109,40 @@ numbers(text: string, n: int) -> (ptr, bool) {
     return out, true
 }
 
+// The shape a word names: shape-N, N, or a name an object was given.
+// Returns (its number, how): REF_OK; REF_NOT when the word cannot be a
+// shape at all; REF_UNKNOWN when it could be a name and no object has it.
+const REF_OK = 0
+const REF_NOT = 1
+const REF_UNKNOWN = 2
+
+ref(d: ptr, given: string) -> (int, int) {
+    id, ok = doc.parse_id(given)
+    if ok { return id, REF_OK }
+    if !doc.name_ok(given) { return 0, REF_NOT }
+    id = doc.named(d, given)
+    if id == 0 { return 0, REF_UNKNOWN }
+    return id, REF_OK
+}
+
+unnamed(given: string) -> string { return "no shape named ${given}" }
+
 // The words from the nth on as shapes. Returns (an intarr the caller
-// frees, ok); on a word that is not an id, (null, false).
-shapes(text: string, n: int) -> (ptr, bool) {
+// frees, how, the word that is no object's name); the intarr is null
+// unless how is REF_OK.
+shapes(d: ptr, text: string, n: int) -> (ptr, int, string) {
     count = words(text) - n
     if count < 0 { count = 0 }
     out = intarr.intarr_new_raw(count)
     for (i = 0; i < count; i++) {
-        id, ok = doc.parse_id(word(text, n + i))
-        if !ok {
+        id, how = ref(d, word(text, n + i))
+        if how != REF_OK {
             intarr.intarr_free(out)
-            return null, false
+            return null, how, word(text, n + i)
         }
         intarr.intarr_set_raw(out, i, id)
     }
-    return out, true
+    return out, REF_OK, ""
 }
 
 ids_text(ids: ptr) -> string {
@@ -204,8 +225,18 @@ add(d: ptr, text: string) -> (int, string, string) {
 // The commands that take one shape first.
 on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
     argc = words(text) - 1
-    id, idok = doc.parse_id(word(text, 1))
-    if !idok { return 8, "", "${verb} takes a shape first, such as shape-1" }
+    id, how = ref(d, word(text, 1))
+    if how == REF_NOT { return 8, "", "${verb} takes a shape first, such as shape-1" }
+    if how == REF_UNKNOWN { return 4, "", unnamed(word(text, 1)) }
+    if verb == "place" {
+        where = string.to_lower(word(text, 2))
+        anchor, ahow = ref(d, word(text, 3))
+        if argc != 3 || ahow == REF_NOT || (where != "behind" && where != "above" && where != "into") {
+            return 8, "", "place takes SHAPE, then behind, above or into, then SHAPE"
+        }
+        if ahow == REF_UNKNOWN { return 4, "", unnamed(word(text, 3)) }
+        return did(doc.place(d, id, where, anchor))
+    }
     if verb == "move" || verb == "nudge" {
         x, xok = geom.parse_num(word(text, 2))
         y, yok = geom.parse_num(word(text, 3))
@@ -232,7 +263,8 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
         return did(doc.rotate(d, id, deg))
     }
     if verb == "set" {
-        if argc < 3 { return 8, "", "set takes SHAPE PROPERTY VALUE" }
+        // `set SHAPE name` with nothing after takes the name away.
+        if argc < 3 && !(argc == 2 && string.to_lower(word(text, 2)) == "name") { return 8, "", "set takes SHAPE PROPERTY VALUE" }
         why, understood = doc.set_prop(d, id, string.to_lower(word(text, 2)), rest(text, 3))
         if !understood { return 8, "", why }
         return did(why)
@@ -274,7 +306,9 @@ on_shapes(d: ptr, verb: string, text: string) -> (int, string, string) {
         if how == "all" { doc.select_all(d) } else { doc.select_none(d) }
         return 0, "", ""
     }
-    ids, ok = shapes(text, from)
+    ids, found, stray = shapes(d, text, from)
+    if found == REF_UNKNOWN { return 4, "", unnamed(stray) }
+    ok = found == REF_OK
     if !ok || intarr.intarr_size(ids) == 0 {
         if ok { intarr.intarr_free(ids) }
         if verb == "select" { return 8, "", "select takes shapes, such as shape-1, or all or none" }
@@ -313,13 +347,15 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
     argc = words(text) - 1
     if verb == "add" { return add(d, text) }
     if verb == "connect" {
-        a, aok = doc.parse_id(word(text, 1))
-        b, bok = doc.parse_id(word(text, 2))
+        a, ahow = ref(d, word(text, 1))
+        b, bhow = ref(d, word(text, 2))
         route = "straight"
         if argc == 3 { route = string.to_lower(word(text, 3)) }
-        if argc < 2 || argc > 3 || !aok || !bok || (route != "straight" && route != "elbow") {
+        if argc < 2 || argc > 3 || ahow == REF_NOT || bhow == REF_NOT || (route != "straight" && route != "elbow") {
             return 8, "", "connect takes SHAPE SHAPE, then straight or elbow"
         }
+        if ahow == REF_UNKNOWN { return 4, "", unnamed(word(text, 1)) }
+        if bhow == REF_UNKNOWN { return 4, "", unnamed(word(text, 2)) }
         nid, nwhy = doc.connect(d, a, b, route)
         return made(nid, nwhy)
     }
@@ -362,8 +398,9 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
             x, y, w, h = doc.extent(d)
             return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
         }
-        id, ok = doc.parse_id(word(text, 1))
-        if argc != 1 || !ok { return 8, "", "bounds takes nothing, or a shape" }
+        id, how = ref(d, word(text, 1))
+        if argc != 1 || how == REF_NOT { return 8, "", "bounds takes nothing, or a shape" }
+        if how == REF_UNKNOWN { return 4, "", unnamed(word(text, 1)) }
         if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
         x, y, w, h = doc.bounds(d, id)
         return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
@@ -378,7 +415,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
     if verb == "group" || verb == "align" || verb == "distribute" || verb == "select" { return on_shapes(d, verb, text) }
     if verb == "move" || verb == "nudge" || verb == "resize" || verb == "rotate" || verb == "set" || verb == "get" ||
         verb == "delete" || verb == "duplicate" || verb == "front" || verb == "back" || verb == "forward" ||
-        verb == "backward" || verb == "ungroup" {
+        verb == "backward" || verb == "ungroup" || verb == "place" {
         return on_shape(d, verb, text)
     }
     return 8, "", "unknown command '${verb}' (${verbs()})"

@@ -18,6 +18,10 @@ SCRIPTS="$(cd "$(dirname "$0")/../examples/draw/scripts" && pwd)"
 
 WORK="$(mktemp -d)"
 HOME="$WORK"
+# Under MSYS2 the programs are native Windows ones and print C:/... where
+# this shell has /tmp/...: SHOWN is the scratch folder as they name it.
+SHOWN="$WORK"
+if command -v cygpath >/dev/null 2>&1; then SHOWN="$(cygpath -m "$WORK")"; fi
 export HOME
 case "$(uname -s)" in
     Darwin) DATA="$HOME/Library/Application Support" ;;
@@ -115,8 +119,10 @@ check "reset forgets them" 0 "A" -- \
     "$SEND" do 'a = 1' reset do 'SAY a'
 check "a syntax error names its line and stops the controller" 1 "line 2: expected expression" -- \
     sh -c "printf 'SAY 1\nSAY 1 +\n' | \"$SEND\" run -"
-check "a script that does not end is cancelled" 1 "line 1: cancelled by host: more than 200000 steps" -- \
-    "$SEND" do 'DO FOREVER; x = 1; END'
+# By whichever limit this machine reaches first: 200000 steps take under the
+# 2 seconds on most, and over them on a slow one.
+check "a script that does not end is cancelled" 1 "line 1: cancelled by host: more than its limit" -- \
+    sh -c "out=\$(\"$SEND\" do 'DO FOREVER; x = 1; END' 2>&1); code=\$?; printf '%s\n' \"\$out\" | sed -e 's/more than 200000 steps\$/more than its limit/' -e 's/more than 2000 ms\$/more than its limit/'; exit \$code"
 check "the drawing still answers after that" 0 "6" -- \
     "$SEND" command 'count'
 # send repl: Rexx typed line by line into one session (piped here).
@@ -166,8 +172,19 @@ check "SVG() gives a script the drawing as SVG text" 0 "an svg document
 with the label
 and a connector" -- \
     "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
+check "an object takes a name, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
+start rect
+4 no shape named nobody
+null" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'set 1 name start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.name s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
+check "place puts one object behind, above or into another" 0 "shape-3 shape-6 shape-1 shape-2 shape-4 shape-5
+shape-6 shape-1 shape-2 shape-3 shape-4 shape-5" -- \
+    "$SVGSEND" do "ADDRESS DRAW" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"
 check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
     "$SVGSEND" do "ADDRESS DRAW 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
+check "what a script said before an error comes out before the error" 1 "said first
+line 1: SVG takes nothing, or 'selection'" -- \
+    "$SVGSEND" do "SAY 'said first'" do "x = SVG('everything')"
 check "SVG of anything else is refused, and ends the script" 1 "line 1: SVG takes nothing, or 'selection'" -- \
     "$SVGSEND" do "x = SVG('everything')" do "SAY 'not reached'"
 check "the selection is a script's to set and read" 0 "2
@@ -198,7 +215,7 @@ while ! grep -q 'listening' "$WORK/svg3.log" 2>/dev/null; do
     tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
 done
 check "any SVG file opens: its shapes become objects, and Draw says what it left out" 0 "rect 25 20 30 20 red 100 80
-draw: $WORK/other.svg: left out: 1 image" -- \
+draw: $SHOWN/other.svg: left out: 1 image" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS DRAW\" do \"'get 1'\" do 'g = RESULT' do \"'get 1 fill'\" do 'f = RESULT' do \"'page'\" do 'SAY g f RESULT'; grep 'left out' \"$WORK/svg3.log\""
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
 # scarlet.rexx: SHAPES() |> ARRAY_FILTER(NEAR_RED) |> ARRAY_MAP(SCARLET), on
@@ -246,7 +263,7 @@ check "get fill agrees, and a second run changes nothing" 0 "#ff2400 tomato
     sh -c "\"$SVGSEND\" do \"ADDRESS DRAW 'get 3 fill'\" do 'a = RESULT' do \"ADDRESS DRAW 'get 7 fill'\" do 'SAY a RESULT' && \"$SVGSEND\" run \"$SCRIPTS/scarlet.rexx\""
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
 printf 'not a drawing\n' > "$WORK/bad.svg"
-check "a .svg file that is not SVG is refused, by name" 1 "draw: $WORK/bad.svg is not an SVG file: it has no <svg>" -- \
+check "a .svg file that is not SVG is refused, by name" 1 "draw: $SHOWN/bad.svg is not an SVG file: it has no <svg>" -- \
     "$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/bad.svg"
 check "a plain text file cannot keep what only SVG holds; Draw says so and leaves the file" 0 "0
 square 80 70 40" -- \

@@ -1,0 +1,72 @@
+// The Objects table painted with AeVG: one row an object, front-most
+// first, a group's members indented under it (outline.ae says which rows
+// and where). Each row has a twisty for a group, the kind's icon, what
+// the object is, and what it is called; selected rows are tinted, and a
+// drag shows where the row would land. It reads the drawing and changes
+// nothing.
+import std.intarr
+import vg
+import examples.draw.doc
+import examples.draw.icons
+import examples.draw.outline
+
+exports(paint, INDENT, NAME_AT, twisty_hit)
+
+const INDENT: float = 14.0    // a level of nesting
+const NAME_AT: float = 150.0  // where the second column starts
+
+// Whether x is on the twisty of a row `depth` levels in.
+twisty_hit(x: float, depth: int) -> bool {
+    left = 2.0 + (depth * 1.0) * INDENT
+    return x >= left && x < left + 14.0
+}
+
+// Paint the table, `width` across, scrolled so the row `first` is at the
+// top. `over` and `zone` say where a dragged row would land (the row's
+// index, and outline.ABOVE, INTO or BEHIND); over < 0 for no drag.
+paint(node: ptr, d: ptr, o: ptr, width: float, height: float, first: int, over: int, zone: int) {
+    back = vg.rect(node, 0.0, 0.0, width, height)
+    vg.fill(back, "#ffffff")
+    rows = outline.rows(o, d)
+    n = intarr.intarr_size(rows)
+    for (i = first; i < n; i++) {
+        id = intarr.intarr_get_raw(rows, i)
+        s = doc.shape(d, id)
+        top = ((i - first) * 1.0) * outline.ROW
+        if top < height {
+            if doc.s_selected(s) {
+                tint = vg.rect(node, 0.0, top, width, outline.ROW)
+                vg.fill(tint, "#dbeafe")
+            }
+            left = 2.0 + (outline.depth(d, id) * 1.0) * INDENT
+            if doc.s_kind(s) == "group" {
+                // A twisty: pointing down when open, right when collapsed.
+                shape = "M ${left + 3.0} ${top + 7.0} L ${left + 11.0} ${top + 7.0} L ${left + 7.0} ${top + 13.0} Z"
+                if outline.collapsed(o, id) { shape = "M ${left + 4.0} ${top + 5.0} L ${left + 10.0} ${top + 10.0} L ${left + 4.0} ${top + 15.0} Z" }
+                tw = vg.path(node, shape)
+                vg.fill(tw, "#475569")
+            }
+            icons.draw(node, doc.s_kind(s), left + 15.0, top + 2.0, 16.0)
+            what = vg.text_anchored(node, left + 36.0, top + 14.0, 11.0, "", outline.what(d, id))
+            vg.fill(what, "#0f172a")
+            called = vg.text_anchored(node, NAME_AT, top + 14.0, 11.0, "", outline.called(d, id))
+            vg.fill(called, "#334155")
+            rule = vg.rect(node, 0.0, top + outline.ROW - 0.5, width, 0.5)
+            vg.fill(rule, "#e2e8f0")
+        }
+    }
+    if over >= first && over < n {
+        top = ((over - first) * 1.0) * outline.ROW
+        if zone == outline.INTO {
+            mark = vg.rect(node, 1.0, top + 1.0, width - 2.0, outline.ROW - 2.0)
+            vg.fill(mark, "none")
+            vg.stroke(mark, "#2563eb", 2.0)
+        } else {
+            y = top
+            if zone == outline.BEHIND { y = top + outline.ROW }
+            mark = vg.rect(node, 0.0, y - 1.0, width, 2.0)
+            vg.fill(mark, "#2563eb")
+        }
+    }
+    intarr.intarr_free(rows)
+}

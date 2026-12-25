@@ -31,7 +31,8 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, align, distribute,
-    select_only, select_add, select_none, select_all, selection, selected_count,
+    select_only, select_add, select_toggle, select_none, select_all, selection, selected_count,
+    s_name, named, name_ok, written_id, place,
     begin, commit, undo, redo, can_undo, can_redo, forget,
     shape_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -70,6 +71,7 @@ struct Shape {
     route: string  // straight or elbow
     arrow: string  // none, start, end or both
     selected: bool
+    name: string   // an id of the user's own, "" for none; saved as the SVG id
 }
 
 struct Snap {
@@ -251,6 +253,7 @@ s_to(s: ptr) -> int { return (s as *Shape).to }
 s_route(s: ptr) -> string { return (s as *Shape).route }
 s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
 s_selected(s: ptr) -> bool { return (s as *Shape).selected }
+s_name(s: ptr) -> string { return (s as *Shape).name }
 
 // The kinds given a centre and one size.
 is_sized(kind: string) -> bool {
@@ -298,6 +301,7 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.route = "straight"
     s.arrow = "none"
     s.selected = false
+    s.name = ""
     if kind == "circle" || kind == "ellipse" { s.fill = "#f07333" }
     if kind == "triangle" { s.fill = "#2ea666" }
     if kind == "diamond" { s.fill = "#a855f7" }
@@ -1071,13 +1075,47 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, stroke, width, opacity, text, font, rx, arrow, route, angle" }
+prop_names() -> string { return "fill, stroke, width, opacity, text, font, rx, arrow, route, angle, name" }
+
+// Whether text can be an object's name: a letter or _ first, then
+// letters, digits, _ . and -, at most 64, and not starting shape-, which
+// is how every object's number is written.
+name_ok(text: string) -> bool {
+    len = string.length(text)
+    if len == 0 || len > 64 { return false }
+    for (i = 0; i < len; i++) {
+        c = string.char_at(text, i)
+        letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+        rest = (c >= 48 && c <= 57) || c == 46 || c == 45
+        if !letter && !(rest && i > 0) { return false }
+    }
+    return string.starts_with(string.to_lower(text), "shape-") != 1
+}
+
+// The object named `name`, 0 when there is none.
+named(doc: ptr, name: string) -> int {
+    d = doc as *Doc
+    if name == "" { return 0 }
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        if at(d, i).name == name { return at(d, i).id }
+    }
+    return 0
+}
+
+// The id an object is written with in a file: its name when it has one,
+// otherwise shape-N.
+written_id(sp: ptr) -> string {
+    s = sp as *Shape
+    if s.name != "" { return s.name }
+    return id_text(s.id)
+}
 
 // Set one property from text. The properties: fill and stroke (a colour:
 // none, #rgb, #rrggbb or a name), width (the stroke's), opacity (0..1),
 // text (a text's words, or a label on a box or connector), font (its
 // size), rx (a rect's corner radius), arrow (none, start, end, both; on
-// lines and connectors), route (straight, elbow; on connectors), angle.
+// lines and connectors), route (straight, elbow; on connectors), angle,
+// and name (an id of the user's own, kept in the file; empty for none).
 // Returns (error, understood): understood is false for a property or a
 // value that makes no sense, true when the drawing said no.
 set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
@@ -1135,6 +1173,11 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     } else if prop == "angle" {
         if !numeric { return "angle takes a number", false }
         return rotate(d, id, n), true
+    } else if prop == "name" {
+        if value != "" && !name_ok(value) { return "a name starts with a letter, then letters, digits, _ . or -, and not with shape-", false }
+        other = named(d, value)
+        if value != "" && other != 0 && other != id { return "${id_text(other)} is already named ${value}", true }
+        s.name = string.copy(value)
     } else {
         return "the properties are ${prop_names()}", false
     }
@@ -1168,6 +1211,7 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "arrow" { return s.arrow, true }
     if prop == "route" { return s.route, true }
     if prop == "angle" { return geom.num(s.angle), true }
+    if prop == "name" { return s.name, true }
     if prop == "parent" { return ref_text(s.parent), true }
     if prop == "from" { return ref_text(s.from), true }
     if prop == "to" { return ref_text(s.to), true }
@@ -1284,6 +1328,43 @@ backward(doc: ptr, id: int) -> string {
     return ""
 }
 
+// Put an object somewhere else in the order, and in or out of groups:
+// "behind" or "above" another (one place back or forward of it, in its
+// group if it is in one), or "into" a group, in front of its members.
+// A group left with no member goes.
+place(doc: ptr, id: int, how: string, anchor: int) -> string {
+    d = doc as *Doc
+    i = index_of(d, id)
+    ai = index_of(d, anchor)
+    if i < 0 { return "no ${id_text(id)}" }
+    if ai < 0 { return "no ${id_text(anchor)}" }
+    if how != "behind" && how != "above" && how != "into" { return "place takes behind, above or into" }
+    s = at(d, i)
+    a = at(d, ai)
+    if id == anchor { return "a shape is not placed by itself" }
+    if inside(d, a, id) { return "a group is not placed within itself" }
+    if how == "into" && a.kind != "group" { return "${id_text(anchor)} is not a group" }
+    was = s.parent
+    to = ai
+    if how != "behind" { to = block_end(d, ai) }
+    parent = a.parent
+    if how == "into" { parent = anchor }
+    hi = block_end(d, i)
+    if to != i && to != hi { shuffle(d, i, hi, to) }
+    if s.parent != parent {
+        s.parent = parent
+        touch(d)
+    }
+    if was != 0 && was != parent {
+        left = false
+        for (k = 0; k < list.list_size(d.shapes); k++) {
+            if at(d, k).parent == was { left = true }
+        }
+        if !left { remove(d, was) }
+    }
+    return ""
+}
+
 // Whether `ids` (an intarr) has `id` among its first `n`.
 among(ids: ptr, n: int, id: int) -> bool {
     for (i = 0; i < n; i++) {
@@ -1391,6 +1472,7 @@ copy_shape(s: *Shape) -> *Shape {
     c.route = s.route
     c.arrow = s.arrow
     c.selected = s.selected
+    c.name = s.name
     return c
 }
 
@@ -1416,6 +1498,7 @@ duplicate(doc: ptr, id: int, dx: float, dy: float) -> (int, string) {
             for (k = i; k < hi; k++) {
                 c = copy_shape(at(d, k))
                 c.selected = false
+                c.name = "" // a name is one object's
                 c.id = first + (k - i)
                 // References within the copy point at the copies.
                 if k > i { c.parent = renumber(d, c.parent, i, hi, first) }
@@ -1549,6 +1632,17 @@ select_add(doc: ptr, id: int) -> string {
     s = find(d, id)
     if s == null { return "no ${id_text(id)}" }
     s.selected = true
+    look(d)
+    return ""
+}
+
+// Select an object that is not selected, and the other way about: what
+// a click with shift held does.
+select_toggle(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null { return "no ${id_text(id)}" }
+    s.selected = !s.selected
     look(d)
     return ""
 }
@@ -1785,6 +1879,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
         out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
     }
     out = "${out},\"angle\":${geom.num(s.angle)}"
+    if s.name != "" { out = "${out},\"name\":\"${s.name}\"" }
     if s.text != "" { out = "${out},\"text\":${quoted(s.text)}" }
     if s.parent != 0 { out = "${out},\"parent\":\"${id_text(s.parent)}\"" }
     if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }

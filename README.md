@@ -137,7 +137,8 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 - **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
   is a vector diagramming tool (shapes, lines, paths, text, connectors
   that follow what they join, groups, a back-to-front order, undo; any SVG
-  opened, SVG saved), built with aether-ui and painted with its AeVG, that
+  opened, SVG saved; an icon strip, a properties overlay and a tree-table
+  of the objects), built with aether-ui and painted with its AeVG, that
   embeds the compiled library. Scripts query and change all of it.
   `draw --port:draw flow.svg` opens it,
   listening for Rexx at port `draw` (40406) with the key in `DRAW_KEY`;
@@ -474,16 +475,29 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 79 specs (40 for the drawing
-and its commands, 13 for the pointer and buttons, 20 for SVG, 6 for the
-painted pixels), 18 remote session and protocol specs, and 66 process
-checks with Draw headless; `make draw-window-test` drives Draw's window
-through aether-ui's test driver under Xvfb, 30 checks, Open, Save as and
-Export among them. All of these pass on 0.1023.0, Linux x86_64 (Ubuntu
-24.04, GTK 4.14), against aether-ui ef0f45c (2026-12-25). On macOS arm64
-`make remote-test` last passed before Open, Save as, Export and
-`SVG('selection')` were added (77 specs, 64 process checks, aether-ui
-a595c744), and `make draw-window-test` has not been run (it needs Xvfb). With sae and spraedsheet built beside this checkout,
+**Examples.** `make remote-test` runs Draw's 105 specs (47 for the drawing
+and its commands, 15 for the pointer, 9 for settings, properties and the
+Objects table's rows, 22 for SVG, 6 for the painted pixels, 6 for the
+commands, icons and tree-table as painted), 18 remote session and protocol
+specs, and 69 process checks with Draw headless; `make draw-window-test`
+drives Draw's window through aether-ui's test driver, 70 checks over three
+starts (the icon strip and popups, the pointer, the properties overlay and
+Objects table; Open, Save as and Export; the menu bar). All of these pass
+on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+aether-ui ef0f45c (2026-12-25). Nothing of the icon strip, the menus by
+setting, names, the properties overlay or the Objects table has been run on
+macOS or Windows. What was measured there is the version before this
+one (79 specs, 66 process checks, 30 window checks): all passing on macOS
+arm64, the window test on the real AppKit window, and on CachyOS (GTK
+4.24), with the native Open and Save dialogs checked by hand on macOS
+only. On Windows 11 (MSYS2) the Makefile builds and the engine's 628
+native specs pass, `make test` failing one Python case (`number_text`:
+MinGW's `pow(10, 300)` is a few ulps off); of that earlier version the
+window's 30 checks passed and `make remote-test` failed 1 remote spec and
+4 process checks (the time limit reached before the step limit, and native
+paths where the expected text had the shell's). The tests now allow for
+both, which has not been run on Windows, and a courier path there still
+mixes `\` and `/` in one expected line. With sae and spraedsheet built beside this checkout,
 `make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
 that change.
 

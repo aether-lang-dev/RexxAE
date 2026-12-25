@@ -18,7 +18,8 @@
 //
 // and no further: gradients and patterns (painted grey), <use>, <image>,
 // clipping, masks, filters, <style> sheets and text on a path are left
-// out, and load says how many of which. A text's own words come before
+// out, and load says how many of which. An element's id is kept as the
+// object's name. A text's own words come before
 // its tspans' (see words_of). Objects are numbered afresh.
 import std.floatarr
 import std.intarr
@@ -221,8 +222,16 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if label != "" { doc.set_prop(L.d, id, "text", label) }
     arrow = parser.node_attr(node, "data-arrow")
     if arrow != "" { doc.set_prop(L.d, id, "arrow", arrow) }
-    name = parser.node_attr(node, "id")
-    if name != "" { map.map_put(L.ids, name, string.from_int(id)) }
+    remember(L, id, parser.node_attr(node, "id"))
+}
+
+// An element's id: what connectors in the file call it, and, unless it is
+// one of Draw's own shape-N, the object's name here. Of two elements with
+// one id, the first keeps it.
+remember(L: *Load, id: int, given: string) {
+    if given == "" || map.map_has(L.ids, given) == 1 { return }
+    map.map_put(L.ids, given, string.from_int(id))
+    if doc.name_ok(given) { doc.set_prop(L.d, id, "name", given) }
 }
 
 // ---- shapes -------------------------------------------------------------------
@@ -510,8 +519,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
             intarr.intarr_free(ids)
             if why == "" {
                 made = "${gid} "
-                name = parser.node_attr(node, "id")
-                if name != "" { map.map_put(L.ids, name, string.from_int(gid)) }
+                remember(L, gid, parser.node_attr(node, "id"))
             }
         }
         string.string_array_free(parts)

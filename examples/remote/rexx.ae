@@ -279,7 +279,7 @@ submit(d: *Drive, session: @keep ptr, source: string) -> (ptr, int) {
             rexxae.rexxae_destroy(next)
             return session, 1
         }
-        if status == 1 { println(string.from_cstr(rexxae.rexxae_text(next))) }
+        if status == 1 { io.stdout_write("${string.from_cstr(rexxae.rexxae_text(next))}\n") }
         if status == 2 { command(d, next) }
         if status == 4 { function_call(d, next) }
         steps = steps + 1
@@ -332,7 +332,7 @@ print_all(said: ptr) {
     i = 0
     while i < json.json_array_size(said) {
         line, _e = json.get_string(json.json_array_get_raw(said, i))
-        println(line)
+        io.stdout_write("${line}\n")
         i = i + 1
     }
 }
@@ -378,7 +378,7 @@ const LOCAL_HELP = "Each line is Rexx, run here: variables stay here until :rese
 // stdin fails.
 local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
     prompt = io.is_terminal(0) && io.is_terminal(1)
-    if prompt { println("Rexx, run here, line by line; :help for more") }
+    if prompt { io.stdout_write("Rexx, run here, line by line; :help for more\n") }
     block = ""
     in_block = false
     while true {
@@ -392,7 +392,7 @@ local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
         }
         if eof && line == "" {
             if in_block { io.stderr_write("error: unfinished block discarded; use :run to run it\n") }
-            if prompt { println("") }
+            if prompt { io.stdout_write("\n") }
             return session, 0
         }
         command = string.trim(line)
@@ -410,7 +410,7 @@ local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
             if !in_block { io.stderr_write("error: no block; use :begin first\n") }
             else { text = block; in_block = false; block = "" }
         } else if command == ":help" {
-            println(LOCAL_HELP)
+            io.stdout_write("${LOCAL_HELP}\n")
         } else if command == ":reset" {
             fresh = new_session()
             if fresh == null { io.stderr_write("error: no new session could be made\n") }
@@ -431,7 +431,7 @@ local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
         if text != "" {
             code = 0
             session, code = submit(d, session, text)
-            if code != 0 && code != 1 { println("EXIT ${code}") }
+            if code != 0 && code != 1 { io.stdout_write("EXIT ${code}\n") }
         }
     }
 }

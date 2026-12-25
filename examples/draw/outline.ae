@@ -1,0 +1,128 @@
+// The drawing as a tree of rows, for the window's Objects table: the
+// front-most object first, as layer lists have it, a group's members
+// under it and indented. This file says which rows there are, which row
+// a point is on, and what dropping one row on another does to the
+// drawing; treeview.ae paints it, and nothing here knows about windows.
+import std.intarr
+import std.string
+import examples.draw.doc
+
+exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, what, called, ROW, ABOVE, INTO, BEHIND)
+
+const ROW: float = 20.0   // a row's height
+const ABOVE = 0           // the zones of a row a drop can land in
+const INTO = 1
+const BEHIND = 2
+
+struct Outline {
+    shut: string   // the collapsed groups' numbers, a space each side of each
+}
+
+new() -> ptr {
+    o = heap.new(Outline)
+    o.shut = " "
+    return o
+}
+
+free(outline: ptr) { heap.free(outline as *Outline) }
+
+// Whether a group's members are hidden.
+collapsed(outline: ptr, id: int) -> bool {
+    return string.index_of((outline as *Outline).shut, " ${id} ") >= 0
+}
+
+// Hide a group's members, or show them again.
+toggle(outline: ptr, id: int) {
+    o = outline as *Outline
+    if collapsed(o, id) { o.shut = string.replace_all(o.shut, " ${id} ", " ") }
+    else { o.shut = "${o.shut}${id} " }
+}
+
+// How many groups an object is in.
+depth(d: ptr, id: int) -> int {
+    n = 0
+    s = doc.shape(d, id)
+    while s != null && doc.s_parent(s) != 0 && n < 1000 {
+        n = n + 1
+        s = doc.shape(d, doc.s_parent(s))
+    }
+    return n
+}
+
+// Add the rows of the objects whose group is `parent` (0 for none),
+// front-most first, each group followed by its members unless collapsed.
+// Returns how many rows `out` now holds.
+gather(o: *Outline, d: ptr, parent: int, out: ptr, n: int) -> int {
+    at = n
+    for (i = doc.count(d) - 1; i >= 0; i--) {
+        s = doc.nth(d, i)
+        if doc.s_parent(s) == parent {
+            intarr.intarr_set_raw(out, at, doc.s_id(s))
+            at = at + 1
+            if doc.s_kind(s) == "group" && !collapsed(o, doc.s_id(s)) { at = gather(o, d, doc.s_id(s), out, at) }
+        }
+    }
+    return at
+}
+
+// The rows, top to bottom, as the objects' numbers: an intarr the caller
+// frees.
+rows(outline: ptr, d: ptr) -> ptr {
+    all = intarr.intarr_new_raw(doc.count(d))
+    n = gather(outline as *Outline, d, 0, all, 0)
+    out = intarr.intarr_new_raw(n)
+    for (i = 0; i < n; i++) { intarr.intarr_set_raw(out, i, intarr.intarr_get_raw(all, i)) }
+    intarr.intarr_free(all)
+    return out
+}
+
+// The row a height `y` down the table is in (0-based), -1 above the first.
+// It may be past the last row: the caller knows how many there are.
+row_at(y: float) -> int {
+    if y < 0.0 { return -1 }
+    return (y / ROW) as int
+}
+
+// Which part of its row `y` is in: the top third (a drop there puts the
+// dragged object above this one, in front of it), the middle (into it, if
+// it is a group), or the bottom third (behind it).
+zone_at(y: float) -> int {
+    within = y - (row_at(y) * 1.0) * ROW
+    if within < ROW / 3.0 { return ABOVE }
+    if within < ROW * 2.0 / 3.0 { return INTO }
+    return BEHIND
+}
+
+// What an object is, for its row's first column: its kind and number.
+what(d: ptr, id: int) -> string {
+    s = doc.shape(d, id)
+    if s == null { return "" }
+    return "${doc.s_kind(s)} ${id}"
+}
+
+// What an object is called, for its row's second column: its name, and
+// its label or words, whichever it has.
+called(d: ptr, id: int) -> string {
+    s = doc.shape(d, id)
+    if s == null { return "" }
+    name = doc.s_name(s)
+    words = doc.s_text(s)
+    if name != "" && words != "" { return "${name}: ${words}" }
+    return "${name}${words}"
+}
+
+// Drop the object `moved` on the row of `target`, in `zone`: one step for
+// undo. Above and behind put it next to the target, in the target's group
+// if it is in one; into makes it a member when the target is a group, and
+// otherwise is taken as above. Returns "" or why not.
+drop(d: ptr, moved: int, target: int, zone: int) -> string {
+    t = doc.shape(d, target)
+    if t == null { return "no ${doc.id_text(target)}" }
+    how = "above"
+    if zone == BEHIND { how = "behind" }
+    if zone == INTO && doc.s_kind(t) == "group" { how = "into" }
+    doc.begin(d)
+    why = doc.place(d, moved, how, target)
+    doc.commit(d)
+    return why
+}

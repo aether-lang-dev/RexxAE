@@ -82,6 +82,10 @@ ifeq ($(UNAME_S),Darwin)
 LIBEXT := dylib
 RPATH := @loader_path
 endif
+# MSYS2 (MINGW64_NT-..., MSYS_NT-...): a native Windows ae names its library .dll.
+ifneq ($(filter MINGW% MSYS%,$(UNAME_S)),)
+LIBEXT := dll
+endif
 LIB := build/librexxae.$(LIBEXT)
 
 .PHONY: repl reference-audit containment all aether-lib binary-test test spec parity inventory check-inventory tracking check-tracking memcheck clean
@@ -300,9 +304,10 @@ remote-test: remote
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/draw/draw
 
-# The window itself, through aether-ui's test driver on a virtual display:
-# buttons pressed, shapes dragged, the saved SVG read back. Rebuilds Draw
-# with the driver compiled in. Needs xvfb-run and python3; exits 3 without.
+# The window itself, through aether-ui's test driver: buttons pressed,
+# shapes dragged, the saved SVG read back. On a virtual display on Linux
+# (xvfb-run), the real one on macOS and Windows. Rebuilds Draw with the
+# driver compiled in. Needs python3; exits 3 where it cannot run.
 draw-window-test: build/rexx
 	$(MAKE) -B build/draw/draw AETHER_UI_WITH_DRIVER=1
 	sh tools/test_draw_window.sh build/draw/draw

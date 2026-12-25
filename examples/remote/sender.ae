@@ -51,6 +51,8 @@ script_text(source: string) -> (string, string) {
 
 const REPL_HELP = "Each line is Rexx, run in this session: variables last until :reset or :quit.\n  = EXPR           SAY EXPR\n  :value EXPR      the expression's value, as JSON\n  :command TEXT    one command to the application, no Rexx\n  :load FILE       a whole script into the session\n  :begin ... :run  several lines as one script (:cancel drops them)\n  :reset           forget the session's variables\n  :help, :quit"
 
+// A line to stdout, written at once: errors go to stderr unbuffered, so a
+// buffered SAY would come out after an error that followed it.
 out(text: string) { io.stdout_write("${text}\n") }
 
 // Rexx typed at a prompt (or piped in), each line or block sent to the
@@ -153,7 +155,7 @@ main_from(first: int) -> int {
     link, err = client.open_port(port, key)
     if err != "" { io.stderr_write("${err}\n"); return 1 }
     defer client.close(link)
-    print_line = | text: string | { println(text) }
+    print_line = | text: string | { out(text) }
     if lone != "" {
         script, terr = script_text(lone)
         if terr != "" { io.stderr_write("${terr}\n"); return 1 }
@@ -193,9 +195,9 @@ main_from(first: int) -> int {
         if op != "" {
             how, exit_code, reason, value = client.exchange(link, op, text, print_line)
             if how != client.OK { io.stderr_write("${reason}\n"); return 1 }
-            if op == "value" { println(value) }
+            if op == "value" { out(value) }
             if op == "command" {
-                if exit_code == 0 { println(value) } else { io.stderr_write("${reason}\n") }
+                if exit_code == 0 { out(value) } else { io.stderr_write("${reason}\n") }
             }
             code = exit_code
         }

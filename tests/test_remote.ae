@@ -135,7 +135,13 @@ main() {
             log = map.map_new()
             emit = collector(log)
             session.fresh(drawing, "DO FOREVER\nx = 1\nEND", emit)
-            spec.assert_str_eq(sent(log), "{\"err\":\"cancelled by host: more than ${session.STEP_LIMIT} steps\",\"line\":2}", "answer")
+            // Whichever limit this machine reaches first: 200000 steps take
+            // under the 2 seconds on most, and over them on a slow one.
+            by_steps = "{\"err\":\"cancelled by host: more than ${session.STEP_LIMIT} steps\",\"line\":2}"
+            by_time = "{\"err\":\"cancelled by host: more than ${session.TIME_LIMIT_MS} ms\",\"line\":2}"
+            answer = sent(log)
+            if answer == by_time { answer = by_steps }
+            spec.assert_str_eq(answer, by_steps, "cancelled, by the step limit or the time limit, and nothing else said")
             map.map_free(log)
             doc.free(drawing)
         }

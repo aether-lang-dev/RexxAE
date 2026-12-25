@@ -253,8 +253,9 @@ is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 - `make remote-test`: those specs, the remote session specs, and the
   process tests with Draw headless
   ([tools/test_remote.sh](../../tools/test_remote.sh)).
-- `make draw-window-test`: the window itself, on a virtual display
-  (`xvfb-run`), through aether-ui's test driver: buttons pressed, shapes
+- `make draw-window-test`: the window itself, on a virtual display on
+  Linux (`xvfb-run`) and the real one on macOS and Windows, through
+  aether-ui's test driver: buttons pressed, shapes
   placed, dragged, connected, grouped and undone, and the saved SVG read
   back; then Open, Save as and Export, their file dialogs answered by the
   driver (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer?kind=open|save&value=PATH`) ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).

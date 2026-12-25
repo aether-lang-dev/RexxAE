@@ -160,6 +160,9 @@ for name, source, output in json.loads(Path(__file__).with_name('select_cases.js
 for name, source, output in json.loads(Path(__file__).with_name('parse_cases.json').read_text()):
     CASES.append(('parse_' + name, source, output, [], 0))
 
+for name, source, output in json.loads(Path(__file__).with_name('pipe_cases.json').read_text()):
+    CASES.append(('pipe_' + name, source, output, [], 0))
+
 for row in json.loads(Path(__file__).with_name('reference_migration.json').read_text()):
     CASES.append(('migration_' + row['name'], row['source'], row['latest_output'], row.get('latest_commands', []), 0))
 
@@ -194,6 +197,12 @@ HOST_CASES = [
                        functions=[['TESTHOST', 1, 1]], replies=[10, 20, 30])),
     ('host_control', dict(source="LET a = [1, true]\nLET input = {\"ready\": true}\nLET config = TESTHOST(a, input)\nIF JSON_GET(config, 'continue') THEN DO\nDO i = 1 TO 2\nLET n = TESTHOST(i)\nSAY n\nEND\nEND",
                          functions=[['TESTHOST', 1, 2]], replies=[{'continue': True}, 10, 20])),
+    ('pipe_host_bare', dict(source="LET r = 'ab' |> TESTHOST\nSAY r", functions=[['TESTHOST', 1, 3]], replies=['X'])),
+    ('pipe_host_arguments', dict(source="LET r = 'ab' |> TESTHOST(1)\nSAY r", functions=[['TESTHOST', 1, 3]], replies=['X'])),
+    ('pipe_host_placeholders', dict(source="LET r = 'ab' |> testhost(_, 'c', _)\nSAY r", functions=[['TESTHOST', 1, 3]], replies=['X'])),
+    ('pipe_host_both_sides', dict(source="LET r = TESTHOST(0) |> TESTHOST(TESTHOST(1), _)\nSAY r",
+                                  functions=[['TESTHOST', 1, 3]], replies=['a', 'b', 'c'])),
+    ('pipe_host_then_builtin', dict(source="LET r = 'ab' |> TESTHOST |> UPPER\nSAY r", functions=[['TESTHOST', 1, 3]], replies=['x'])),
     ('python_host_harness', dict(source=Path(__file__).resolve().parents[1].joinpath('examples/host.rexx').read_text(),
                                 functions=[['TESTHOST', 2, 2], ['TESTADD', 2, 2], ['TESTREPORT', 0, 0]],
                                 replies=[{'continue': True, 'echo': [[1, True], {'message': 'hello'}]}, 3, 4, 5,
@@ -203,6 +212,17 @@ HOST_CASES = [
 
 for name, expression, expected in json.loads(Path(__file__).with_name('function_cases.json').read_text()):
     CASES.append(('function_' + name, 'LET ANSWER = ' + expression + '\nSAY ANSWER', [expected], [], 0))
+
+
+# Pipes both engines refuse: RexxJS's "Pipe operator |> expects a function on
+# the right side, but got ...", RexxAE's "pipe operator |> expects a function
+# on the right side", raised when the pipe is evaluated.
+PIPE_ERRORS = [
+    "LET r = 'abc' |> 5\nSAY r",
+    "LET r = 'ab' |> LENGTH * 2\nSAY r",
+    "LET r = -3 |> ABS + 1\nSAY r",
+    "LET r = 'ab' |> LENGTH + 'cd' |> LENGTH\nSAY r",
+]
 
 
 def reference_revision(root):
@@ -418,6 +438,36 @@ class EngineTests(unittest.TestCase):
         print(f'Compared {len(programs)} programs against RexxJS {reference_revision(args.oracle)}')
 
 
+    def test_pipe_errors(self):
+        for source in PIPE_ERRORS:
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(RuntimeError, 'pipe operator \\|> expects a function on the right side'):
+                    run(source)
+        if args.oracle:
+            result = subprocess.run(
+                ['node', str(Path(__file__).with_name('oracle.cjs')), args.oracle, '--capture-errors'],
+                input=json.dumps(PIPE_ERRORS), text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for source, reference in zip(PIPE_ERRORS, json.loads(result.stdout)):
+                with self.subTest(reference=source):
+                    self.assertIn('Pipe operator |> expects a function on the right side', reference.get('error', ''))
+
+    def test_pipe_to_an_internal_routine_calls_neither(self):
+        # Neither engine calls a label as a function (docs/rexxjs-tracking.md,
+        # "Internal function call of a label"), and a pipe is a function call:
+        # RexxAE refuses the unknown function; RexxJS sends the clause to the
+        # default ADDRESS environment. The routine runs in neither.
+        source = "LET r = 'ab' |> twice\nSAY r\nEXIT\ntwice:\nSAY 'routine ran'\nRETURN 'no'"
+        with self.assertRaisesRegex(RuntimeError, 'unknown or unavailable function: TWICE'):
+            run(source)
+        if args.oracle:
+            result = subprocess.run(
+                ['node', str(Path(__file__).with_name('oracle.cjs')), args.oracle],
+                input=json.dumps([source]), text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)[0], dict(output=['host-result'], commands=[['default', None]], exit=0))
+
+
 class CancelTests(unittest.TestCase):
     def test_cancel_from_another_thread_interrupts_one_long_step(self):
         ctx = create(b'DO i = 1 TO 2000000000\nx = i\nEND\nSAY "done"')
@@ -493,6 +543,25 @@ class TraceTests(unittest.TestCase):
             (3, '     3 *-* n = 2'), (3, '       >>>   "2"'),
             (4, "     4 *-* 'add' n"), (4, '       >>>   "add 2"'),
             ('CMD', 'add 2'), (4, '       +++ RC(4)')])
+
+    def test_pipe_continuation_is_one_clause(self):
+        ctx = create(b"TRACE R\nr = 'ab'\n  |> UPPER\n\n  -- a note\n  |> REVERSE /* c */\nSAY r")
+        self.addCleanup(destroy, ctx)
+        self.assertEqual(set_trace(ctx, b'N'), 0)
+        seen = []
+        while True:
+            status = step(ctx, 100)
+            if status == 6:
+                seen.append((line(ctx), text(ctx).decode()))
+            elif status == 1:
+                seen.append(('SAY', text(ctx).decode()))
+            elif status == 0:
+                break
+            else:
+                self.fail(f'status {status}: {error(ctx)}')
+        self.assertEqual(seen, [
+            (2, "     2 *-* r = 'ab' |> UPPER |> REVERSE"), (2, '       >>>   "BA"'),
+            (7, '     7 *-* SAY r'), (7, '       >>>   "BA"'), ('SAY', 'BA')])
 
     def test_options_checked(self):
         ctx = create(b'SAY 1')

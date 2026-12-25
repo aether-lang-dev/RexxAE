@@ -118,5 +118,53 @@ main() {
             }
         }
     }
+    spec.describe(fw, "the pipe operator |>") {
+        spec.it("suspends on a host function either side of the pipe, the piped value first") callback {
+            ctx = engine.rexxae_create("LET r = TESTHOST(1) |> TESTHOST(TESTHOST(2), _, _)\nSAY r")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_register_function(ctx, "TESTHOST", 1, 3), 0, "registered")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 4, "the piped value's call")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_arguments_json(ctx)), "[1]", "evaluated first")
+            spec.assert_eq(engine.rexxae_reply_value(ctx, "\"a\"", ""), 0, "reply")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 4, "the other argument's call")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_arguments_json(ctx)), "[2]", "then the arguments in order")
+            spec.assert_eq(engine.rexxae_reply_value(ctx, "\"b\"", ""), 0, "reply")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 4, "the call on the right")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_arguments_json(ctx)), "[\"b\",\"a\",\"a\"]", "each _ takes the one value")
+            spec.assert_eq(engine.rexxae_reply_value(ctx, "\"done\"", ""), 0, "reply")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 1, "output")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "done", "the call's result")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 0, "terminated")
+        }
+        spec.it("continues a clause on a line starting |>, past blank and comment lines") callback {
+            ctx = engine.rexxae_create("LET r = ' ab '\n  |> STRIP\n\n  -- a note\n  |> UPPER\nSAY r")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 1, "output")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "AB", "both functions applied")
+            spec.assert_eq(engine.rexxae_line(ctx), 6, "lines still counted: SAY is line 6")
+        }
+        spec.it("fails, when evaluated, on anything but a function on the right") callback {
+            sources = ["SAY 'ok'\nLET r = 'abc'\n  |> 5", "LET r = 'ab' |> LENGTH * 2", "LET r = 'ab' |> 'UPPER'"]
+            i = 0
+            while i < 3 {
+                c = engine.rexxae_create(sources[i])
+                status = engine.rexxae_step(c, 100)
+                if i == 0 {
+                    spec.assert_eq(status, 1, "runs until the pipe is evaluated")
+                    status = engine.rexxae_step(c, 100)
+                }
+                spec.assert_eq(status, -1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_error(c)), "pipe operator |> expects a function on the right side", "why")
+                engine.rexxae_destroy(c)
+                i = i + 1
+            }
+        }
+        spec.it("calls no internal routine, as a function call does not") callback {
+            ctx = engine.rexxae_create("LET r = 'ab' |> twice\nEXIT\ntwice:\nARG s\nRETURN s s")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "error")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_error(ctx)), "unknown or unavailable function: TWICE", "why")
+        }
+    }
     return spec.run_summary(fw)
 }

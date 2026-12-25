@@ -319,6 +319,13 @@ port_call(ctx: ptr, args: ptr) -> ptr {
 }
 
 call(ctx: ptr, expr: ptr, depth: int) -> ptr {
+    // A pipe's value, where _ placed it among the arguments, comes first.
+    piped = state.field(expr, "piped")
+    if piped != null {
+        first = run(ctx, piped, depth + 1)
+        if first == null { return null }
+        json.json_free(first)
+    }
     name = state.text(expr, "name")
     dynamic = state.text(expr, "dynamic")
     if dynamic != "" {
@@ -497,6 +504,13 @@ run_uncached(ctx: ptr, expr: ptr, depth: int) -> ptr {
         return result
     }
     if op == "call" { return call(ctx, expr, depth) }
+    if op == "pipe_error" {
+        value = run(ctx, state.field(expr, "value"), depth + 1)
+        if value == null { return null }
+        json.json_free(value)
+        state.fail(ctx, "pipe operator |> expects a function on the right side")
+        return null
+    }
     if op == "binary" { return binary(ctx, expr, depth) }
     if op == "unary" {
         value = run(ctx, state.field(expr, "right"), depth + 1)

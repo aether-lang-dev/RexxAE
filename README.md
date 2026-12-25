@@ -354,6 +354,15 @@ Supported now:
 - Numbers print as JavaScript prints a double (the shortest text that reads
   back the same), as RexxJS does; `**` groups left to right.
 - Positional/nested calls and recognized named scalar arguments.
+- RexxJS's pipe: `value |> F(args)` is `F(value, args)`, `value |> F` is
+  `F(value)`, and a bare `_` argument takes the value in its place instead
+  (`'na' |> POS('banana', _)`); named arguments stay named. It binds more
+  loosely than arithmetic and more tightly than concatenation and
+  comparisons, groups left to right, and a line starting `|>` continues the
+  clause. The right side is a builtin or host function (a label is not
+  called as a function, in either engine); anything else is an error when
+  evaluated. Data-first builtins such as `POS(string, needle)` exist so that
+  this composes.
 - Labeled routines with optional PROCEDURE/EXPOSE, CALL (including dynamic
   targets), RETURN, RESULT, ARG() and simple ARG/PARSE ARG argument binding.
   Routine calls preserve pending expressions across host requests and
@@ -426,26 +435,26 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 560 native
+**Totals.** On the supported core compiler, `make test` runs 564 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
 20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
-compares 588 programs, including host-call arguments/results, with RexxJS
+compares 630 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Twenty-four documented differences are pinned in
+Twenty-nine documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: twenty compatibility differences, most of
+separately, not counted as parity: twenty-five compatibility differences, most of
 them suspected RexxJS bugs listed in
 [rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and four RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
 ADDRESS environment. The same 183 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
-surfaces protect the containment contract. Linux validation (x86_64 Ubuntu
-22.04, with Valgrind) was last run on 0.1002.0; on 0.1023.0 `make test`
-and `make parity` pass on macOS arm64, where there is no Valgrind.
+surfaces protect the containment contract. On 0.1023.0, `make memcheck`
+passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
+`make parity` pass on macOS arm64, where there is no Valgrind.
 
 **Examples.** `make remote-test` runs Draw's 77 specs (40 for the drawing
 and its commands, 13 for the pointer and buttons, 18 for SVG, 6 for the
@@ -453,8 +462,9 @@ painted pixels), 18 remote session and protocol specs, and 61 process
 checks with Draw headless; `make draw-window-test` drives Draw's window
 through aether-ui's test driver under Xvfb, 17 checks. These pass on
 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14), against aether-ui
-f37794e; they have not been run on macOS since Draw became a diagramming
-tool (2026-12-25). With sae and spraedsheet built beside this checkout,
+f37794e; `make remote-test` also passes on 0.1023.0, macOS arm64, against
+aether-ui a595c744 (2026-12-25), and `make draw-window-test` has not been
+run on macOS (it needs Xvfb). With sae and spraedsheet built beside this checkout,
 `make remote-sheet-test` adds 11, last run on 0.1020.0, macOS arm64, before
 that change.
 

@@ -1180,7 +1180,8 @@
   "expect": [
    "ABC"
   ],
-  "corpus": "\\|>"
+  "corpus": "\\|>",
+  "note": "value |> F(args) is F(value, args); a bare name is called with the value alone, a bare _ argument takes it instead, named arguments stay named. Looser than arithmetic, tighter than concatenation and comparisons; a line starting |> continues the clause. Cases in tests/pipe_cases.json; RexxJS misreads a pipe in IF conditions and blank-separated CALL arguments (rexxjs-suggestions.md item 13)."
  },
  {
   "area": "I/O and host",

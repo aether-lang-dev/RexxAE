@@ -180,6 +180,26 @@ Pinned: `exit_unless_message_expression`.
 - `BASE64_ENCODE` throws on a character above U+00FF (node's `btoa`);
   encoding the UTF-8 bytes, as RexxAE does, would accept any text.
 
+### 13. The pipe `|>` outside LET
+
+```rexx
+IF 'ab' |> LENGTH = 2 THEN SAY 'yes'   /* RexxAE: yes; RexxJS: nothing (false) */
+CALL work 'ab' |> UPPER                /* RexxAE: one argument, AB; RexxJS: three, ab |> UPPER */
+```
+
+`parseCondition` in `parser.js` (around line 2062) splits a condition at its
+first comparison operator by regular expression, and its character class
+takes the `>` of `|>`, so the pipe is cut in two (parenthesized or not);
+skip `|>` there as `splitTopLevelLogical` already does. Blank-separated CALL
+arguments do not count `|>` as an operator, so the pipe and its function name
+become arguments. And `mergePipeContinuationLines` joins a `|>` line to the
+text of the line before it before comments are read: a comment line between
+two pipe lines ends the chain (the `|>` line after it is dropped), and a
+trailing `--` comment on the line before swallows the pipe. RexxAE reads
+comments as blanks there. Pinned: `pipe_in_if_condition`,
+`pipe_call_blank_arguments`, `pipe_comment_line`, `pipe_trailing_comment`
+(and `pipe_in_say`, item 2).
+
 ## What RexxJS could take from RexxAE
 
 - `PARSE UPPER`, `PARSE LOWER` and `PARSE PULL` (classic): RexxJS sends these

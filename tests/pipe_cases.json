@@ -1,0 +1,263 @@
+[
+  [
+    "bare_name",
+    "LET r = 'abc' |> UPPER\nSAY r",
+    [
+      "ABC"
+    ]
+  ],
+  [
+    "bare_name_lowercase",
+    "LET r = 'abc' |> upper\nSAY r",
+    [
+      "ABC"
+    ]
+  ],
+  [
+    "no_blanks",
+    "LET r = 'ab'|>UPPER\nSAY r",
+    [
+      "AB"
+    ]
+  ],
+  [
+    "variable_on_left",
+    "LET s = 'ab'\nLET r = s |> UPPER\nSAY r",
+    [
+      "AB"
+    ]
+  ],
+  [
+    "extra_arguments",
+    "LET r = 'hello world' |> SUBSTR(1, 5)\nSAY r",
+    [
+      "hello"
+    ]
+  ],
+  [
+    "data_first_pos",
+    "LET r = 'banana' |> POS('na', 4)\nSAY r",
+    [
+      "5"
+    ]
+  ],
+  [
+    "placeholder",
+    "LET r = 'na' |> POS('banana', _)\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "placeholder_first",
+    "LET r = '  x ' |> STRIP(_, 'L')\nSAY '[' || r || ']'",
+    [
+      "[x ]"
+    ]
+  ],
+  [
+    "placeholder_number",
+    "LET r = 3 |> COPIES('ab', _)\nSAY r",
+    [
+      "ababab"
+    ]
+  ],
+  [
+    "placeholder_over_variable_named_underscore",
+    "LET _ = 2\nLET r = 'ab' |> COPIES(_, 3)\nSAY r",
+    [
+      "ababab"
+    ]
+  ],
+  [
+    "named_argument",
+    "LET r = 'banana' |> POS(needle='na')\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "chain",
+    "LET r = '  abc  ' |> STRIP |> UPPER |> LENGTH\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "chain_with_arguments",
+    "LET r = 'x' |> UPPER |> LEFT(3, '.')\nSAY r",
+    [
+      "X.."
+    ]
+  ],
+  [
+    "typed_value",
+    "LET a = ['b','a'] |> ARRAY_LENGTH\nSAY a",
+    [
+      "2"
+    ]
+  ],
+  [
+    "function_on_left",
+    "LET r = ABS(-2) |> MAX(5)\nSAY r",
+    [
+      "5"
+    ]
+  ],
+  [
+    "continuation_lines",
+    "LET r = 'abc'\n  |> UPPER\n  |> REVERSE\nSAY r",
+    [
+      "CBA"
+    ]
+  ],
+  [
+    "continuation_past_blank_line",
+    "LET r = 'ab' |> UPPER\n\n  |> REVERSE\nSAY r",
+    [
+      "BA"
+    ]
+  ],
+  [
+    "looser_than_addition",
+    "LET r = 1 + 2 |> ABS\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "looser_than_multiplication",
+    "LET r = 2 * 3 |> ABS\nSAY r",
+    [
+      "6"
+    ]
+  ],
+  [
+    "looser_than_power",
+    "LET r = 2 ** 3 |> ABS\nSAY r",
+    [
+      "8"
+    ]
+  ],
+  [
+    "unary_minus_on_left",
+    "LET r = -3 |> ABS\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "tighter_than_comparison",
+    "LET r = 'ab' |> LENGTH = 2\nSAY r",
+    [
+      "1"
+    ]
+  ],
+  [
+    "tighter_than_comparison_greater",
+    "LET r = 'ab' |> LENGTH > 1\nSAY r",
+    [
+      "1"
+    ]
+  ],
+  [
+    "comparison_on_left",
+    "LET r = 3 > 'ab' |> LENGTH\nSAY r",
+    [
+      "1"
+    ]
+  ],
+  [
+    "tighter_than_concat_after",
+    "LET r = 'ab' |> UPPER || 'c'\nSAY r",
+    [
+      "ABc"
+    ]
+  ],
+  [
+    "tighter_than_concat_before",
+    "LET r = 'x' || 'ab' |> UPPER\nSAY r",
+    [
+      "xAB"
+    ]
+  ],
+  [
+    "tighter_than_blank_concat_after",
+    "LET r = 'ab' |> UPPER 'c'\nSAY r",
+    [
+      "AB c"
+    ]
+  ],
+  [
+    "tighter_than_blank_concat_before",
+    "LET r = 'x' 'ab' |> UPPER\nSAY r",
+    [
+      "x AB"
+    ]
+  ],
+  [
+    "chain_then_concat",
+    "LET r = 'abc' |> SUBSTR(2) |> UPPER || '!'\nSAY r",
+    [
+      "BC!"
+    ]
+  ],
+  [
+    "inside_function_argument",
+    "LET r = LENGTH('ab' |> UPPER)\nSAY r",
+    [
+      "2"
+    ]
+  ],
+  [
+    "inside_parentheses",
+    "LET r = ('ab' |> UPPER) || 'c'\nSAY r",
+    [
+      "ABc"
+    ]
+  ],
+  [
+    "bare_assignment",
+    "x = 'ab' |> UPPER\nSAY x",
+    [
+      "AB"
+    ]
+  ],
+  [
+    "assigned_comparison_in_if",
+    "LET ok = 'ab' |> LENGTH = 2\nIF ok THEN SAY 'yes'",
+    [
+      "yes"
+    ]
+  ],
+  [
+    "do_range_bound",
+    "DO i = 1 TO 'abc' |> LENGTH\nSAY i\nEND",
+    [
+      "1",
+      "2",
+      "3"
+    ]
+  ],
+  [
+    "routine_returns_pipe",
+    "CALL work\nSAY RESULT\nEXIT\nwork:\nRETURN 'ab' |> UPPER",
+    [
+      "AB"
+    ]
+  ],
+  [
+    "routine_argument_parenthesized",
+    "CALL work ('ab' |> UPPER)\nEXIT\nwork:\nARG s\nSAY s\nRETURN",
+    [
+      "AB"
+    ]
+  ],
+  [
+    "routine_arguments_with_commas",
+    "CALL work 'ab' |> LOWER, 2\nEXIT\nwork:\nPARSE ARG s, n\nSAY s n\nRETURN",
+    [
+      "ab 2"
+    ]
+  ]
+]

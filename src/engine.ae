@@ -598,7 +598,8 @@ trace_event_(ctx: ptr) -> int {
     return 6
 }
 // The clause starting at `at`: to its ; or line end, outside quotes,
-// joining lines a trailing comma continues, without a trailing comment.
+// joining lines a trailing comma continues, and the lines starting |> that
+// continue it (past blank and comment lines), without comments.
 clause_text_(ctx: ptr, at: int) -> string {
     source = map.map_get_raw(ctx, "source")
     n = string.length(source)
@@ -617,10 +618,17 @@ clause_text_(ctx: ptr, at: int) -> string {
             quote = c
         } else if c == 59 {
             break
-        } else if (c == 45 && d == 45) || (c == 47 && d == 47) || (c == 47 && d == 42) {
-            break
-        } else if c == 10 {
-            if last != 44 { break }
+        } else if c == 10 || (c == 45 && d == 45) || (c == 47 && d == 47) || (c == 47 && d == 42) {
+            pipe = lex.pipe_next(source, n, i)
+            if pipe >= 0 {
+                // A blank joins the |> that continues the clause.
+                part = string.trim(string.substring(source, start, i))
+                if part != "" { text = string.concat(text, string.concat(part, " ")) }
+                start = pipe
+                i = pipe
+                continue
+            }
+            if c != 10 || last != 44 { break }
             // A continued line: the comma goes, a blank joins the lines.
             part = string.trim(string.substring(source, start, i))
             text = string.concat(text, string.concat(string.substring(part, 0, string.length(part) - 1), " "))

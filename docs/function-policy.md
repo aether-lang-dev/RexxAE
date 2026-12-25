@@ -107,7 +107,9 @@ Current restrictions and behavior:
   is a local implementation limit, not a complete script memory quota.
 - Duplicate named arguments, unknown aliases, malformed argument lists and
   mixed positional/named calls are diagnosed. Arbitrary named-parameter
-  combinations are not established as compatible. Typed and registered host
+  combinations are not established as compatible. A pipe into a named call
+  (`'banana' |> POS(needle='na')`) puts the value first, positionally, as
+  RexxJS does. Typed and registered host
   functions currently use positional arguments. Parenthesized and
   unparenthesized named calls are distinct parser paths and need fixtures
   when extended.
@@ -116,7 +118,8 @@ Current restrictions and behavior:
 
 ## Compatibility findings that tests preserve
 
-- POS is data-first (`POS(haystack, needle)`), unlike classic Rexx's order.
+- POS is data-first (`POS(haystack, needle)`), unlike classic Rexx's order,
+  so that it composes with the pipe (`text |> POS('svg')`).
 - SUBSTR starts at one; SUBSTRING starts at zero. Both inherit JavaScript
   substring's endpoint swapping when given a negative length.
 - INT is Math.floor: `INT(-1.2)` gives `-2`. Rounding ties go toward positive

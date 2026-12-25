@@ -264,6 +264,71 @@
     "reason": "RexxAE finds a positional item by JavaScript's SameValueZero. RexxJS's positional converter for ARRAY_INCLUDES and ARRAY_INDEXOF loses the item (a named item= works). A suspected RexxJS bug in parameter-converter.js."
   },
   {
+    "name": "pipe_in_if_condition",
+    "source": "IF 'ab' |> LENGTH = 2 THEN SAY 'yes'\nELSE SAY 'no'",
+    "native_output": [
+      "yes"
+    ],
+    "reference_output": [
+      "no"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxJS reads an IF condition by splitting it at its first comparison operator, and the > of |> is taken for one ('ab' | > LENGTH = 2), so the condition is false; a parenthesized pipe is split the same way. RexxAE parses the condition as an expression: (('ab' |> LENGTH) = 2). Assign the pipe first (LET ok = 'ab' |> LENGTH = 2, then IF ok) for shared syntax."
+  },
+  {
+    "name": "pipe_call_blank_arguments",
+    "source": "CALL work 'ab' |> UPPER\nEXIT\nwork:\nLET n = ARG()\nLET a = ARG(1)\nSAY n a\nRETURN",
+    "native_output": [
+      "1 AB"
+    ],
+    "reference_output": [
+      "3 ab"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxJS's blank-separated CALL arguments do not count |> as an operator, so it passes three arguments ('ab', '|>', UPPER). RexxAE treats |> as it treats any standalone operator in a CALL tail: the whole tail is one expression. Parenthesize the pipe or separate arguments with commas for shared syntax."
+  },
+  {
+    "name": "pipe_comment_line",
+    "source": "LET r = 'ab' |> UPPER\n-- a note\n  |> REVERSE\nSAY r",
+    "native_output": [
+      "BA"
+    ],
+    "reference_output": [
+      "AB"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxJS merges a line starting |> into the line before it only across blank lines, by text, before comments are read; after a comment line the |> line stands alone and is dropped. RexxAE's lexer treats comments as blanks, so the chain continues past a comment line."
+  },
+  {
+    "name": "pipe_trailing_comment",
+    "source": "LET r = 'ab' -- a note\n  |> UPPER\nSAY r",
+    "native_output": [
+      "AB"
+    ],
+    "reference_output": [
+      "ab"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxJS appends the |> line to the text of the line before, so a trailing -- comment there swallows the pipe. RexxAE ends the comment at the line end and continues the clause with the |> line."
+  },
+  {
+    "name": "pipe_in_say",
+    "source": "SAY 'ab' |> UPPER",
+    "native_output": [
+      "AB"
+    ],
+    "reference_output": [
+      "ab |> UPPER"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "RexxJS's SAY prints the text of an expression without a function call instead of evaluating it (docs/rexxjs-tracking.md, 'SAY evaluates an arithmetic expression'); a pipe to a bare name is no call there. RexxAE evaluates SAY's expression. Assign the pipe with LET for shared syntax."
+  },
+  {
     "name": "extension_cron_valid",
     "kind": "rexxae_extension",
     "source": "LET x = CRON_VALID('0 0 * * *')\nSAY x",

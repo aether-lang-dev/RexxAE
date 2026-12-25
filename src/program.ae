@@ -71,9 +71,11 @@ precedence(ctx: ptr) -> int {
     if op == "&" || op == "|" || op == "&&" { return 1 }
     if op == "=" || op == "==" || op == "!=" || op == "<>" || op == "\\=" || op == "\\==" || op == "<" || op == ">" || op == "<=" || op == ">=" { return 2 }
     if op == "||" { return 3 }
-    if op == "+" || op == "-" { return 4 }
-    if op == "*" || op == "/" || op == "%" { return 5 }
-    if op == "**" { return 6 }
+    // RexxJS's pipe: looser than arithmetic, tighter than concatenation.
+    if op == "|>" { return 4 }
+    if op == "+" || op == "-" { return 5 }
+    if op == "*" || op == "/" || op == "%" { return 6 }
+    if op == "**" { return 7 }
     return 0
 }
 stopped(ctx: ptr, stops: string) -> bool {
@@ -122,6 +124,66 @@ call_node(ctx: ptr, name: string, parens: bool, depth: int) -> ptr {
     return state.take_ptr(&result)
 }
 
+// Whether a call argument is the pipe placeholder: a bare _.
+placeholder_(item: ptr) -> bool {
+    value = state.field(item, "value")
+    return state.text(value, "op") == "var" && state.text(value, "name") == "_"
+}
+
+// value |> F(a, b) is F(value, a, b), value |> F is F(value), and a bare _
+// argument takes the value in its place instead (RexxJS's PIPE_OP); named
+// arguments stay named. The result is an ordinary call, so builtins, host
+// functions and suspension need nothing new. Where _ placed the value, the
+// call keeps a copy as "piped" (the same node ids, so one evaluation serves
+// every copy) to evaluate first, as RexxJS does. Anything else on the right
+// fails when evaluated. Consumes both trees.
+pipe_(ctx: ptr, value: ptr, target: ptr) -> ptr {
+    defer json.json_free(value)
+    defer json.json_free(target)
+    op = state.text(target, "op")
+    if op == "var" || (op == "call" && state.text(target, "bare") == "") {
+        result = node(ctx, "call")
+        args = json.arr()
+        if op == "var" {
+            json.set(result, "name", json.str(string.to_upper(state.text(target, "name"))))
+            item = json.obj()
+            json.set(item, "value", values.clone(value))
+            json.push(args, item)
+        } else {
+            json.set(result, "name", json.str(state.text(target, "name")))
+            nodes = state.field(target, "args")
+            count = json.json_array_size(nodes)
+            placed = false
+            i = 0
+            while i < count {
+                if placeholder_(json.json_array_get_raw(nodes, i)) { placed = true }
+                i = i + 1
+            }
+            if !placed {
+                item = json.obj()
+                json.set(item, "value", values.clone(value))
+                json.push(args, item)
+            } else { json.set(result, "piped", values.clone(value)) }
+            i = 0
+            while i < count {
+                old = json.json_array_get_raw(nodes, i)
+                item = json.obj()
+                name = state.text(old, "name")
+                if name != "" { json.set(item, "name", json.str(name)) }
+                if placeholder_(old) { json.set(item, "value", values.clone(value)) }
+                else { json.set(item, "value", values.clone(state.field(old, "value"))) }
+                json.push(args, item)
+                i = i + 1
+            }
+        }
+        json.set(result, "args", args)
+        return result
+    }
+    result = node(ctx, "pipe_error")
+    json.set(result, "value", values.clone(value))
+    return result
+}
+
 expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
     if depth > 64 { state.fail(ctx, "expression nesting limit exceeded"); return literal(ctx, values.string_value("")) }
     kind = state.integer(ctx, "kind")
@@ -138,10 +200,13 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         left = literal(ctx, values.string_value(token))
         lex.next(ctx)
     } else if kind == 1 && (address_terms || string.to_upper(token) != "NOT") {
+        // On a pipe's right a name alone is the function: UPPER 'c' there
+        // is UPPER, then 'c' concatenated to its result.
+        piped = string.contains(stops, "$PIPE") != 0
         lex.next(ctx)
         if !address_terms && lex.symbol(ctx, "(") { left = call_node(ctx, token, true, depth) }
-        else if !address_terms && named(ctx) && string.string_try_float(token) == 0 && (builtins.known(string.to_upper(token)) || string.contains(stops, "$NAMED") == 0) { left = call_node(ctx, token, false, depth) }
-        else if !address_terms && builtins.known(string.to_upper(token)) && state.integer(ctx, "blank") != 0 && !stopped(ctx, stops) && (state.integer(ctx, "kind") == 1 || state.integer(ctx, "kind") == 2) {
+        else if !address_terms && !piped && named(ctx) && string.string_try_float(token) == 0 && (builtins.known(string.to_upper(token)) || string.contains(stops, "$NAMED") == 0) { left = call_node(ctx, token, false, depth) }
+        else if !address_terms && !piped && builtins.known(string.to_upper(token)) && state.integer(ctx, "blank") != 0 && !stopped(ctx, stops) && (state.integer(ctx, "kind") == 1 || state.integer(ctx, "kind") == 2) {
             left = node(ctx, "call")
             json.set(left, "name", json.str(string.to_upper(token)))
             json.set(left, "bare", json.str(token))
@@ -195,7 +260,7 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         left = node(ctx, "unary")
         json.set(left, "operator", json.str(string.to_upper(token)))
         lex.next(ctx)
-        json.set(left, "right", expression(ctx, 7, depth + 1, stops))
+        json.set(left, "right", expression(ctx, 8, depth + 1, stops))
     } else {
         state.fail(ctx, "expected expression")
         left = literal(ctx, values.string_value(""))
@@ -214,6 +279,11 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         if p == 0 || p < minimum { break }
         if address_terms && !implicit && op != "||" { break }
         if !implicit { lex.next(ctx) }
+        if op == "|>" {
+            target = expression(ctx, p + 1, depth + 1, string.concat(stops, " $PIPE "))
+            left = pipe_(ctx, state.take_ptr(&left), target)
+            continue
+        }
         // Every binary operator, ** included, groups left to right
         // (2 ** 3 ** 2 is 64, as in classic Rexx and RexxJS).
         next_min = p + 1

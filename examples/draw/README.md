@@ -159,6 +159,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'add line 10 10 110 60'`, `'add polyline X Y X Y ...'`, `'add polygon X Y X Y X Y ...'` | Lines through points. |
 | `'add path M 10 200 C 40 150 80 250 110 200 Z'` | A path: SVG's absolute `M L C Q Z`, each with its letter. |
 | `'add text 200 300 Hello, world'` | Text, its left and top at X Y. |
+| `'add svg 100 200 80 40 0 0 20 10 <circle cx="5" cy="5" r="5"/>'` | SVG kept as it is: a box on the page (left, top, width, height), the markup's viewBox, then the markup. `'get 4 markup'` and `'get 4 view'` read it back. |
 | `'connect shape-1 shape-2'`, `'connect 1 2 elbow'` | A connector between two objects, from edge to edge. It follows them, and goes when one of them is deleted. |
 | `'move shape-3 200 150'`, `'nudge shape-3 10 -5'` | Its centre moved to X Y, or by DX DY. A group moves with its members. |
 | `'resize shape-3 60'`, `'resize shape-3 120 60'` | One size both ways, or a width and height, about its centre. |
@@ -259,7 +260,7 @@ parser, path normalizer and transform parser, the front of its SVG loader;
 where that loader paints the elements, Draw makes objects of them:
 
 - `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path` and
-  `text` each become an object; a `<g>` holding two or more becomes a group;
+  `text` each become an object that is edited; a `<g>` holding two or more becomes a group;
 - any path, relative commands and arcs included, comes down to `M L C Z`;
 - `transform` is applied: a moved, scaled or turned shape stays a shape
   (the turn becomes its angle), a skewed or flipped one becomes a path;
@@ -269,12 +270,27 @@ where that loader paints the elements, Draw makes objects of them:
 - an element's `id` becomes the object's name (of two with one id, the
   first keeps it).
 
-Not kept, and said on stderr and the status line when a file has them
-(`left out: 2 image, 1 use`): gradients and patterns (painted grey),
-`<use>`, `<image>`, clipping, masks, filters, `<style>` sheets and text on
-a path. Stroke dashes, caps and joins, fill rules and fonts are not kept
-either, without a note. A text's box is estimated, since the drawing
-cannot measure a font, and a text's own words come before its `<tspan>`s'.
+What the drawing has no words for is **kept whole**, as an `svg` object:
+an `<image>`, a `<use>`, and any element painted with a gradient or
+pattern, clipped, masked or filtered. The object holds that element's
+markup with the definitions it uses and the transform and paint it
+inherited, in a box on the page where AeVG's bounds put it. It is painted
+by AeVG's own SVG loader, and it is moved, sized (keeping its
+proportions), turned, ordered, grouped, connected, named and made fainter
+like any object; its inside is not edited, and it keeps its own look. It
+is saved as a nested `<svg>` with its own `viewBox`, so the file reads back
+the same and other viewers show it. Opening says how many
+(`2 kept whole, not editable inside`).
+
+Left out, and said on stderr and the status line: what cannot be placed
+(an `<image>` with no size, a `<use>` of nothing) and text on a path.
+A gradient a shape only inherits from its group is painted grey. Stroke
+dashes, caps and joins, fill rules and fonts are not kept on shapes that
+are edited, without a note, and `<style>` sheets apply only inside objects
+kept whole. An image AeVG cannot draw (a file beside the SVG, say) shows
+nothing in Draw and is still saved. A text's box is estimated, since the
+drawing cannot measure a font, and a text's own words come before its
+`<tspan>`s'.
 
 ## The plain text file
 
@@ -294,8 +310,9 @@ triangle 300 100 50
 
 Not in this version: adding or removing points with the pointer (the
 `point` command does), freehand drawing,
-panning (zoom is about the page's centre), dashed strokes, gradients,
-images, and layers by name (the back-to-front order and groups stand in).
+panning (zoom is about the page's centre), dashed strokes, making a
+gradient or placing an image in Draw (those in an opened SVG are kept
+whole), and layers by name (the back-to-front order and groups stand in).
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The

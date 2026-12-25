@@ -239,6 +239,37 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "SVG kept whole") {
+        spec.it("keeps what the drawing has no words for as an svg object, where it was") callback {
+            d = read("<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><defs><linearGradient id='g'><stop offset='0' stop-color='#f00'/><stop offset='1' stop-color='#00f'/></linearGradient><clipPath id='c'><circle cx='250' cy='60' r='30'/></clipPath><rect id='tile' width='20' height='20' fill='#0a0'/></defs><rect id='grad' x='20' y='20' width='100' height='60' fill='url(#g)'/><rect x='200' y='20' width='100' height='80' fill='#fa0' clip-path='url(#c)'/><g transform='translate(20,150)'><use id='u' href='#tile' x='10' y='10'/><rect x='60' y='0' width='30' height='30' fill='purple'/></g><image x='300' y='200' width='40' height='30' href='nowhere.png'/></svg>")
+            spec.assert_str_eq("${said(d, "get grad")} ${said(d, "get 2")} ${said(d, "get u")} ${said(d, "get 6")}", "0|svg 70 50 100 60| 0|svg 250 60 100 80| 0|svg 40 170 20 20| 0|svg 320 215 40 30|", "a gradient fill, a clipped rect, a <use> (moved by its group and its x and y), an image: each a box on the page")
+            spec.assert_str_eq("${said(d, "get 4")} ${said(d, "get 5 kind")} ${said(d, "get u parent")}", "0|rect 95 165 30 30| 0|group| 0|shape-5|", "what is beside them is edited as ever, and groups hold both")
+            spec.assert_true(string.contains(said(d, "get grad markup"), "<linearGradient id=\"g\">") == 1 && string.contains(said(d, "get grad markup"), "<rect fill=\"url(#g)\" height=\"60\" id=\"grad\" width=\"100\" x=\"20\" y=\"20\"/>") == 1, "its markup is the element and the definitions it may use")
+            spec.assert_true(string.contains(said(d, "get u markup"), "<use href=\"#tile\" id=\"u\" x=\"10\" y=\"10\"/>") == 1 && string.contains(said(d, "get u markup"), "transform=\"matrix(1 0 0 1 20 150)\"") == 1, "with the transform it inherited")
+            spec.assert_str_eq(said(d, "get grad view"), "0|20 20 100 60|", "and the box that markup fills")
+            doc.free(d)
+        }
+        spec.it("writes an svg object as a nested <svg>, and reads the file back the same") callback {
+            d = read("<svg width='400' height='300'><defs><linearGradient id='g'><stop offset='0' stop-color='#f00'/></linearGradient></defs><rect id='grad' x='20' y='20' width='100' height='60' fill='url(#g)'/><rect x='200' y='200' width='20' height='20'/></svg>")
+            said(d, "move grad 200 100")
+            said(d, "resize grad 200 120")
+            said(d, "set grad opacity 0.5")
+            out = svgout.text(d)
+            spec.assert_true(string.contains(out, "  <svg id=\"grad\" data-kind=\"svg\" x=\"100\" y=\"40\" width=\"200\" height=\"120\" viewBox=\"20 20 100 60\" opacity=\"0.5\"><defs><linearGradient id=\"g\">") == 1, "its box on the page, its own viewBox, then its markup")
+            e = read(out)
+            spec.assert_str_eq(svgout.text(e), out, "read and written again, the same file")
+            spec.assert_str_eq("${said(e, "get grad")} ${said(e, "get grad opacity")} ${said(e, "count")}", "0|svg 200 100 200 120| 0|0.5| 0|2|", "the object where it was put")
+            said(e, "rotate grad 30")
+            turned = svgout.text(e)
+            spec.assert_true(string.contains(turned, "  <g data-part-of=\"grad\" transform=\"rotate(30 200 100)\"><svg id=\"grad\"") == 1, "a turn is written on a <g> around it")
+            f = read(turned)
+            spec.assert_str_eq("${said(f, "get grad")} ${said(f, "get grad angle")} ${said(f, "count")}", "0|svg 200 100 200 120| 0|30| 0|2|", "and read back as its angle")
+            spec.assert_str_eq(svgout.text(f), turned, "the same file again")
+            doc.free(d)
+            doc.free(e)
+            doc.free(f)
+        }
+    }
     spec.describe(fw, "reading any SVG") {
         spec.it("makes an object of each basic shape, with its paint") callback {
             d = read("<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100'><rect x='10' y='20' width='30' height='40' rx='4' fill='red' stroke='#000' stroke-width='2'/><circle cx='100' cy='50' r='10'/><ellipse cx='150' cy='50' rx='20' ry='10' fill='none' stroke='blue'/><line x1='0' y1='0' x2='10' y2='10' stroke='green'/><polyline points='0,90 10,80 20,90' fill='none' stroke='black'/><polygon points='50,90 60,80 70,90'/></svg>")
@@ -299,10 +330,10 @@ main() {
             spec.assert_str_eq("${said(d, "get 2 text")} ${said(d, "get 2 x")}", "0|one three two| 0|200|", "on one line, centred on its anchor: its own words, then its tspans'")
             doc.free(d)
         }
-        spec.it("says what it left out, and paints what it cannot keep grey") callback {
-            spec.assert_str_eq(loading("<svg width='100' height='100'><defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect width='10' height='10' fill='url(#g)'/><image href='a.png' width='5' height='5'/><use href='#x'/><image href='b.png'/><title>t</title><rect width='5' height='5' display='none'/></svg>"), "|left out: 2 image, 1 use; 1 gradient or pattern paints shown grey", "counted by kind; definitions, titles and hidden shapes are not shapes")
-            d = read("<svg width='100' height='100'><rect width='10' height='10' fill='url(#g)'/><rect width='0' height='10'/></svg>")
-            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1 fill")}", "0|1| 0|#888888|", "grey; a rect with no width draws nothing")
+        spec.it("says what it left out, and what it kept whole") callback {
+            spec.assert_str_eq(loading("<svg width='100' height='100'><defs><linearGradient id='g'><stop offset='0'/></linearGradient></defs><rect width='10' height='10' fill='url(#g)'/><image href='a.png' width='5' height='5'/><use href='#x'/><image href='b.png'/><title>t</title><rect width='5' height='5' display='none'/></svg>"), "|left out: 1 use, 1 image; 2 kept whole, not editable inside", "an image with no size and a <use> of nothing cannot be placed; definitions, titles and hidden shapes are not shapes")
+            d = read("<svg width='100' height='100'><g fill='url(#g)'><rect width='10' height='10'/></g><rect width='0' height='10'/></svg>")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1 kind")} ${said(d, "get 1 fill")}", "0|1| 0|rect| 0|#888888|", "a gradient only inherited from a group is painted grey; a rect with no width draws nothing")
             doc.free(d)
         }
         spec.it("refuses what is not SVG, leaving the drawing empty") callback {

@@ -80,7 +80,7 @@ main() {
     }
     spec.describe(fw, "the icons, drawn with AeVG") {
         spec.it("has an icon for every cell of the strip and every kind of object, each with something drawn") callback {
-            names = "${menus.strip(0)} ${menus.strip(1)} square circle triangle diamond rect ellipse line polyline polygon path text connector group"
+            names = "${menus.strip(0)} ${menus.strip(1)} square circle triangle diamond rect ellipse line polyline polygon path text connector group svg"
             parts = string.split(names, " ")
             blank = ""
             for (i = 0; i < string.string_array_size(parts); i++) {

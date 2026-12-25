@@ -10,6 +10,7 @@
 //   data-from-side, data-to-side                  the sides it uses, when told
 //   data-part-of="shape-N"  an element drawn for another object (its label,
 //                           an arrow head): shown by viewers, skipped on reading
+//   <svg data-kind="svg">   SVG the drawing keeps whole (doc.ae's svg kind)
 //
 // Nothing here knows about files or windows.
 import std.floatarr
@@ -100,6 +101,14 @@ element(d: ptr, s: ptr, pad: string) -> string {
         out = "${pad}${head(s, kind)} points=\"${geom.pts_text(doc.s_pts(s))}\""
     } else if kind == "path" {
         out = "${pad}${head(s, "path")} d=\"${doc.path_d(s)}\""
+    } else if kind == "svg" {
+        // Kept SVG: a nested <svg> whose viewBox is fitted to the box. A
+        // turn goes on a <g> around it, where every viewer honours it.
+        inner = "${head(s, "svg")} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${doc.s_view(s)}\""
+        if doc.s_opacity(s) != 1.0 { inner = "${inner} opacity=\"${n(doc.s_opacity(s))}\"" }
+        inner = "${inner}>${doc.s_markup(s)}</svg>"
+        if doc.s_angle(s) == 0.0 { return "${pad}${inner}\n" }
+        return "${pad}<g data-part-of=\"${doc.written_id(s)}\"${turn(s)}>${inner}</g>\n"
     } else if kind == "text" {
         return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" font-family=\"sans-serif\" font-size=\"${n(doc.s_font(s))}\"${paint(s)}${turn(s)}>${escape(doc.s_text(s))}</text>\n"
     } else if kind == "connector" {

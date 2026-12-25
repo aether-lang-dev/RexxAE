@@ -20,7 +20,7 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
     off = offscreen.offscreen(640, 420)
     node = offscreen.frame(off)
     paint.backdrop(node, 640.0, 420.0)
-    paint.picture(node, d, zoom, dx, dy)
+    paint.picture(node, d, zoom, dx, dy, paint.cache_new())
     if extras {
         paint.selection(node, d, zoom, dx, dy)
         paint.tags(node, d, zoom, dx, dy)
@@ -103,6 +103,28 @@ main() {
             spec.assert_str_eq(seen(off, 100, 100), PAGE, "the page shows through")
             r, _g, _b, _a = offscreen.pixel_at(off, 300, 100)
             spec.assert_true(r > 110 && r < 140, "half black over the page is grey")
+            doc.free(d)
+        }
+        spec.it("paints SVG kept whole through AeVG's loader, fitted to its box") callback {
+            d = doc.new()
+            command.run(d, "add svg 100 100 200 100 0 0 20 10 <defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/><stop offset='1' stop-color='#0000ff'/></linearGradient></defs><rect width='20' height='10' fill='url(#g)'/>")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            r, _g, b, _a = offscreen.pixel_at(off, 110, 150)
+            spec.assert_true(r > 200 && b < 60, "the gradient's red end, at the left of the box")
+            r2, _g2, b2, _a2 = offscreen.pixel_at(off, 290, 150)
+            spec.assert_true(r2 < 60 && b2 > 200, "its blue end, at the right")
+            spec.assert_str_eq(seen(off, 90, 150), PAGE, "nothing outside the box")
+            command.run(d, "move 1 400 300")
+            command.run(d, "resize 1 100 50")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off2, 150, 150), PAGE, "moved, it is gone from where it was")
+            r3, _g3, b3, _a3 = offscreen.pixel_at(off2, 355, 300)
+            spec.assert_true(r3 > 200 && b3 < 60, "and drawn smaller where it went")
+            command.run(d, "add svg 20 20 60 40 0 0 20 10 <nonsense")
+            off3 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off3, 50, 40), PAGE, "SVG that draws nothing paints nothing")
+            r4, _g4, b4, _a4 = offscreen.pixel_at(off3, 355, 300)
+            spec.assert_true(r4 > 200 && b4 < 60, "and the rest is painted as before")
             doc.free(d)
         }
         spec.it("paints through the view: zoomed and moved") callback {

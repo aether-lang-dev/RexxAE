@@ -15,10 +15,12 @@ keys(d: ptr, id: int) -> string {
     if s == null { return "" }
     kind = doc.s_kind(s)
     out = "id kind name"
-    if kind != "group" && !doc.is_points(kind) { out = "${out} text" }
+    plain = kind != "group" && kind != "svg"
+    if plain && !doc.is_points(kind) { out = "${out} text" }
     if kind != "connector" { out = "${out} x y w h angle" }
-    if kind != "group" { out = "${out} fill stroke width opacity" }
-    if kind != "group" && !doc.is_points(kind) { out = "${out} font" }
+    if plain { out = "${out} fill stroke width" }
+    if kind != "group" { out = "${out} opacity" }
+    if plain && !doc.is_points(kind) { out = "${out} font" }
     if kind == "rect" || kind == "square" { out = "${out} rx" }
     if kind == "line" || kind == "polyline" || kind == "connector" { out = "${out} arrow" }
     if kind == "connector" { out = "${out} route from from-side to to-side" }

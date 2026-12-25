@@ -137,8 +137,8 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 - **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
   is a vector diagramming tool (shapes, lines, paths, text, connectors
   that follow what they join, groups, a back-to-front order, undo; any SVG
-  opened, SVG saved; an icon strip, a properties overlay and a tree-table
-  of the objects), built with aether-ui and painted with its AeVG, that
+  opened, what it has no words for kept whole, SVG saved; an icon strip, a
+  properties overlay and a tree-table of the objects), built with aether-ui and painted with its AeVG, that
   embeds the compiled library. Scripts query and change all of it.
   `draw --port:draw flow.svg` opens it,
   listening for Rexx at port `draw` (40406) with the key in `DRAW_KEY`;
@@ -475,18 +475,19 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 114 specs (52 for the drawing
+**Examples.** `make remote-test` runs Draw's 119 specs (54 for the drawing
 and its commands, 17 for the pointer, 9 for settings, properties and the
-Objects table's rows, 23 for SVG, 6 for the painted pixels, 7 for the
+Objects table's rows, 25 for SVG, 7 for the painted pixels, 7 for the
 commands, icons and tree-table as painted), 18 remote session and protocol
-specs, and 69 process checks with Draw headless; `make draw-window-test`
-drives Draw's window through aether-ui's test driver, 76 checks over three
+specs, and 70 process checks with Draw headless; `make draw-window-test`
+drives Draw's window through aether-ui's test driver, 81 checks over three
 starts (the icon strip and popups, the pointer and keys, the properties
-overlay and Objects table; Open, Save as and Export; the menu bar). All of
-these pass on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb),
-against aether-ui ef0f45c (2026-12-25). Nothing of the icon strip, the
-menus by setting, names, the properties overlay, the Objects table, point
-handles, connector sides or canvas keys has been run on
+overlay and Objects table; Open, Save as, Export and SVG kept whole; the
+menu bar). All of these pass on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK
+4.14, under Xvfb), against aether-ui ef0f45c (2026-12-25). Nothing of the
+icon strip, the menus by setting, names, the properties overlay, the
+Objects table, point handles, connector sides, canvas keys or SVG kept
+whole has been run on
 macOS or Windows. What was measured there is the version before this
 one (79 specs, 66 process checks, 30 window checks): all passing on macOS
 arm64, the window test on the real AppKit window, and on CachyOS (GTK

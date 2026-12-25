@@ -202,6 +202,43 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "SVG kept whole") {
+        spec.it("is an object that is moved, sized, turned, ordered and named, and not looked into") callback {
+            d = three()
+            spec.assert_str_eq(said(d, "add svg 100 200 80 40 0 0 20 10 <circle cx='5' cy='5' r='5' fill='red'/>"), "0|shape-4|", "a box on the page, a viewBox, the SVG")
+            spec.assert_str_eq(said(d, "get 4"), "0|svg 140 220 80 40|", "an object like any other")
+            spec.assert_str_eq("${said(d, "get 4 markup")} ${said(d, "get 4 view")}", "0|<circle cx='5' cy='5' r='5' fill='red'/>| 0|0 0 20 10|", "its SVG, as given")
+            spec.assert_str_eq(said(d, "move 4 300 300"), "0||", "moved")
+            spec.assert_str_eq(said(d, "resize 4 160 80"), "0||", "sized")
+            spec.assert_str_eq(said(d, "rotate 4 45"), "0||", "turned")
+            spec.assert_str_eq(said(d, "set 4 opacity 0.5"), "0||", "made fainter")
+            spec.assert_str_eq(said(d, "set 4 name logo"), "0||", "named")
+            spec.assert_str_eq(said(d, "back logo"), "0||", "sent back")
+            spec.assert_str_eq("${said(d, "get logo")} ${said(d, "get logo z")} ${said(d, "get logo view")}", "0|svg 300 300 160 80| 0|1| 0|0 0 20 10|", "all taken; its own viewBox is as it was")
+            spec.assert_str_eq(said(d, "at 300 300"), "0|shape-4|", "pointed at by its box")
+            spec.assert_str_eq(said(d, "connect 1 logo"), "0|shape-5|", "joined by a connector")
+            spec.assert_str_eq(said(d, "duplicate logo"), "0|shape-6|", "copied")
+            spec.assert_str_eq(said(d, "get 6 markup"), "0|<circle cx='5' cy='5' r='5' fill='red'/>|", "with its SVG")
+            spec.assert_str_eq(doc.shape_json(d, 4), "{\"id\":\"shape-4\",\"kind\":\"svg\",\"x\":300,\"y\":300,\"size\":160,\"w\":160,\"h\":80,\"z\":1,\"angle\":45,\"name\":\"logo\"}", "SHAPES() gives its box and no paint of its own")
+            spec.assert_str_eq(said(d, "count svg"), "0|2|", "counted by kind")
+            doc.free(d)
+        }
+        spec.it("keeps its own look, and needs a box, a viewBox and some SVG") callback {
+            d = doc.new()
+            said(d, "add svg 100 200 80 40 0 0 20 10 <rect width='20' height='10'/>")
+            v = doc.edits(d)
+            spec.assert_str_eq(said(d, "set 1 fill red"), "4||an svg object keeps its own look; it is moved, sized, turned and named", "no fill of the drawing's")
+            spec.assert_str_eq(said(d, "set 1 text Hello"), "4||an svg object keeps its own look; it is moved, sized, turned and named", "no label")
+            spec.assert_str_eq(said(d, "add svg 100 200 80 40 0 0 20 10"), "8||add svg takes X Y W H, its viewBox as four numbers, then the SVG", "no SVG")
+            spec.assert_str_eq(said(d, "add svg 100 200 80 40 0 0 0 10 <rect/>"), "4||an svg object's viewBox is X Y W H, with a width and a height", "a viewBox with no width")
+            spec.assert_str_eq(said(d, "add svg 100 200 80 0 0 0 20 10 <rect/>"), "4||the width and height must be 1..4000", "a box with no height")
+            spec.assert_str_eq(said(d, "add svg 9000 200 80 40 0 0 20 10 <rect/>"), "4||the centre must be on the canvas, 0..640 by 0..420", "off the page")
+            spec.assert_str_eq(said(d, "get 1 d"), "8||no property 'd'", "it is not a path")
+            spec.assert_eq(doc.edits(d), v, "nothing changed")
+            spec.assert_str_eq(doc.text_savable(d), "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep shape-1, a svg", "not for the plain text file")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "names") {
         spec.it("gives an object an id of the user's own, which commands take as they take shape-N") callback {
             d = three()

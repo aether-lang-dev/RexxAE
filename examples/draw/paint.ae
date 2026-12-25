@@ -8,12 +8,13 @@
 // (x * zoom + dx, y * zoom + dy). Turned objects are painted as paths with
 // their points already turned, so nothing here leans on a transform.
 import std.floatarr
+import std.map
 import std.string
 import vg
 import examples.draw.doc
 import examples.draw.geom
 
-exports(picture, selection, tags, band, thread, backdrop, HANDLE)
+exports(picture, selection, tags, band, thread, backdrop, cache_new, HANDLE)
 
 const HANDLE: float = 8.0   // the side of a selection's resize handle, in canvas pixels
 const KAPPA: float = 0.5522847498
@@ -113,7 +114,38 @@ words(node: ptr, v: *View, x: float, y: float, size: float, text: string, colour
     vg.fill(t, colour)
 }
 
-// One object that is not a group.
+// The SVG documents svg objects hold, opened once each (AeVG reads one
+// into shapes it can draw at any size): the application keeps one cache
+// for as long as it paints. Nothing is taken out of it; a drawing's svg
+// objects are few.
+cache_new() -> ptr { return map.map_new() }
+
+// An svg object's markup as AeVG's loader has it, null when it has no size.
+opened(cache: ptr, s: ptr) -> ptr {
+    key = "${doc.s_view(s)}|${doc.s_markup(s)}"
+    if map.map_has(cache, key) == 1 { return map.map_get_raw(cache, key) }
+    read = vg.icon_open("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"${doc.s_view(s)}\">${doc.s_markup(s)}</svg>")
+    if read != null { map.map_put_raw(cache, key, read) }
+    return read
+}
+
+// An svg object: its own SVG, drawn by AeVG's loader, fitted to its box
+// and keeping its proportions. Markup the loader makes nothing of paints
+// nothing; the object is still there, selected by its box and listed in
+// the Objects table.
+kept(node: ptr, s: ptr, v: *View, cache: ptr) {
+    read = opened(cache, s)
+    if read == null { return }
+    left = doc.s_x(s) * v.zoom + v.dx
+    top = doc.s_y(s) * v.zoom + v.dy
+    wide = doc.s_w(s) * v.zoom
+    high = doc.s_h(s) * v.zoom
+    e = vg.icon(node, read, left, top, wide, high)
+    if doc.s_angle(s) != 0.0 { vg.transform(e, "rotate(${doc.s_angle(s)} ${left + wide / 2.0} ${top + high / 2.0})") }
+    if doc.s_opacity(s) != 1.0 { vg.opacity(e, doc.s_opacity(s)) }
+}
+
+// One object that is not a group or an svg object.
 object(node: ptr, d: ptr, s: ptr, v: *View) {
     kind = doc.s_kind(s)
     x = doc.s_x(s)
@@ -176,15 +208,17 @@ view(zoom: float, dx: float, dy: float) -> *View {
     return v
 }
 
-// The page and every object on it, back to front.
-picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
+// The page and every object on it, back to front. `cache` is the
+// application's, from cache_new.
+picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr) {
     v = view(zoom, dx, dy)
     page = vg.rect(node, dx, dy, doc.page_w(d) * zoom, doc.page_h(d) * zoom)
     vg.fill(page, "#fbfbf8")
     vg.stroke(page, "#cbd5e1", 1.0)
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
-        if doc.s_kind(s) != "group" { object(node, d, s, v) }
+        if doc.s_kind(s) == "svg" { kept(node, s, v, cache) }
+        else if doc.s_kind(s) != "group" { object(node, d, s, v) }
     }
     heap.free(v)
 }

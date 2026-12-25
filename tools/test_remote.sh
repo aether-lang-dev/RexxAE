@@ -262,6 +262,20 @@ check "get fill agrees, and a second run changes nothing" 0 "#ff2400 tomato
 0 shapes turned scarlet" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS DRAW 'get 3 fill'\" do 'a = RESULT' do \"ADDRESS DRAW 'get 7 fill'\" do 'SAY a RESULT' && \"$SVGSEND\" run \"$SCRIPTS/scarlet.rexx\""
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+printf '<svg width="300" height="200"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/></linearGradient></defs><rect id="sky" x="20" y="20" width="200" height="100" fill="url(#g)"/><use href="#sky" x="0" y="60"/></svg>' > "$WORK/kept.svg"
+"$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/kept.svg" > "$WORK/svg4.log" 2>&1 &
+SVG_PID=$!
+tries=0
+while ! grep -q 'listening' "$WORK/svg4.log" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -gt 50 ] && break; sleep 0.1
+done
+check "SVG the drawing has no words for is kept whole: a script moves it, reads its markup, and saves it as it came" 0 "svg 120 70 200 100
+svg 120 130 200 100
+its gradient is with it
+draw: $SHOWN/kept.svg: 2 kept whole, not editable inside
+2" -- \
+    sh -c "\"$SVGSEND\" do \"ADDRESS DRAW\" do \"'get sky'\" do 'SAY RESULT' do \"'get 2'\" do 'SAY RESULT' do \"'get sky markup'\" do \"IF INDEX(RESULT, '<linearGradient') > 0 THEN SAY 'its gradient is with it'\" do \"'nudge sky 10 0'\" do \"'save'\"; grep 'kept whole' \"$WORK/svg4.log\"; sleep 0.3; grep -c 'data-kind=\"svg\"' \"$WORK/kept.svg\""
+kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
 printf 'not a drawing\n' > "$WORK/bad.svg"
 check "a .svg file that is not SVG is refused, by name" 1 "draw: $SHOWN/bad.svg is not an SVG file: it has no <svg>" -- \
     "$APP" --port:"$SVGNAME" --auth:draw --headless "$WORK/bad.svg"

@@ -11,6 +11,8 @@
 //   square circle triangle diamond rect ellipse   a box: x, y, w, h
 //   text                                          a box sized from its text
 //   line polyline polygon path                    points
+//   svg                                           SVG the drawing has no words for (a
+//                                                 gradient, an image, a clip), kept whole in a box
 //   connector                                     joins two objects, and follows them
 //   group                                         holds other objects
 //
@@ -35,6 +37,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point,
+    add_svg, s_markup, s_view,
     begin, commit, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -48,6 +51,7 @@ const MAX_SIZE = 400
 const MAX_SPAN: float = 4000.0 // the widest a rect, ellipse or page may be
 const MAX_POINTS = 20000       // in one line, polygon or path
 const MAX_TEXT = 500           // characters in a text or a label
+const MAX_MARKUP = 2000000     // characters of SVG in one svg object
 const UNDO_DEPTH = 100
 
 struct Shape {
@@ -75,6 +79,8 @@ struct Shape {
     selected: bool
     from_side: string // where a connector leaves and arrives: auto, left,
     to_side: string   // right, top, bottom or center
+    markup: string // an svg object's content: the elements, and the definitions they use
+    view: string   // and its viewBox, "X Y W H", fitted to the box
     name: string   // an id of the user's own, "" for none; saved as the SVG id
 }
 
@@ -258,6 +264,8 @@ s_route(s: ptr) -> string { return (s as *Shape).route }
 s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
 s_selected(s: ptr) -> bool { return (s as *Shape).selected }
 s_name(s: ptr) -> string { return (s as *Shape).name }
+s_markup(s: ptr) -> string { return (s as *Shape).markup }
+s_view(s: ptr) -> string { return (s as *Shape).view }
 s_from_side(s: ptr) -> string { return (s as *Shape).from_side }
 s_to_side(s: ptr) -> string { return (s as *Shape).to_side }
 
@@ -273,7 +281,7 @@ is_points(kind: string) -> bool {
 }
 
 kind_known(kind: string) -> bool {
-    return is_box(kind) || is_points(kind) || kind == "text" || kind == "connector" || kind == "group"
+    return is_box(kind) || is_points(kind) || kind == "text" || kind == "connector" || kind == "group" || kind == "svg"
 }
 
 kinds_text() -> string {
@@ -310,6 +318,8 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.arrow = "none"
     s.selected = false
     s.name = ""
+    s.markup = ""
+    s.view = ""
     if kind == "circle" || kind == "ellipse" { s.fill = "#f07333" }
     if kind == "triangle" { s.fill = "#2ea666" }
     if kind == "diamond" { s.fill = "#a855f7" }
@@ -390,6 +400,44 @@ add_box(doc: ptr, kind: string, x: float, y: float, w: float, h: float) -> (int,
     s.w = w
     s.h = h
     return keep(d, s), ""
+}
+
+// Add a piece of SVG kept as it is: `markup` is elements (and any
+// definitions they use), `view` its viewBox, "X Y W H", which is fitted to
+// the box x, y, w, h on the page, keeping its proportions. The drawing
+// moves, sizes, turns and orders it like any object and looks no further
+// into it: this file cannot read SVG, so what the markup draws is the
+// painter's business (paint.ae, through AeVG's loader).
+add_svg(doc: ptr, x: float, y: float, w: float, h: float, view: string, markup: string) -> (int, string) {
+    d = doc as *Doc
+    why = span_ok(d, w, h)
+    if why == "" { why = on_page(d, x + w / 2.0, y + h / 2.0) }
+    if why == "" && string.length(string.trim(markup)) == 0 { why = "an svg object needs some SVG" }
+    if why == "" && string.length(markup) > MAX_MARKUP { why = "at most ${MAX_MARKUP} characters of SVG in one object" }
+    if why == "" && !view_ok(view) { why = "an svg object's viewBox is X Y W H, with a width and a height" }
+    if why != "" { return 0, why }
+    s = blank(d, "svg")
+    s.fill = "none"
+    s.stroke = "none"
+    s.x = x
+    s.y = y
+    s.w = w
+    s.h = h
+    s.view = string.copy(view)
+    s.markup = string.copy(markup)
+    return keep(d, s), ""
+}
+
+// Whether text is four numbers, the last two above 0.
+view_ok(text: string) -> bool {
+    parts = string.split(string.trim(text), " ")
+    ok = string.string_array_size(parts) == 4
+    for (i = 0; ok && i < 4; i++) {
+        v, good = geom.parse_num(string.string_array_get(parts, i))
+        if !good || (i >= 2 && v <= 0.0) { ok = false }
+    }
+    string.string_array_free(parts)
+    return ok
 }
 
 // Set a points object's box from its points.
@@ -1198,6 +1246,9 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     s = find(d, id)
     if s == null { return "no ${id_text(id)}", true }
     n, numeric = geom.parse_num(value)
+    if s.kind == "svg" && prop != "opacity" && prop != "angle" && prop != "name" {
+        return "an svg object keeps its own look; it is moved, sized, turned and named", true
+    }
     if prop == "fill" || prop == "stroke" {
         v = string.to_lower(value)
         if !geom.colour_ok(v) { return "a colour is none, #rgb, #rrggbb or a name", false }
@@ -1294,6 +1345,8 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "to-side" { return s.to_side, true }
     if prop == "angle" { return geom.num(s.angle), true }
     if prop == "name" { return s.name, true }
+    if prop == "markup" && s.kind == "svg" { return s.markup, true }
+    if prop == "view" && s.kind == "svg" { return s.view, true }
     if prop == "parent" { return ref_text(s.parent), true }
     if prop == "from" { return ref_text(s.from), true }
     if prop == "to" { return ref_text(s.to), true }
@@ -1704,6 +1757,8 @@ copy_shape(s: *Shape) -> *Shape {
     c.arrow = s.arrow
     c.selected = s.selected
     c.name = s.name
+    c.markup = s.markup
+    c.view = s.view
     return c
 }
 
@@ -2116,7 +2171,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     x, y, w, h = bounds(d, s.id)
     out = "{\"id\":\"${id_text(s.id)}\",\"kind\":\"${s.kind}\",\"x\":${geom.num(x + w / 2.0)},\"y\":${geom.num(y + h / 2.0)},\"size\":${geom.num(size_of(d, s))}"
     out = "${out},\"w\":${geom.num(own_w(d, s))},\"h\":${geom.num(own_h(d, s))},\"z\":${index_of(d, s.id) + 1}"
-    if s.kind != "group" {
+    if s.kind != "group" && s.kind != "svg" {
         out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
     }
     out = "${out},\"angle\":${geom.num(s.angle)}"

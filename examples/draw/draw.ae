@@ -88,6 +88,7 @@ struct App {
     zoom: float     // 1 fits the page to the canvas
     target: string  // what a colour button sets: fill or stroke
     discard: bool   // Open was pressed once with changes not saved
+    cache: ptr      // paint.ae's, of the SVG that svg objects hold
     settings: ptr   // settings.ae's, kept in settings_file
     settings_file: string
     strip: ptr      // the icon strip's vg scene
@@ -227,7 +228,7 @@ view(app: *App) -> (float, float, float) {
 paint_all(app: *App, node: ptr) {
     z, dx, dy = view(app)
     paint.backdrop(node, CANVAS_W * 1.0, CANVAS_H * 1.0)
-    paint.picture(node, app.drawing, z, dx, dy)
+    paint.picture(node, app.drawing, z, dx, dy, app.cache)
     if settings.get(app.settings, "ids") { paint.tags(node, app.drawing, z, dx, dy) }
     paint.selection(node, app.drawing, z, dx, dy)
     mode, x0, y0, x1, y1 = pointer.ghost(app.pointer)
@@ -671,6 +672,7 @@ main() {
     app.zoom = 1.0
     app.target = "fill"
     app.discard = false
+    app.cache = paint.cache_new()
     app.settings = settings.new()
     app.settings_file = "${courier.data_dir("Draw")}/settings.txt"
     app.strip = null

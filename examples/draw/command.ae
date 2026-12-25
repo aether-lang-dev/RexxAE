@@ -10,6 +10,7 @@
 //   add polyline|polygon X Y X Y ...
 //   add path D                  M, L, C, Q and Z, absolute
 //   add text X Y WORDS          left, top of the text
+//   add svg X Y W H VX VY VW VH MARKUP   SVG kept as it is, its viewBox fitted to the box
 //   connect SHAPE SHAPE [straight|elbow]   a connector, which follows them
 //       each of those: RESULT is the new object's id, shape-N
 //   move SHAPE X Y              its centre to X Y
@@ -172,6 +173,19 @@ did(why: string) -> (int, string, string) {
 
 add(d: ptr, text: string) -> (int, string, string) {
     kind = string.to_lower(word(text, 1))
+    if kind == "svg" {
+        // add svg X Y W H VX VY VW VH MARKUP: a box on the page, the
+        // markup's viewBox, then the SVG itself.
+        n, ok = numbers(string.substring(text, 0, word_start(text, 10)), 2)
+        if !ok || words(text) < 11 {
+            if ok { floatarr.floatarr_free(n) }
+            return 8, "", "add svg takes X Y W H, its viewBox as four numbers, then the SVG"
+        }
+        view = "${word(text, 6)} ${word(text, 7)} ${word(text, 8)} ${word(text, 9)}"
+        nid, nwhy = doc.add_svg(d, floatarr.floatarr_get_raw(n, 0), floatarr.floatarr_get_raw(n, 1), floatarr.floatarr_get_raw(n, 2), floatarr.floatarr_get_raw(n, 3), view, rest(text, 10))
+        floatarr.floatarr_free(n)
+        return made(nid, nwhy)
+    }
     if kind == "path" {
         nid, nwhy = doc.add_path(d, rest(text, 2))
         return made(nid, nwhy)

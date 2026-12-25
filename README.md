@@ -475,19 +475,20 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 119 specs (54 for the drawing
-and its commands, 17 for the pointer, 9 for settings, properties and the
-Objects table's rows, 25 for SVG, 7 for the painted pixels, 7 for the
-commands, icons and tree-table as painted), 18 remote session and protocol
-specs, and 70 process checks with Draw headless; `make draw-window-test`
-drives Draw's window through aether-ui's test driver, 81 checks over three
-starts (the icon strip and popups, the pointer and keys, the properties
-overlay and Objects table; Open, Save as, Export and SVG kept whole; the
-menu bar). All of these pass on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK
-4.14, under Xvfb), against aether-ui ef0f45c (2026-12-25). Nothing of the
-icon strip, the menus by setting, names, the properties overlay, the
-Objects table, point handles, connector sides, canvas keys or SVG kept
-whole has been run on
+**Examples.** `make remote-test` runs Draw's 124 specs (54 for the drawing
+and its commands, 18 for the pointer, 12 for settings, the view,
+properties and the Objects table's rows, 26 for SVG, 7 for the painted
+pixels, 7 for the commands, icons and tree-table as painted), 18 remote
+session and protocol specs, and 70 process checks with Draw headless;
+`make draw-window-test` drives Draw's window through aether-ui's test
+driver, 86 checks over three starts (the icon strip and popups, the
+pointer, keys, wheel and pinch, the properties overlay and Objects table;
+Open, Save as, Export and SVG kept whole; the menu bar). All of these pass
+on 0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+aether-ui ef0f45c (2026-12-25). Nothing of the icon strip, the menus by
+setting, names, the properties overlay, the Objects table, point handles,
+connector sides, canvas keys, wheel and pinch, or SVG kept whole has been
+run on
 macOS or Windows. What was measured there is the version before this
 one (79 specs, 66 process checks, 30 window checks): all passing on macOS
 arm64, the window test on the real AppKit window, and on CachyOS (GTK

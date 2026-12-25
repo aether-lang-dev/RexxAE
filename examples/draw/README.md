@@ -59,11 +59,16 @@ press adds an object to the selection, or takes it out. Drag on empty
 canvas for a band that selects what it touches (with shift, adds it). One
 selected object shows a handle at its bottom right: drag it to resize. A
 selected line, polyline, polygon or path also shows a round handle on each
-of its points: drag one to move that point alone. A selected connector
+of its points: drag one to move that point alone. A double click on the
+stretch between two points of a line, polyline or polygon puts a point in
+there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
 While the canvas has the keyboard, Delete removes the selection, the arrow
-keys nudge it by one (by ten with shift), and Escape selects nothing.
+keys nudge it by one (by ten with shift), and Escape selects nothing. The
+wheel pushes the page about; a pinch, or Ctrl with the wheel, zooms about
+the pointer; the zoom commands zoom about the canvas's middle, and Fit
+puts the whole page back.
 With a shape tool, a click places a shape of the usual size and a drag
 draws one, corner to corner or from its centre as the setting says;
 pressing an existing object moves it instead. The line tool is a drag, the
@@ -272,7 +277,8 @@ where that loader paints the elements, Draw makes objects of them:
 
 What the drawing has no words for is **kept whole**, as an `svg` object:
 an `<image>`, a `<use>`, and any element painted with a gradient or
-pattern, clipped, masked or filtered. The object holds that element's
+pattern (its own, or one handed down by its group), clipped, masked or
+filtered. The object holds that element's
 markup with the definitions it uses and the transform and paint it
 inherited, in a box on the page where AeVG's bounds put it. It is painted
 by AeVG's own SVG loader, and it is moved, sized (keeping its
@@ -284,7 +290,8 @@ the same and other viewers show it. Opening says how many
 
 Left out, and said on stderr and the status line: what cannot be placed
 (an `<image>` with no size, a `<use>` of nothing) and text on a path.
-A gradient a shape only inherits from its group is painted grey. Stroke
+A paint that is neither a colour nor a gradient (`hsl()`, a system
+colour) is painted grey, and said. Stroke
 dashes, caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
 kept whole. An image AeVG cannot draw (a file beside the SVG, say) shows
@@ -308,9 +315,9 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: adding or removing points with the pointer (the
-`point` command does), freehand drawing,
-panning (zoom is about the page's centre), dashed strokes, making a
+Not in this version: freehand drawing, dashed strokes (AeVG has none
+yet; see docs/aether-issues.md), dragging the page with the pointer (the
+wheel pushes it), making a
 gradient or placing an image in Draw (those in an opened SVG are kept
 whole), and layers by name (the back-to-front order and groups stand in).
 Open with changes not saved asks by being asked twice, not with a
@@ -368,7 +375,7 @@ is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [command.ae](command.ae) | The command language `ADDRESS DRAW` speaks. |
 | [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
-| [menus.ae](menus.ae), [settings.ae](settings.ae) | The commands by name, their menus and their cells on the strip; the settings as text. |
+| [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |

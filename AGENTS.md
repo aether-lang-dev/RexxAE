@@ -26,7 +26,7 @@ language and builtins in `.ae` files.
   tests with Draw headless. Keep its layers apart: `doc.ae`, `geom.ae`,
   `command.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `edit.ae`, `menus.ae`,
-  `settings.ae`, `props.ae` and `outline.ae`; `svgin.ae`, `paint.ae`,
+  `settings.ae`, `props.ae`, `outline.ae` and `viewport.ae`; `svgin.ae`, `paint.ae`,
   `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
   without a display; only `draw.ae` opens a window. Every command has a
   name in `menus.ae` and is carried out in `draw.ae`'s `perform`: add one

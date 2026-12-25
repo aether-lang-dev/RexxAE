@@ -10,7 +10,9 @@
 //
 //   draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 //
-// FILE is read if it is there and written by Save (or a script's 'save'):
+// FILE is read if it is there and written by Save (or a script's 'save');
+// Open and Save as change which file that is, and Export writes the
+// selection alone to another. A file is
 // SVG when it is named .svg, otherwise the plain text of doc.ae's older
 // format. Any SVG file can be opened; svgin.ae says what comes in.
 // Rexx reaches the drawing two ways, and both run through the same session
@@ -72,6 +74,7 @@ struct App {
     zoom: float     // 1 fits the page to the canvas
     show_ids: bool  // paint each object's number
     target: string  // what a colour button sets: fill or stroke
+    discard: bool   // Open was pressed once with changes not saved
 }
 
 usage() -> int {
@@ -81,20 +84,77 @@ usage() -> int {
 
 is_svg_name(file: string) -> bool { return string.ends_with(string.to_lower(file), ".svg") == 1 }
 
-// Read the application's file into the drawing. Returns (error, note): the
-// note says what an SVG file had that the drawing has no word for.
-open(app: *App) -> (string, string) {
-    if fs.exists(app.file) != 1 { return "", "" }
-    text, rerr = fs.read(app.file)
-    if rerr != "" { return "cannot read ${app.file}: ${rerr}", "" }
-    if is_svg_name(app.file) || svgin.is_svg(text) {
-        lerr, note = svgin.load(app.drawing, text)
-        if lerr != "" { return "${app.file} is ${lerr}", "" }
+// Read `file` into `drawing`: SVG if it is named .svg or looks like it,
+// otherwise the plain text format. Returns (error, note): the note says
+// what an SVG file had that the drawing has no word for. On an error the
+// drawing is left empty.
+read_into(drawing: @keep ptr, file: string) -> (string, string) {
+    text, rerr = fs.read(file)
+    if rerr != "" { return "cannot read ${file}: ${rerr}", "" }
+    if is_svg_name(file) || svgin.is_svg(text) {
+        lerr, note = svgin.load(drawing, text)
+        if lerr != "" { return "${file} is ${lerr}", "" }
         return "", note
     }
-    lerr = doc.load_text(app.drawing, text)
-    if lerr != "" { return "${app.file} ${lerr}", "" }
+    lerr = doc.load_text(drawing, text)
+    if lerr != "" { return "${file} ${lerr}", "" }
     return "", ""
+}
+
+// Read the application's file into the drawing, if it is there.
+open(app: *App) -> (string, string) {
+    if fs.exists(app.file) != 1 { return "", "" }
+    err, note = read_into(app.drawing, app.file)
+    return err, note
+}
+
+const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
+
+// Open: ask for a file and make it the application's. A file that cannot
+// be read as a drawing leaves this one as it is: it is tried on a scratch
+// drawing first. Unsaved changes are kept from a slip by asking twice.
+open_other(app: *App) -> string {
+    if doc.edits(app.drawing) != app.saved && !app.discard {
+        app.discard = true
+        return "Not saved. Save, or press Open again to discard the changes."
+    }
+    app.discard = false
+    path = ui.open_file_types("Open a drawing", "", FILE_TYPES)
+    if path == "" { return "" }
+    trial = doc.new()
+    err, _n = read_into(trial, path)
+    doc.free(trial)
+    if err != "" { return err }
+    _e, note = read_into(app.drawing, path)
+    doc.forget(app.drawing)
+    app.file = string.copy(path)
+    app.saved = doc.edits(app.drawing)
+    app.zoom = 1.0
+    if note != "" { return "Opened: ${note}." }
+    return ""
+}
+
+// Save as: ask for a name, make it the application's file, and save.
+save_as(app: *App) -> string {
+    path = ui.save_file_types("Save the drawing as", "drawing.svg", FILE_TYPES)
+    if path == "" { return "" }
+    was = app.file
+    app.file = string.copy(path)
+    err = save(app)
+    if err != "" { app.file = was }
+    return err
+}
+
+// Export: the selection alone, as an SVG file of its own. The
+// application's file stays the one it was.
+export_selection(app: *App) -> string {
+    text = svgout.selection(app.drawing)
+    if text == "" { return "nothing is selected" }
+    path = ui.save_file_types("Export the selection as", "selection.svg", "SVG: svg")
+    if path == "" { return "" }
+    err = fs.write(path, text)
+    if err != "" { return "cannot write ${path}: ${err}" }
+    return "Exported ${doc.selected_count(app.drawing)} selected to ${path}."
 }
 
 save(app: *App) -> string {
@@ -163,6 +223,8 @@ refresh(app: *App) {
 
 // A button's action is done: show why not, if it was not, and repaint.
 acted(app: *App, why: string) {
+    // Only Open pressed again, straight after, discards changes.
+    if string.starts_with(why, "Not saved.") != 1 { app.discard = false }
     app.said = why
     app.painted = -1
     refresh(app)
@@ -317,6 +379,7 @@ main() {
     app.zoom = 1.0
     app.show_ids = true
     app.target = "fill"
+    app.discard = false
     oerr, note = open(app)
     if oerr != "" { io.stderr_write("draw: ${oerr}\n"); return 1 }
     if note != "" {
@@ -396,6 +459,9 @@ main() {
                 ui.btn("Ungroup") callback { acted(app, edit.ungroup(d)) }
                 ui.btn("Turn") callback { acted(app, edit.turn(d, 15.0)) }
                 ui.btn("Save") callback { acted(app, save(app)) }
+                ui.btn("Save as") callback { acted(app, save_as(app)) }
+                ui.btn("Open") callback { acted(app, open_other(app)) }
+                ui.btn("Export") callback { acted(app, export_selection(app)) }
             }
             ui.hstack(4) {
                 ui.btn("Left") callback { acted(app, edit.align(d, "left")) }

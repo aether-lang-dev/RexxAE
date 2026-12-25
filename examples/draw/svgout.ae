@@ -17,7 +17,9 @@ import std.string
 import examples.draw.doc
 import examples.draw.geom
 
-exports(text, escape)
+exports(text, selection, escape, MARGIN)
+
+const MARGIN: float = 8.0 // around an exported selection
 
 // Text made safe between tags and inside a double-quoted attribute.
 escape(raw: string) -> string {
@@ -125,28 +127,50 @@ spaces(depth: int) -> string {
     return out
 }
 
-// The whole drawing as an SVG document.
-text(d: ptr) -> string {
-    w = n(doc.page_w(d))
-    h = n(doc.page_h(d))
-    out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${w}\" height=\"${h}\" viewBox=\"0 0 ${w} ${h}\" data-draw=\"1\">\n"
+// Whether the object at position `i` is selected, or in a selected group.
+chosen(d: ptr, s: ptr) -> bool {
+    at = s
+    hops = 0
+    while at != null && hops < 1000 {
+        if doc.s_selected(at) { return true }
+        if doc.s_parent(at) == 0 { return false }
+        at = doc.shape(d, doc.s_parent(at))
+        hops = hops + 1
+    }
+    return false
+}
+
+// Whether an object is written: every one for the whole drawing; for the
+// selection, those chosen, and a connector only with both the objects it joins.
+written(d: ptr, s: ptr, only_selected: bool) -> bool {
+    if !only_selected { return true }
+    if !chosen(d, s) { return false }
+    if doc.s_kind(s) != "connector" { return true }
+    return chosen(d, doc.shape(d, doc.s_from(s))) && chosen(d, doc.shape(d, doc.s_to(s)))
+}
+
+// The objects written, as the lines between <svg> and </svg>.
+lines(d: ptr, only_selected: bool) -> string {
+    out = ""
     count = doc.count(d)
     open = intarr.intarr_new_raw(count + 1) // the groups still open, outermost first
     depth = 0
     for (i = 0; i < count; i++) {
         s = doc.nth(d, i)
-        while depth > 0 && intarr.intarr_get_raw(open, depth - 1) != doc.s_parent(s) {
-            depth = depth - 1
-            out = "${out}${spaces(depth + 1)}</g>\n"
-        }
-        if doc.s_kind(s) == "group" {
-            out = "${out}${spaces(depth + 1)}<g id=\"${doc.id_text(doc.s_id(s))}\""
-            if doc.s_angle(s) != 0.0 { out = "${out} data-angle=\"${n(doc.s_angle(s))}\"" }
-            out = "${out}>\n"
-            intarr.intarr_set_raw(open, depth, doc.s_id(s))
-            depth = depth + 1
-        } else {
-            out = "${out}${element(d, s, spaces(depth + 1))}"
+        if written(d, s, only_selected) {
+            while depth > 0 && intarr.intarr_get_raw(open, depth - 1) != doc.s_parent(s) {
+                depth = depth - 1
+                out = "${out}${spaces(depth + 1)}</g>\n"
+            }
+            if doc.s_kind(s) == "group" {
+                out = "${out}${spaces(depth + 1)}<g id=\"${doc.id_text(doc.s_id(s))}\""
+                if doc.s_angle(s) != 0.0 { out = "${out} data-angle=\"${n(doc.s_angle(s))}\"" }
+                out = "${out}>\n"
+                intarr.intarr_set_raw(open, depth, doc.s_id(s))
+                depth = depth + 1
+            } else {
+                out = "${out}${element(d, s, spaces(depth + 1))}"
+            }
         }
     }
     while depth > 0 {
@@ -154,5 +178,38 @@ text(d: ptr) -> string {
         out = "${out}${spaces(depth + 1)}</g>\n"
     }
     intarr.intarr_free(open)
-    return "${out}</svg>\n"
+    return out
+}
+
+document(x: float, y: float, w: float, h: float, body: string) -> string {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${n(x)} ${n(y)} ${n(w)} ${n(h)}\" data-draw=\"1\">\n${body}</svg>\n"
+}
+
+// The whole drawing as an SVG document.
+text(d: ptr) -> string {
+    return document(0.0, 0.0, doc.page_w(d), doc.page_h(d), lines(d, false))
+}
+
+// The selection alone as an SVG document, its page the box around what
+// is selected with a margin of MARGIN; "" when nothing is selected. A
+// selected connector is written only with both the objects it joins.
+selection(d: ptr) -> string {
+    seen = false
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        if doc.s_kind(s) != "group" && written(d, s, true) {
+            x, y, w, h = doc.bounds(d, doc.s_id(s))
+            if !seen || x < x0 { x0 = x }
+            if !seen || y < y0 { y0 = y }
+            if !seen || x + w > x1 { x1 = x + w }
+            if !seen || y + h > y1 { y1 = y + h }
+            seen = true
+        }
+    }
+    if !seen { return "" }
+    return document(x0 - MARGIN, y0 - MARGIN, x1 - x0 + MARGIN * 2.0, y1 - y0 + MARGIN * 2.0, lines(d, true))
 }

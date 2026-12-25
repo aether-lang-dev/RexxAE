@@ -146,5 +146,116 @@ shot = get("/screenshot")
 check("the window paints: a screenshot is a PNG of some size", (shot[:8] == b"\x89PNG\r\n\x1a\n", len(shot) > 5000), (True, True))
 if fails:
     print("%d failed" % fails); sys.exit(1)
+PY
+[ $? -eq 0 ] || exit 1
+
+# Open, Save as and Export ask the toolkit for a file. With
+# AETHER_UI_HEADLESS no dialog opens: each takes the answer the driver
+# queued, so the buttons' own work is checked without a person.
+pkill -f "port:rexxae-window-test-$$" 2>/dev/null; kill "$APP_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null
+printf '<svg width="300" height="200"><rect x="10" y="10" width="50" height="30" fill="red"/><circle cx="200" cy="100" r="20"/><image href="a.png"/></svg>' > "$WORK/other.svg"
+printf 'not a drawing\n' > "$WORK/bad.svg"
+AETHER_UI_HEADLESS=1 AETHER_UI_TEST_PORT="$PORT" xvfb-run -a -s "-screen 0 1280x900x24" \
+    "$APP" --port:"rexxae-window-test-$$" --auth:draw "$WORK/first.svg" > "$WORK/app2.log" 2>&1 &
+APP_PID=$!
+
+python3 - "$PORT" "$WORK" <<'PY'
+import json, os, sys, time, urllib.parse, urllib.request
+base = "http://127.0.0.1:%s" % sys.argv[1]
+work = sys.argv[2]
+
+def get(path):
+    return urllib.request.urlopen(base + path, timeout=10).read()
+
+def post(path):
+    req = urllib.request.Request(base + path, method="POST", data=b"")
+    return urllib.request.urlopen(req, timeout=10).read().decode()
+
+for _ in range(100):
+    try:
+        get("/widgets"); break
+    except Exception:
+        time.sleep(0.1)
+else:
+    print("FAIL: Draw's window did not come up again"); sys.exit(1)
+
+def widgets():
+    return json.loads(get("/widgets"))
+
+def press(label):
+    for w in widgets():
+        if w["type"] == "button" and w["text"] == label:
+            return post("/widget/%d/click" % w["id"])
+    raise SystemExit("FAIL: no button %r" % label)
+
+def answer(kind, path):
+    post("/prompts/answer?kind=%s&value=%s" % (kind, urllib.parse.quote(path, safe="")))
+
+def click(x, y):
+    post("/canvas/1/click?x=%s&y=%s" % (x, y)); post("/canvas/1/release?x=%s&y=%s" % (x, y))
+
+def status():
+    return [w["text"] for w in widgets() if w["type"] == "text" and " shapes" in w["text"]][0]
+
+def read(name):
+    path = os.path.join(work, name)
+    return open(path).read() if os.path.exists(path) else None
+
+fails = 0
+def check(name, got, want):
+    global fails
+    if got == want:
+        print("  ok    " + name)
+    else:
+        fails += 1
+        print("  FAIL  %s\n        wanted: %r\n        got:    %r" % (name, want, got))
+
+other = os.path.join(work, "other.svg")
+answer("open", other); press("Open")
+check("Open reads the chosen file, makes it the application's, and says what it left out",
+      (status().startswith(other + ": 2 shapes."), "left out: 1 image" in status()), (True, True))
+press("Undo")
+check("the file opened is not a step to undo", "Nothing to undo." in status(), True)
+
+press("Circle"); click(100, 150)
+answer("open", other); press("Open")
+check("Open with changes not saved asks first, and opens nothing",
+      ("3 shapes, not saved" in status(), "press Open again to discard" in status()), (True, True))
+press("Select")
+press("Open")
+check("only Open pressed again, straight after, discards: here it asks again", "press Open again to discard" in status(), True)
+press("Open")
+check("pressed again, it discards the changes and opens the file", status().startswith(other + ": 2 shapes."), True)
+
+answer("open", os.path.join(work, "bad.svg")); press("Open")
+check("a file that is not a drawing is refused, and this drawing is left as it was",
+      (status().startswith(other + ": 2 shapes."), "bad.svg is not an SVG file" in status()), (True, True))
+press("Open")
+check("a cancelled Open changes nothing", status().startswith(other + ": 2 shapes."), True)
+
+copy = os.path.join(work, "copy.svg")
+answer("save", copy); press("Save as")
+check("Save as writes the drawing under the new name, which becomes the application's file",
+      (status().startswith(copy + ": 2 shapes."), 'data-kind="rect" x="10" y="10" width="50" height="30" fill="red"' in (read("copy.svg") or "")), (True, True))
+press("Circle"); click(250, 50); press("Save")
+check("and Save now writes there", ((read("copy.svg") or "").count("<ellipse"), "<image" in read("other.svg")), (2, True))
+
+answer("save", os.path.join(work, "notes.txt")); press("Save as")
+check("Save as a plain text file is refused when it cannot hold the drawing; the file stays the one it was",
+      (read("notes.txt"), status().startswith(copy + ":"), "name the file .svg" in status()), (None, True, True))
+
+press("Select"); click(60, 60)     # on the rect: the page is fitted to the canvas, 2.1 to 1
+part = os.path.join(work, "part.svg")
+answer("save", part); press("Export")
+out = read("part.svg") or ""
+check("Export writes the selection alone, on a page that just holds it",
+      ('viewBox="2 2 66 46"' in out, out.count(" id=\"shape-"), "<rect" in out), (True, 1, True))
+check("and the application's file is still the drawing's", status().startswith(copy + ":"), True)
+press("All"); press("Delete"); press("Export")
+check("with nothing selected, Export says so and asks for no file",
+      ("nothing is selected" in status(), json.loads(get("/prompts"))[-1].get("title", "") != "nothing"), (True, True))
+
+if fails:
+    print("%d failed" % fails); sys.exit(1)
 print("all passed: Draw's window, through aether-ui's test driver")
 PY

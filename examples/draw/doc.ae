@@ -32,7 +32,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, align, distribute,
     select_only, select_add, select_none, select_all, selection, selected_count,
-    begin, commit, undo, redo, can_undo, can_redo,
+    begin, commit, undo, redo, can_undo, can_redo, forget,
     shape_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
@@ -1635,6 +1635,14 @@ commit(doc: ptr) {
         free_snap(list.list_get_raw(d.undos, 0) as *Snap)
         list.list_remove(d.undos, 0)
     }
+    drop_snaps(d.redos)
+}
+
+// Drop every step kept for undo and redo: after a file is opened, the
+// steps are another drawing's.
+forget(doc: ptr) {
+    d = doc as *Doc
+    drop_snaps(d.undos)
     drop_snaps(d.redos)
 }
 

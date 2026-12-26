@@ -92,6 +92,23 @@ main() {
             spec.assert_str_eq(seen(off2, 250, 100), PAGE, "the connector left with its shape")
             doc.free(d)
         }
+        spec.it("paints a dashed stroke as dashes and gaps") callback {
+            d = doc.new()
+            command.run(d, "add line 100 200 500 200")
+            command.run(d, "set 1 width 6")
+            command.run(d, "set 1 dash 40 40")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 120, 200), INK, "in the first dash")
+            spec.assert_str_eq(seen(off, 160, 200), PAGE, "in the first gap")
+            spec.assert_str_eq(seen(off, 200, 200), INK, "in the second dash")
+            off2 = painted(d, 2.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off2, 240, 400), INK, "zoomed, the dashes are as much longer as the line")
+            spec.assert_str_eq(seen(off2, 320, 400), PAGE, "and the gaps")
+            command.run(d, "set 1 dash none")
+            off3 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off3, 160, 200), INK, "solid again")
+            doc.free(d)
+        }
         spec.it("paints nothing for a fill of none, and less for less opacity") callback {
             d = doc.new()
             command.run(d, "add square 100 100 60")

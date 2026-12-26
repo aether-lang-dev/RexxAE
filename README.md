@@ -475,18 +475,21 @@ surfaces protect the containment contract. On 0.1023.0, `make memcheck`
 passes on Linux x86_64 (Ubuntu 22.04, with Valgrind), and `make test` and
 `make parity` pass on macOS arm64, where there is no Valgrind.
 
-**Examples.** `make remote-test` runs Draw's 126 specs (54 for the drawing
+**Examples.** `make remote-test` runs Draw's 129 specs (55 for the drawing
 and its commands, 18 for the pointer, 12 for settings, the view,
-properties and the Objects table's rows, 27 for SVG, 8 for the painted
+properties and the Objects table's rows, 28 for SVG, 9 for the painted
 pixels, 7 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Draw headless;
 `make draw-window-test` drives Draw's window through aether-ui's test
-driver, 88 checks over three starts (the icon strip and popups, the
+driver, 92 checks over three starts (the icon strip and popups, the
 pointer, keys, wheel and pinch, the properties overlay and Objects table;
-Open, Save as, Export and SVG kept whole; the menu bar). These pass on
-0.1023.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 25f41a2 (2026-12-25). The version before this one (124 specs, 86
-window checks) passed on the same Aether against the same aether-ui on
+Open, Save as, Export, SVG kept whole and the menu bar switched on; the
+menu bar, and switched off again). These pass on 0.1023.0, Linux x86_64
+(Ubuntu 24.04, GTK 4.14, under Xvfb), against aether-ui eb17c47
+(2026-12-26), which Draw now needs: dashed strokes and a menu bar that
+comes off are from it, and neither has been run on macOS or Windows.
+The version two before this one (124 specs, 86 window checks) passed on
+the same Aether against aether-ui 25f41a2 on
 macOS arm64 (the window test on the real AppKit window), on CachyOS (GTK
 4.24) and on Ubuntu 22.04 (GTK 4.6) under Xvfb. On Windows 11 (MSYS2), of
 that version, the Makefile builds, the 583 native specs and containment

@@ -37,7 +37,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
-    add_svg, s_markup, s_view,
+    add_svg, s_markup, s_view, s_dash, dash_ok,
     begin, commit, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -79,6 +79,7 @@ struct Shape {
     selected: bool
     from_side: string // where a connector leaves and arrives: auto, left,
     to_side: string   // right, top, bottom or center
+    dash: string   // the stroke's dashes: lengths of dash and gap in turn, "" for a solid line
     markup: string // an svg object's content: the elements, and the definitions they use
     view: string   // and its viewBox, "X Y W H", fitted to the box
     name: string   // an id of the user's own, "" for none; saved as the SVG id
@@ -265,6 +266,7 @@ s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
 s_selected(s: ptr) -> bool { return (s as *Shape).selected }
 s_name(s: ptr) -> string { return (s as *Shape).name }
 s_markup(s: ptr) -> string { return (s as *Shape).markup }
+s_dash(s: ptr) -> string { return (s as *Shape).dash }
 s_view(s: ptr) -> string { return (s as *Shape).view }
 s_from_side(s: ptr) -> string { return (s as *Shape).from_side }
 s_to_side(s: ptr) -> string { return (s as *Shape).to_side }
@@ -320,6 +322,7 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.name = ""
     s.markup = ""
     s.view = ""
+    s.dash = ""
     if kind == "circle" || kind == "ellipse" { s.fill = "#f07333" }
     if kind == "triangle" { s.fill = "#2ea666" }
     if kind == "diamond" { s.fill = "#a855f7" }
@@ -1197,7 +1200,7 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, stroke, width, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
+prop_names() -> string { return "fill, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
 
 // Whether text can be an object's name: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
@@ -1232,8 +1235,37 @@ written_id(sp: ptr) -> string {
     return id_text(s.id)
 }
 
+// A dash pattern as the drawing keeps one: "" for none (given as none or
+// solid), otherwise 1 to 8 lengths, none negative and not all 0, with a
+// space between them however they were given. Returns (pattern, ok).
+dash_ok(given: string) -> (string, bool) {
+    text = string.to_lower(string.trim(given))
+    if text == "none" || text == "solid" { return "", true }
+    out = ""
+    count = 0
+    some = false
+    len = string.length(text)
+    i = 0
+    while i < len {
+        while i < len && (string.char_at(text, i) == 32 || string.char_at(text, i) == 44) { i = i + 1 }
+        start = i
+        while i < len && string.char_at(text, i) != 32 && string.char_at(text, i) != 44 { i = i + 1 }
+        if i > start {
+            v, ok = geom.parse_num(string.substring(text, start, i))
+            if !ok || v < 0.0 || v > MAX_SPAN { return "", false }
+            if v > 0.0 { some = true }
+            if count > 0 { out = "${out} " }
+            out = "${out}${geom.num(v)}"
+            count = count + 1
+        }
+    }
+    if count == 0 || count > 8 || !some { return "", false }
+    return out, true
+}
+
 // Set one property from text. The properties: fill and stroke (a colour:
-// none, #rgb, #rrggbb or a name), width (the stroke's), opacity (0..1),
+// none, #rgb, #rrggbb or a name), width (the stroke's), dash (none, or
+// lengths of dash and gap in turn), opacity (0..1),
 // text (a text's words, or a label on a box or connector), font (its
 // size), rx (a rect's corner radius), arrow (none, start, end, both; on
 // lines and connectors), route (straight, elbow; on connectors), from-side
@@ -1261,6 +1293,15 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
                 }
             }
         } else if prop == "fill" { s.fill = string.copy(v) } else { s.stroke = string.copy(v) }
+    } else if prop == "dash" {
+        pattern, ok = dash_ok(value)
+        if !ok { return "dashes are none, or up to 8 lengths of dash and gap in turn, such as 6 3", false }
+        if s.kind == "group" {
+            hi = block_end(d, index_of(d, id))
+            for (j = index_of(d, id) + 1; j < hi; j++) {
+                if at(d, j).kind != "group" && at(d, j).kind != "svg" { at(d, j).dash = string.copy(pattern) }
+            }
+        } else { s.dash = string.copy(pattern) }
     } else if prop == "width" {
         if !numeric { return "width takes a number", false }
         if n < 0.0 || n > 100.0 { return "the width must be 0..100", true }
@@ -1335,6 +1376,10 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "fill" { return s.fill, true }
     if prop == "stroke" { return s.stroke, true }
     if prop == "width" { return geom.num(s.width), true }
+    if prop == "dash" {
+        if s.dash == "" { return "none", true }
+        return s.dash, true
+    }
     if prop == "opacity" { return geom.num(s.opacity), true }
     if prop == "text" { return s.text, true }
     if prop == "font" { return geom.num(s.font), true }
@@ -1777,6 +1822,7 @@ copy_shape(s: *Shape) -> *Shape {
     c.selected = s.selected
     c.name = s.name
     c.markup = s.markup
+    c.dash = s.dash
     c.view = s.view
     return c
 }
@@ -2192,6 +2238,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     out = "${out},\"w\":${geom.num(own_w(d, s))},\"h\":${geom.num(own_h(d, s))},\"z\":${index_of(d, s.id) + 1}"
     if s.kind != "group" && s.kind != "svg" {
         out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
+        if s.dash != "" { out = "${out},\"dash\":\"${s.dash}\"" }
     }
     out = "${out},\"angle\":${geom.num(s.angle)}"
     if s.name != "" { out = "${out},\"name\":\"${s.name}\"" }

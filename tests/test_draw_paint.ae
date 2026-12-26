@@ -8,6 +8,7 @@ import vg.offscreen
 import examples.draw.doc
 import examples.draw.command
 import examples.draw.paint
+import examples.draw.svgin
 
 // The colour painted at a canvas pixel, as "r g b".
 seen(off: ptr, x: int, y: int) -> string {
@@ -125,6 +126,15 @@ main() {
             spec.assert_str_eq(seen(off3, 50, 40), PAGE, "SVG that draws nothing paints nothing")
             r4, _g4, b4, _a4 = offscreen.pixel_at(off3, 355, 300)
             spec.assert_true(r4 > 200 && b4 < 60, "and the rest is painted as before")
+            doc.free(d)
+        }
+        spec.it("paints a <use> with a transform and a position where SVG puts it") callback {
+            d = doc.new()
+            why, _note = svgin.load(d, "<svg width='640' height='420'><defs><rect id='tile' width='20' height='20' fill='#00aa00'/></defs><use href='#tile' x='50' y='50' transform='scale(2)'/></svg>")
+            spec.assert_str_eq(why, "", "opens")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 120, 120), "0 170 0", "moved to (50, 50) and then doubled, it covers 100..140")
+            spec.assert_str_eq(seen(off, 70, 70), PAGE, "and is not at 50..90, where doubling first and moving after would put it")
             doc.free(d)
         }
         spec.it("paints through the view: zoomed and moved") callback {

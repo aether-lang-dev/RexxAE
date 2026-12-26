@@ -827,7 +827,15 @@ main() {
                     // The wheel pushes the page about; a pinch, or Ctrl
                     // with the wheel, zooms about the pointer.
                     ui.canvas_on_scroll(app.canvas) callback |sx: float, sy: float| {
-                        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, 0.0 - sx * WHEEL, 0.0 - sy * WHEEL)
+                        // Shift turns a plain wheel sideways, for a mouse
+                        // (or a backend) with no sideways wheel of its own.
+                        across = sx
+                        down = sy
+                        if ui.modifiers() % 2 == 1 && sx == 0.0 {
+                            across = sy
+                            down = 0.0
+                        }
+                        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, 0.0 - across * WHEEL, 0.0 - down * WHEEL)
                         acted(app, "")
                     }
                     ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| {
@@ -881,6 +889,7 @@ main() {
                         }
                         ui.tab("Script") {
                             app.script_view = ui.text_editor("") {
+                                ui.weight(1)
                                 ui.read_only()
                                 ui.nowrap()
                                 ui.monospace(11.0)
@@ -888,6 +897,7 @@ main() {
                         }
                         ui.tab("Trace") {
                             app.trace_view = ui.text_editor("") {
+                                ui.weight(1)
                                 ui.read_only()
                                 ui.nowrap()
                                 ui.monospace(11.0)
@@ -900,6 +910,10 @@ main() {
                 }
             }
             app.status = ui.text("")
+            // One line: a status too long for the window ends in an
+            // ellipsis, where on Win32 it wrapped and its second line was
+            // cut off by the window's edge.
+            ui.text_truncate(app.status, "tail")
         }
 
         if with_bar {
@@ -919,6 +933,12 @@ main() {
             }
             string.string_array_free(names)
             ui.attach_menu_bar(0, bar)
+            // Win32 attaches to an application that exists, and inside
+            // this block none does yet: there the bar goes on the window
+            // once it is up. (GTK and AppKit take the call above.)
+            if os.platform() == "windows" {
+                ui.timer_once(1) callback { ui.attach_menu_bar_to_window(1, bar) }
+            }
         }
 
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
@@ -929,6 +949,8 @@ main() {
         ui.shortcut("Primary+S") callback { perform(app, "save") }
         ui.shortcut("Primary+O") callback { perform(app, "open") }
         ui.shortcut("Primary+I") callback { perform(app, "properties") }
+        // The way back if a menu bar does not show: the setting, by a key.
+        ui.shortcut("Primary+Shift+M") callback { perform(app, "set:menu-bar") }
 
         // Controllers in other processes get a turn every 20 ms, on this
         // thread, so a script's commands and the pointer never race.

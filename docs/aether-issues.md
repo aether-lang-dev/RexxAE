@@ -22,6 +22,26 @@ proxy destination under the effective sandbox. A public permission-check API
 would also remove the adapter's dependency on an internal runtime symbol.
 No upstream issue has been filed for this follow-up.
 
+## Open: aether-ui differences found by Draw on Windows
+
+Found on Windows 11 (MSYS2) against aether-ui 25f41a2, on 2026-12-25. Draw
+works around the first two; none has been filed upstream.
+
+- **`attach_menu_bar(0, bar)` in a `window { }` block does nothing on
+  Win32.** `aether_ui_menu_bar_attach` returns when `app_handle < 1`, and
+  inside the block no application exists yet; GTK and AppKit ignore the
+  handle, and aether-ui's own `command_demo` passes 0. Draw also calls
+  `attach_menu_bar_to_window(1, bar)` from a timer on Windows. The request
+  is for the three backends to agree on what 0 means.
+- **A `<use>` with both `transform` and `x`/`y` is placed wrongly by AeVG's
+  SVG loader** (`walk_use`): it composes `translate(x y)` before the
+  transform, where SVG has the transform outside. Draw writes such a
+  `<use>` with its transform on a `<g>` around it (svgin.ae's `markup_of`).
+- **The sideways wheel never reaches a canvas on Win32:**
+  `canvas_wnd_proc` handles `WM_MOUSEWHEEL` and not `WM_MOUSEHWHEEL`, so
+  `canvas_on_scroll`'s dx is always 0. Draw takes Shift with the wheel as
+  sideways on every backend.
+
 ## Open: aether-ui has no way to take a menu bar away
 
 Draw's `menu-bar` setting (examples/draw) chooses between a menu bar and
@@ -36,7 +56,8 @@ application's menu.
 The upstream request is a `detach_menu_bar(app)` (and the per-window form)
 that works while the window is up, on all three backends, with
 `attach_menu_bar` usable again afterwards. With it Draw's setting would
-switch at once. No upstream issue has been filed.
+switch at once. No upstream issue has been filed. Confirmed against
+25f41a2 on GTK4, AppKit and Win32.
 
 ## Open: AeVG has no dashed strokes
 
@@ -47,8 +68,12 @@ whole; it has no dash property of its own, because aether-ui's AeVG
 be faked by cutting each path into pieces, but a curve's pieces need
 arc-length sampling that belongs in AeVG's flattener, not in an example.
 
+AeVG's SVG loader ignores `stroke-dasharray` as well, so dashes inside SVG
+that Draw keeps whole are painted solid (they are still saved).
+
 The upstream request is a `vg.dash(node, "6 3")` (and an offset), honoured
-by the GTK, pixel and recording backends. No upstream issue has been filed.
+by the GTK, pixel and recording backends and by the loader. No upstream
+issue has been filed. Confirmed against 25f41a2.
 
 ## Resolved issues
 

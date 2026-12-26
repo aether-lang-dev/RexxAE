@@ -19,7 +19,10 @@ if command -v xvfb-run >/dev/null 2>&1; then
     on_display() { xvfb-run -a -s "-screen 0 1280x900x24" "$@"; }
 else
     case "$(uname -s)" in
-        Darwin|MINGW*|MSYS*) on_display() { "$@"; } ;;
+        # exec, so that $! is Draw itself and the kill below reaches it: MSYS2
+        # has no pkill, and a Draw left running would answer the next start's
+        # checks at the same port.
+        Darwin|MINGW*|MSYS*) on_display() { exec "$@"; } ;;
         *) echo "skipped: no xvfb-run here"; exit 3 ;;
     esac
 fi
@@ -34,6 +37,11 @@ PORT="${AETHER_UI_DRIVER_PORT:-9222}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 case "$(uname -s)" in
     Darwin) SETTINGS="$HOME/Library/Application Support/Draw/settings.txt" ;;
+    # Windows keeps application data under %APPDATA%, not HOME: point it at
+    # the scratch folder too, so a setting does not leak into the next run
+    # or into the person's own Draw.
+    MINGW*|MSYS*) APPDATA="$(cygpath -w "$WORK")\\AppData"; export APPDATA
+        SETTINGS="$WORK/AppData/Draw/settings.txt" ;;
     *) SETTINGS="$HOME/.local/share/Draw/settings.txt" ;;
 esac
 export AETHER_UI_TEST_PORT="$PORT"
@@ -350,6 +358,11 @@ do("tool:triangle"); click(600, 20)
 check("the wheel pushes the page: the same place on the canvas is further down it", 'data-kind="triangle" points="600,50' in file(), True)
 do("undo")
 do("fit", "Fit the page")
+post("/canvas/%d/scroll?dx=0&dy=2&mods=1" % MAIN)
+click(20, 200)
+check("with shift, the wheel pushes it sideways", 'data-kind="triangle" points="80,170' in file(), True)
+do("undo")
+do("fit", "Fit the page")
 box = canvas_box(MAIN)
 cx, cy = at(100, 100)
 post("/widget/%d/pinch?scale=2&x=%s&y=%s" % (box["id"], cx, cy))
@@ -496,5 +509,7 @@ post("/menu/%d/activate?label=Undo" % edit["handle"])
 check("a menu item does what its button did", status().split(": ")[1].startswith("2 shapes"), True)
 post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar (from the next start)")))
 check("and the setting can be turned back from the menu", ("menu-bar=no" in open(sys.argv[1]).read(), "Buttons, not a menu bar" in status()), (True, True))
+post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
+check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 done("all passed: Draw's window, through aether-ui's test driver")
 PY

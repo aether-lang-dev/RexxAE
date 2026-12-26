@@ -256,6 +256,13 @@ main() {
             spec.assert_str_eq(loading("<svg width='200' height='100'><g fill='url(#g)'><rect width='40' height='20'/></g></svg>"), "|1 kept whole, not editable inside", "nothing is said to be grey")
             doc.free(d)
         }
+        spec.it("places a <use> that has both a transform and a position as SVG does: the transform outside") callback {
+            d = read("<svg width='400' height='300'><defs><rect id='tile' width='20' height='20' fill='#0a0'/></defs><use id='u' href='#tile' x='50' y='50' transform='scale(2)'/><use id='v' href='#tile' x='300' y='100'/></svg>")
+            spec.assert_str_eq(said(d, "get u bounds"), "0|100 100 40 40|", "moved to (50, 50), then all of it doubled: not doubled, then moved")
+            spec.assert_true(string.contains(said(d, "get u markup"), "<g transform=\"scale(2)\"><use href=\"#tile\" id=\"u\" x=\"50\" y=\"50\"/></g>") == 1, "its markup has the transform on a <g> around the <use>, which every reader takes the same way")
+            spec.assert_true(string.contains(said(d, "get v markup"), "<use href=\"#tile\" id=\"v\" x=\"300\" y=\"100\"/>") == 1 && string.contains(said(d, "get v markup"), "<g transform=\"scale") != 1, "a <use> with only a position is written as it came")
+            doc.free(d)
+        }
         spec.it("writes an svg object as a nested <svg>, and reads the file back the same") callback {
             d = read("<svg width='400' height='300'><defs><linearGradient id='g'><stop offset='0' stop-color='#f00'/></linearGradient></defs><rect id='grad' x='20' y='20' width='100' height='60' fill='url(#g)'/><rect x='200' y='200' width='20' height='20'/></svg>")
             said(d, "move grad 200 100")

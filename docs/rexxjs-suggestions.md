@@ -251,3 +251,11 @@ comments as blanks there. Pinned: `pipe_in_if_condition`,
   script holds no secret and no port. RexxJS could do the same, and its
   remote ADDRESS would then reach sae's sealed control bus directly, which
   today needs `sae-bus` and spraedsheet's `spreadsheet-address.js`.
+- A whole power of ten: `10 ** -5` is `0.000009999999999999999` and
+  `10 ** 29` is `1.0000000000000001e+29` in RexxJS, as in the JavaScript
+  beneath it (V8's `pow` is one place out for 69 of `10 ** -307` to
+  `10 ** 308`). RexxAE gives the double nearest the power, as the literal
+  `1e-5` is read, on every platform (C's `pow` is not correctly rounded
+  either, and differs between C libraries). RexxJS could do the same with
+  `Number('1e' + n)` when the base is 10 and the exponent whole. Pinned as
+  `whole_power_of_ten_is_exact`.

@@ -93,7 +93,7 @@ endif
 export PYTHONUTF8 := 1
 LIB := build/librexxae.$(LIBEXT)
 
-.PHONY: repl reference-audit containment all aether-lib binary-test test spec parity inventory check-inventory tracking check-tracking memcheck clean
+.PHONY: repl reference-audit containment all aether-lib binary-test test spec parity inventory check-inventory tracking check-tracking memcheck asan clean
 all: $(LIB) build/counter build/logging
 
 repl: $(LIB)
@@ -213,6 +213,27 @@ inventory:
 
 check-inventory:
 	node tools/inventory.cjs $(REXXJS) --check
+
+# AddressSanitizer and LeakSanitizer over the native specs, for a host where
+# Valgrind cannot run (CachyOS: its stripped ld.so); an extra lane, and
+# `make memcheck` stays the gate. Aether's documented route: the two
+# variables add the flags to `ae build`'s compile and link. Only the
+# generated C is instrumented, not the prebuilt runtime, so a leak inside
+# libaether shows with frames that have no names. The specs that load the
+# compiled library, the ctypes tests and the C examples are left out: they
+# would need the library itself built this way and libasan loaded first.
+ASAN_SPECS := library require session call cron port_for logging trace functions execution function_fixtures typed routines select parse
+ASAN_FLAGS := -fsanitize=address -fno-omit-frame-pointer -g
+build/asan:
+	mkdir -p $@
+build/asan/test_%: tests/test_%.ae $(wildcard src/*.ae) | build/asan
+	AETHER_CFLAGS_EXTRA="$(ASAN_FLAGS)" AETHER_LDFLAGS_EXTRA="-fsanitize=address" $(AE) build $< -o $@
+asan: $(addprefix build/asan/test_,$(ASAN_SPECS))
+	@for t in $(ASAN_SPECS); do \
+		echo "asan: test_$$t"; \
+		ASAN_OPTIONS=detect_leaks=1:abort_on_error=0:exitcode=99 ./build/asan/test_$$t > build/asan/test_$$t.log 2>&1 \
+			|| { tail -40 build/asan/test_$$t.log; echo "asan: test_$$t failed"; exit 1; }; \
+	done; echo "asan: $(words $(ASAN_SPECS)) spec executables clean"
 
 memcheck: all spec build/test_containment build/test_containment_shared build/test_trusted_service
 	valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=99 ./build/test_library

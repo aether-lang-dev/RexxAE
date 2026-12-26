@@ -6,7 +6,9 @@
 # run. Needs Vaector built with the driver (`make vaector-window-test` does that)
 # and python3.
 #   tools/test_vaector_window.sh build/vaector/vaector
-# Exits 3 when it cannot run here, non-zero if any check differs.
+# Exits 3 when it cannot run here, non-zero if any check differs. All three
+# starts run whatever the ones before did, and the last line is the total.
+# VAECTOR_SHOTS=FOLDER keeps screenshots there, for looking at how it paints.
 set -u
 APP_ARG="${1:-build/vaector/vaector}"
 APP="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
@@ -73,7 +75,7 @@ def up():
             get("/widgets"); return
         except Exception:
             time.sleep(0.1)
-    print("FAIL: Vaector's window did not come up"); sys.exit(1)
+    print("  FAIL  Vaector's window did not come up"); sys.exit(1)
 
 def widgets():
     return json.loads(get("/widgets"))
@@ -193,21 +195,52 @@ def ids(svg):
     return re.findall(r'<\w+ id="([\w.-]+)" data-kind="(\w+)"', svg)
 
 fails = 0
-def check(name, got, want):
-    global fails
+def check(name, got, want, seen=None):
+    # `seen` is what was measured, said when the check fails: a size where
+    # the check itself only asks whether it grew.
+    global fails, passed
     if got == want:
+        passed += 1
         print("  ok    " + name)
     else:
         fails += 1
         print("  FAIL  %s\n        wanted: %r\n        got:    %r" % (name, want, got))
+        if seen is not None:
+            print("        seen:   %r" % (seen,))
 
-def done(last=None):
-    if fails:
-        print("%d failed" % fails); sys.exit(1)
-    if last:
-        print(last)
+def shot(name):
+    # With VAECTOR_SHOTS=FOLDER, the window as it is now is kept there as a
+    # PNG, for a person to look at: how it paints is not something a check
+    # of widgets and files can tell.
+    folder = os.environ.get("VAECTOR_SHOTS")
+    if not folder:
+        return
+    os.makedirs(folder, exist_ok=True)
+    n = len([f for f in os.listdir(folder) if f.endswith(".png")]) + 1
+    try:
+        open(os.path.join(folder, "%02d-%s.png" % (n, name)), "wb").write(get("/screenshot"))
+    except Exception as e:
+        print("  note  no screenshot %s: %s" % (name, e))
+
+def tally(finished):
+    # One line a start: checks passed, checks failed, and whether it ran to
+    # its end. The script adds them up, so a failure in one start does not
+    # hide the starts after it.
+    with open(os.environ["VAECTOR_TALLY"], "a") as f:
+        f.write("%d %d %d\n" % (passed, fails, finished))
+
+def done():
+    global finished
+    finished = 1
+
+import atexit
+passed = 0
+finished = 0
+atexit.register(lambda: tally(finished))
 PY
 export VAECTOR_SRC="$HERE/examples/vaector"
+export VAECTOR_TALLY="$WORK/tally"
+: > "$VAECTOR_TALLY"
 export VAECTOR_SETTINGS="$SETTINGS"
 export PYTHONPATH="$WORK"
 
@@ -217,6 +250,7 @@ import os, re, sys
 from drive import *
 saved, settings = sys.argv[1], sys.argv[2]
 up()
+shot("start-1")
 
 def file():
     do("save", "Save")
@@ -282,6 +316,7 @@ check("a plain line has none", 'data-arrow="none"' in file(), True)
 do("arrow:end")
 check("--> at the end only", 'data-arrow="end"' in file(), True)
 do("dash:dashed")
+shot("dashed")
 check("the dashed cell dashes its stroke", 'stroke-dasharray="8 5"' in file(), True)
 do("dash:solid")
 check("and the solid cell takes the dashes away", "stroke-dasharray" in file(), False)
@@ -323,11 +358,13 @@ do("set:touch", "Bigger targets, for touch")
 # The table's height is its panel's to give (AppKit holds it; GTK and Win32
 # let it grow), so it is its width that is asked about.
 check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
-      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True))
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True),
+      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"]), "table was": (300, 380)})
+shot("touch-on")
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
 do("set:touch", "Bigger targets, for touch"); do("tool:select")
-check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True)
+check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
 click(300, 300)
 
 # The properties overlay.
@@ -364,7 +401,9 @@ do("properties")
 check("typed text the drawing refuses is said, and changes nothing", ("the centre must be on the canvas" in status(), ' rx="9"' in file()), (True, True))
 do("properties")
 type_in("Corner radius", "0")
+shot("properties-open")
 type_in("Fades to", "white 0")
+shot("gradient")
 check("a gradient is made there: the fill fades to a second colour", ('data-gradient="white 0"' in file(), "linearGradient" in file()), (True, True))
 type_in("Fades to", "none")
 check("and taken away again", "linearGradient" in file(), False)
@@ -487,7 +526,6 @@ shot = get("/screenshot")
 check("the window paints: a screenshot is a PNG of some size", (shot[:8] == b"\x89PNG\r\n\x1a\n", len(shot) > 5000), (True, True))
 done()
 PY
-[ $? -eq 0 ] || exit 1
 stop
 
 # Open, Save as and Export ask the toolkit for a file. With
@@ -503,6 +541,7 @@ import json, os, sys
 from drive import *
 work = sys.argv[1]
 up()
+shot("start-2")
 
 def answer(kind, path):
     post("/prompts/answer?kind=%s&value=%s" % (kind, urllib.parse.quote(path, safe="")))
@@ -562,6 +601,7 @@ check("with nothing selected, Export says so and asks for no file",
 # SVG the drawing has no words for is kept whole, and saved as it came.
 # (The deleting above is not saved: Open is asked twice, to discard it.)
 answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); do("open", "Open...")
+shot("svg-kept-whole")
 check("a gradient-filled shape opens as an object kept whole, beside one that is edited",
       (status().split(": ")[1].startswith("2 shapes."), "1 kept whole, not editable inside" in status()), (True, True))
 page(100, 60)
@@ -587,6 +627,7 @@ data = png(40, 20)
 open(pic, "wb").write(data)
 count = int(re.search(r"(\d+) shapes", status()).group(1))
 answer("open", pic); do("place", "Place an image...")
+shot("image-placed")
 check("Place an image puts a picture file on the page, selected", ("%d shapes" % (count + 1) in status(), "1 selected" in status()), (True, True))
 with_pic = os.path.join(work, "with-picture.svg")
 answer("save", with_pic); do("save-as", "Save as...")
@@ -601,11 +642,11 @@ check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status()
 check("before the setting, the window shows no menu bar, and the menu buttons", (bar_shown(), menu_buttons_shown()), (0, True))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
+shot("menu-bar-on")
 check("the menu bar setting takes effect at once: the bar is on, the menu buttons hidden, and it is kept",
       ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["VAECTOR_SETTINGS"]).read()), (True, True, False, True))
 done()
 PY
-[ $? -eq 0 ] || exit 1
 stop
 
 # Started again, the setting has taken: the same commands are a menu bar.
@@ -614,10 +655,12 @@ python3 - "$SETTINGS" <<'PY'
 import json, sys
 from drive import *
 up()
+shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
 check("and started set for touch, the icon strip and the Objects table are their bigger size",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2), (True, True))
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2), (True, True),
+      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])})
 bar = json.loads(get("/menus"))
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the four menus, each with its commands",
@@ -640,5 +683,21 @@ check("and they open their rectangles of buttons again", "Undo" in buttons(), Tr
 press("Edit")
 post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
 check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)
-done("all passed: Vaector's window, through aether-ui's test driver")
+done()
+PY
+stop
+
+# Every start is counted, whatever the ones before it did.
+python3 - "$VAECTOR_TALLY" <<'PY'
+import sys
+rows = [tuple(int(v) for v in line.split()) for line in open(sys.argv[1]) if line.strip()]
+passed = sum(r[0] for r in rows)
+failed = sum(r[1] for r in rows)
+broke = [i + 1 for i, r in enumerate(rows) if not r[2]]
+missing = 3 - len(rows)
+if failed or broke or missing:
+    print("%d checks passed, %d failed, over %d of 3 starts%s" % (passed, failed, len(rows) - len(broke),
+          "; start %s did not run to its end" % ", ".join(str(b) for b in broke) if broke else ""))
+    sys.exit(1)
+print("all passed: Vaector's window, through aether-ui's test driver (%d checks, 3 starts)" % passed)
 PY

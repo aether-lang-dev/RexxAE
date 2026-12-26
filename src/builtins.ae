@@ -491,12 +491,12 @@ math_call(name: string, args: ptr) -> (string, string) {
     if name == "MATH_FLOOR" || name == "INT" { return formatted(math.floor(x)), "" }
     if name == "MATH_ROUND" {
         precision = integer(b, 0)
-        scale = math.pow(10.0, precision)
+        scale = values.power(10.0, precision)
         return formatted(math.floor(x * scale + 0.5) / scale), ""
     }
     if name == "MATH_POWER" {
         if !valid_y { return "NaN", "" }
-        return formatted(math.pow(x, y)), ""
+        return formatted(values.power(x, y)), ""
     }
     if name == "MATH_LOG" {
         base = math.e()

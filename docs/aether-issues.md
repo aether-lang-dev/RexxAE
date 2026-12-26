@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-26: Aether 0.1034.0, aether-ui 6782882. Nothing
+Last gone through on 2026-12-26: Aether 0.1034.0, aether-ui c717d90. Nothing
 here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).

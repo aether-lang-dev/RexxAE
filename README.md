@@ -144,7 +144,7 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   `vaector --port:vaector flow.svg` opens it,
   listening for Rexx at port `vaector` (13728) with the key in `VAECTOR_KEY`;
   `vaector flow.svg flowchart.rexx` also runs a script in it. `make vaector` needs an
-  aether-ui checkout beside this one.
+  aether-ui checkout beside this one, with its `deps/ae2d` submodule.
 
 - **Remote: Rexx from one process to another.** While Vaector runs, scripts in
   other processes reach it at its port, as ARexx scripts reached an
@@ -492,8 +492,8 @@ pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 6782882 (2026-12-26), which Vaector needs, and have run nowhere
-else.
+aether-ui c717d90 (2026-12-26, with its `deps/ae2d` submodule), which
+Vaector needs, and have run nowhere else.
 
 The version before (main `471f23c`: 146 specs, 125 window checks, on
 aether-ui 155d688) was run on 0.1034.0 by the distance collaborator on 2026-12-26:

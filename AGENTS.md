@@ -21,7 +21,7 @@ language and builtins in `.ae` files.
 - The worked example is Vaector (`examples/vaector`): an aether-ui diagramming
   application, painted with AeVG and saved as SVG, that Rexx scripts in-app
   and, over `examples/remote`'s sealed wire, from other processes. It is the
-  only part of this repo that needs an aether-ui checkout (`UI_DIR`, a
+  only part of this repo that needs an aether-ui checkout, with its `deps/ae2d` submodule (`UI_DIR`, a
   sibling by default); `make remote-test` runs its specs and the process
   tests with Vaector headless. Keep its layers apart: `doc.ae`, `geom.ae`,
   `command.ae` and `svgout.ae` import no aether-ui (the remote session and

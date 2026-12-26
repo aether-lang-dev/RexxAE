@@ -16,6 +16,8 @@
 //              on nothing: drag out a new one, corner to corner, or from its
 //                centre when set_centred; a click places one at DEFAULT_SIZE
 //   line       drag out a line
+//   pen        draw a line by hand: a polyline of the points that shape it
+//   pan        nothing here: the window moves the page
 //   text       a click places a text to be reworded
 //   connect    drag from one object to another: a connector joins them
 //
@@ -24,8 +26,10 @@
 import std.floatarr
 import std.intarr
 import examples.draw.doc
+import examples.draw.geom
 
 exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy, double,
+    cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING)
 
 const DEFAULT_SIZE: float = 60.0
@@ -37,7 +41,12 @@ const DRAWING = 4
 const CONNECTING = 5
 const POINTING = 6    // dragging one point of a line, polygon or path
 const ENDING = 7      // dragging one end of a connector to a shape
+const INKING = 8      // drawing a line by hand, with the pen
+const INK_SLACK: float = 1.5 // how far a hand-drawn point may be from the line kept
+const INK_MOST = 4000 // the points of one stroke that are taken
 const SLOP: float = 4.0   // a drag shorter than this is a click
+const TAP_MS = 400        // two presses this close in time,
+const TAP_REACH: float = 12.0 // and this close in place, are a double tap
 
 struct Pointer {
     tool: string
@@ -53,6 +62,11 @@ struct Pointer {
     which: int      // the point being dragged, or the connector's end (0 start, 1 end)
     centred: bool   // a shape is drawn from its centre, not from a corner
     toggled: bool   // this press was a shift-click, which only changes the selection
+    ink: ptr        // the points of the line being drawn by hand, x and y in turn
+    ink_n: int      // how many numbers of it are filled
+    tap_at: int     // when the last press was, in milliseconds; -1 for none to pair with
+    tap_x: float    // and where
+    tap_y: float
 }
 
 new() -> ptr {
@@ -70,15 +84,24 @@ new() -> ptr {
     p.which = 0
     p.centred = false
     p.toggled = false
+    p.ink = floatarr.floatarr_new_raw(INK_MOST * 2)
+    p.ink_n = 0
+    p.tap_at = -1
+    p.tap_x = 0.0
+    p.tap_y = 0.0
     return p
 }
 
-free(pointer: ptr) { heap.free(pointer as *Pointer) }
+free(pointer: ptr) {
+    floatarr.floatarr_free((pointer as *Pointer).ink)
+    heap.free(pointer as *Pointer)
+}
 
 tool(pointer: ptr) -> string { return (pointer as *Pointer).tool }
 
 tool_known(name: string) -> bool {
-    return name == "select" || doc.is_box(name) || name == "line" || name == "text" || name == "connect"
+    return name == "select" || doc.is_box(name) || name == "line" || name == "text" || name == "connect" ||
+        name == "pen" || name == "pan"
 }
 
 set_tool(pointer: ptr, name: string) {
@@ -98,6 +121,56 @@ set_route(pointer: ptr, name: string) {
 centred(pointer: ptr) -> bool { return (pointer as *Pointer).centred }
 
 set_centred(pointer: ptr, on: bool) { (pointer as *Pointer).centred = on }
+
+// Tell the pointer of a press at (x, y) at `now` milliseconds (any clock
+// that only goes forward). Returns whether it is the second of a double
+// tap or double click: within TAP_MS and `reach` of the one before. A
+// third press starts again. The window has no double click of its own to
+// go by on a touch screen, so it asks here for a mouse and a finger alike.
+tapped(pointer: ptr, now: int, x: float, y: float, reach: float) -> bool {
+    p = pointer as *Pointer
+    dx = x - p.tap_x
+    if dx < 0.0 { dx = 0.0 - dx }
+    dy = y - p.tap_y
+    if dy < 0.0 { dy = 0.0 - dy }
+    second = p.tap_at >= 0 && now - p.tap_at <= TAP_MS && now >= p.tap_at && dx <= reach && dy <= reach
+    if second { p.tap_at = -1 } else {
+        p.tap_at = now
+        p.tap_x = x
+        p.tap_y = y
+    }
+    return second
+}
+
+// Give up the gesture under way: whatever it changed is put back, and
+// nothing is kept for undo. For a drag that turns out to be the first
+// finger of a pinch.
+cancel(pointer: ptr, d: ptr) {
+    p = pointer as *Pointer
+    p.mode = IDLE
+    p.toggled = false
+    p.tap_at = -1
+    doc.abandon(d)
+}
+
+// The line being drawn by hand so far, as points: a copy the caller
+// frees, empty when the pen is not down.
+trail(pointer: ptr) -> ptr {
+    p = pointer as *Pointer
+    n = 0
+    if p.mode == INKING { n = p.ink_n }
+    out = floatarr.floatarr_new_raw(n)
+    for (i = 0; i < n; i++) { floatarr.floatarr_set_raw(out, i, floatarr.floatarr_get_raw(p.ink, i)) }
+    return out
+}
+
+// Take one more point of the line being drawn by hand.
+inked(p: *Pointer, x: float, y: float) {
+    if p.ink_n + 2 > INK_MOST * 2 { return }
+    floatarr.floatarr_set_raw(p.ink, p.ink_n, x)
+    floatarr.floatarr_set_raw(p.ink, p.ink_n + 1, y)
+    p.ink_n = p.ink_n + 2
+}
 
 // Whether a gesture is under way.
 busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }
@@ -220,6 +293,14 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
         }
         return
     }
+    // The hand moves the page, which is the window's to do, not the drawing's.
+    if p.tool == "pan" { return }
+    if p.tool == "pen" {
+        p.ink_n = 0
+        inked(p, x, y)
+        p.mode = INKING
+        return
+    }
     if p.tool == "line" || p.tool == "text" {
         p.mode = DRAWING
         return
@@ -281,6 +362,7 @@ move(pointer: ptr, d: ptr, x: float, y: float) {
         intarr.intarr_free(ids)
     }
     if p.mode == POINTING { doc.set_point(d, p.target, p.which, x, y) }
+    if p.mode == INKING { inked(p, x, y) }
     if p.mode == RESIZING {
         w = x - p.left
         h = y - p.top
@@ -401,6 +483,22 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         id, no = draw(p, d)
         why = no
         if no == "" { doc.select_only(d, id) }
+    }
+    if p.mode == INKING {
+        // The hand's hundreds of points, down to the ones that shape the line.
+        if p.x != x || p.y != y { inked(p, x, y) }
+        drawn = floatarr.floatarr_new_raw(p.ink_n)
+        for (i = 0; i < p.ink_n; i++) { floatarr.floatarr_set_raw(drawn, i, floatarr.floatarr_get_raw(p.ink, i)) }
+        kept = geom.simplify(drawn, INK_SLACK)
+        floatarr.floatarr_free(drawn)
+        if !far(p) && floatarr.floatarr_size(kept) <= 4 {
+            floatarr.floatarr_free(kept)
+            why = "drag to draw with the pen"
+        } else {
+            id, no = doc.add_points(d, "polyline", kept)
+            why = no
+            if no == "" { doc.select_only(d, id) }
+        }
     }
     if p.mode == ENDING {
         // Let go over a shape: the end joins it, by the side nearest.

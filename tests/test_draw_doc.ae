@@ -5,6 +5,8 @@
 import std.spec
 import std.string
 import examples.draw.doc
+import examples.draw.geom
+import std.floatarr
 import examples.draw.command
 
 // What a command answers, as "rc|result|error".
@@ -20,6 +22,26 @@ three() -> ptr {
     said(d, "add circle 200 150 30")
     said(d, "add triangle 300 100 50")
     return d
+}
+
+// Numbers, spaced, into an array that has room for them.
+fill(pts: ptr, text: string) {
+    words = string.split(text, " ")
+    for (i = 0; i < string.array_size(words); i++) {
+        v, _ok = geom.parse_num(string.array_get(words, i))
+        floatarr.floatarr_set_raw(pts, i, v)
+    }
+    string.array_free(words)
+}
+
+// And back out again.
+listed(pts: ptr) -> string {
+    out = ""
+    for (i = 0; i < floatarr.floatarr_size(pts); i++) {
+        if i > 0 { out = "${out} " }
+        out = "${out}${geom.num(floatarr.floatarr_get_raw(pts, i))}"
+    }
+    return out
 }
 
 main() {
@@ -146,7 +168,7 @@ main() {
             spec.assert_str_eq(said(d, "connect 1"), "8||connect takes SHAPE SHAPE, then straight or elbow", "one end")
             spec.assert_str_eq(said(d, "connect 1 2 wavy"), "8||connect takes SHAPE SHAPE, then straight or elbow", "a route there is not")
             said(d, "add square 100 100 40")
-            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name", "a property there is not")
+            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name", "a property there is not")
             spec.assert_str_eq(said(d, "set 1 fill #12"), "8||a colour is none, #rgb, #rrggbb or a name", "a colour that is not one")
             spec.assert_str_eq(said(d, "set 1 fill url(#g)"), "8||a colour is none, #rgb, #rrggbb or a name", "nor a reference")
             spec.assert_str_eq(said(d, "set 1 width wide"), "8||width takes a number", "a width that is not a number")
@@ -221,6 +243,51 @@ main() {
             spec.assert_true(string.contains(doc.shape_json(d, 2), ",\"selected\":true}") == 1, "the selected one says so")
             spec.assert_true(string.starts_with(doc.shapes_json(d), "[{\"id\":\"shape-1\"") == 1 && string.contains(doc.shapes_json(d), "},{\"id\":\"shape-2\"") == 1, "all of them, back to front")
             spec.assert_str_eq(doc.shape_json(d, 7), "null", "none")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "gradients") {
+        spec.it("fade a fill to a second colour, at an angle") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 200 100")
+            spec.assert_str_eq(said(d, "get 1 gradient"), "0|none|", "one colour to begin with")
+            spec.assert_str_eq(said(d, "set 1 gradient white"), "0||", "a colour alone")
+            spec.assert_str_eq(said(d, "get 1 gradient"), "0|white 90|", "fades downwards")
+            spec.assert_str_eq(said(d, "set 1 gradient #FFF 0"), "0||", "with an angle")
+            spec.assert_str_eq(said(d, "get 1 gradient"), "0|#fff 0|", "across")
+            spec.assert_str_eq(said(d, "set 1 gradient red -90"), "0||", "any angle")
+            spec.assert_str_eq(said(d, "get 1 gradient"), "0|red 270|", "is kept as 0 up to 360")
+            x0, y0, x1, y1, to = doc.gradient_line(doc.shape(d, 1))
+            spec.assert_str_eq("${geom.num(x0)} ${geom.num(y0)} ${geom.num(x1)} ${geom.num(y1)} ${to}", "200 200 200 100 red", "it runs across the middle of the box, edge to edge: upwards here")
+            spec.assert_true(string.contains(doc.shapes_json(d), "\"gradient\":\"red 270\"") == 1, "SHAPES() has it")
+            spec.assert_str_eq(said(d, "set 1 gradient none"), "0||", "none")
+            spec.assert_false(string.contains(doc.shapes_json(d), "gradient") == 1, "and then does not")
+            spec.assert_str_eq(said(d, "set 1 gradient none 45"), "8||a gradient is none, or the colour the fill fades to and an angle, such as white 90", "no colour to fade to")
+            spec.assert_str_eq(said(d, "set 1 gradient #12"), "8||a gradient is none, or the colour the fill fades to and an angle, such as white 90", "not a colour")
+            spec.assert_str_eq(said(d, "set 1 gradient white steep"), "8||a gradient is none, or the colour the fill fades to and an angle, such as white 90", "not an angle")
+            said(d, "set 1 gradient white 45")
+            said(d, "set 1 fill none")
+            _a, _b, _c, _e, without = doc.gradient_line(doc.shape(d, 1))
+            spec.assert_str_eq(without, "", "with no fill there is nothing to fade")
+            spec.assert_str_eq(said(d, "get 1 gradient"), "0|white 45|", "but it is kept for when there is")
+            doc.free(d)
+        }
+        spec.it("are for shapes with an inside, and a group's members") callback {
+            d = doc.new()
+            said(d, "add text 10 10 hello")
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "connect 2 3")
+            spec.assert_str_eq(said(d, "set 1 gradient white"), "4||a text is one colour", "text")
+            spec.assert_str_eq(said(d, "set 4 gradient white"), "4||a connector is one colour", "a connector")
+            said(d, "group 1 2 3")
+            spec.assert_str_eq(said(d, "set 5 gradient white 0"), "0||", "a group")
+            spec.assert_str_eq("${said(d, "get 1 gradient")} ${said(d, "get 2 gradient")} ${said(d, "get 3 gradient")}", "0|none| 0|white 0| 0|white 0|", "gives it to the members that can have one")
+            said(d, "duplicate 2")
+            spec.assert_str_eq(said(d, "get 6 gradient"), "0|white 0|", "a copy has it")
+            said(d, "undo")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 2 gradient"), "0|none|", "and undo takes it back")
             doc.free(d)
         }
     }
@@ -511,6 +578,30 @@ main() {
         }
     }
     spec.describe(fw, "points") {
+        spec.it("leaves out the points of a hand-drawn line that add nothing") callback {
+            wavy = geom.pts_new(12)
+            fill(wavy, "0 0 10 0.4 20 -0.3 30 0 30 10 30 20")
+            kept = geom.simplify(wavy, 1.0)
+            spec.assert_str_eq(listed(kept), "0 0 30 0 30 20", "the start, the corner and the end")
+            spec.assert_str_eq(listed(wavy), "0 0 10 0.4 20 -0.3 30 0 30 10 30 20", "the points given are untouched")
+            exact = geom.simplify(wavy, 0.1)
+            spec.assert_str_eq(listed(exact), "0 0 10 0.4 20 -0.3 30 0 30 20", "held closer, more of them matter")
+            two = geom.pts_new(4)
+            fill(two, "5 5 9 9")
+            same = geom.simplify(two, 100.0)
+            spec.assert_str_eq(listed(same), "5 5 9 9", "two points are both ends")
+            loop = geom.pts_new(8)
+            fill(loop, "0 0 50 0 50 50 0 0")
+            round = geom.simplify(loop, 1.0)
+            spec.assert_str_eq(listed(round), "0 0 50 0 50 50 0 0", "a line that comes back to its start keeps its way round")
+            floatarr.floatarr_free(wavy)
+            floatarr.floatarr_free(kept)
+            floatarr.floatarr_free(exact)
+            floatarr.floatarr_free(two)
+            floatarr.floatarr_free(same)
+            floatarr.floatarr_free(loop)
+            floatarr.floatarr_free(round)
+        }
         spec.it("are read and moved one at a time") callback {
             d = doc.new()
             said(d, "add polyline 10 10 60 10 60 60")
@@ -711,6 +802,25 @@ main() {
         }
     }
     spec.describe(fw, "undo") {
+        spec.it("gives up a change that was begun, keeping nothing of it") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            doc.begin(d)
+            doc.move_by(d, 1, 50.0, 0.0)
+            doc.move_by(d, 1, 0.0, 25.0)
+            spec.assert_str_eq(doc.describe(d, doc.shape(d, 1)), "square 150 125 40", "changed so far")
+            doc.abandon(d)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "what it had changed is put back")
+            spec.assert_str_eq(said(d, "undo"), "0||", "and undo takes back what was before it: the square")
+            spec.assert_str_eq(said(d, "count"), "0|0|", "none")
+            spec.assert_eq(doc.can_undo(d), false, "it left no step of its own")
+            doc.begin(d)
+            doc.abandon(d)
+            doc.abandon(d)
+            spec.assert_str_eq(said(d, "redo"), "0||", "giving up a change that changed nothing, or none at all, disturbs nothing")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "the square is back")
+            doc.free(d)
+        }
         spec.it("takes back one command at a time, and redo makes it again") callback {
             d = doc.new()
             said(d, "add square 100 100 40")

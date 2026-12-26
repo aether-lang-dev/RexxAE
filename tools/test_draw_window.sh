@@ -96,27 +96,28 @@ def scaled(n, wide, high, x, y):
     k = min(box["w"] / wide, box["h"] / high)
     return ((box["w"] - wide * k) / 2 + x * k, (box["h"] - high * k) / 2 + y * k)
 
-def canvas(n, what, x, y, mods=0):
+def gesture(n, x, y, dx=0.0, dy=0.0, mods=0):
+    # A press at pixel (x, y) of canvas n, a drag by (dx, dy) and a release:
+    # the drag gesture a mouse button and a finger both make, which is what
+    # Draw's canvases hear. With no drag it is a click, or a tap.
     extra = "&mods=%d" % mods if mods else ""
-    return post("/canvas/%d/%s?x=%s&y=%s%s" % (n, what, x, y, extra))
+    return post("/widget/%d/drag?x=%s&y=%s&dx=%s&dy=%s%s" % (canvas_box(n)["id"], x, y, dx, dy, extra))
 
 def at(x, y):        # a point of the 640 by 420 page, on the main canvas
     return scaled(MAIN, 640.0, 420.0, x, y)
 
 def click(x, y, mods=0):
     px, py = at(x, y)
-    canvas(MAIN, "click", px, py, mods); canvas(MAIN, "release", px, py, mods)
+    gesture(MAIN, px, py, mods=mods)
 
 def drag(x0, y0, x1, y1):
     a, b = at(x0, y0), at(x1, y1)
-    canvas(MAIN, "click", *a)
-    canvas(MAIN, "move", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    canvas(MAIN, "move", *b)
-    canvas(MAIN, "release", *b)
+    gesture(MAIN, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
 source = open(os.path.join(os.environ["DRAW_SRC"], "menus.ae")).read()
 CELL = float(re.search(r"const CELL: float = ([0-9.]+)", source).group(1))
 GAP = float(re.search(r"const GAP: float = ([0-9.]+)", source).group(1))
+STRIP_W = float(re.search(r"const STRIP_W = (\d+)", open(os.path.join(os.environ["DRAW_SRC"], "draw.ae")).read()).group(1))
 ROWS = re.findall(r'if row == \d \{\s*return "([^"]+)"', source)
 MENUS = dict(re.findall(r'if menu == "(\w+)" \{\s*return "([^"]+)"', source))
 
@@ -136,18 +137,26 @@ def do(cmd, label=None):
     """Carry a command out: by its cell on the strip, or its menu's button."""
     where = cell(cmd)
     if where:
-        px, py = scaled(STRIP, 940.0, CELL * len(ROWS), *where)
-        return canvas(STRIP, "click", px, py)
+        px, py = scaled(STRIP, STRIP_W, CELL * len(ROWS), *where)
+        return gesture(STRIP, px, py)
     for menu, items in MENUS.items():
         if cmd in items.split():
             press(menu)
             return press(label)
     raise SystemExit("FAIL: no command %r" % cmd)
 
-def tree(what, row, part=0.5, x=100.0, mods=0):
+def tree_at(row, part=0.5, x=100.0):
     # The Objects table: `part` of the way down row `row` (20 units a row).
-    px, py = scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
-    return canvas(TREE, what, px, py, mods)
+    return scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
+
+def tree_tap(row, x=100.0, mods=0):
+    px, py = tree_at(row, 0.5, x)
+    return gesture(TREE, px, py, mods=mods)
+
+def tree_drop(row, onto, part):
+    # Drag a row from its middle onto `part` of the way down another.
+    a, b = tree_at(row), tree_at(onto, part)
+    return gesture(TREE, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
 def menu_buttons_shown():
     # Whether the row of menu buttons is showing: its own visibility, which
@@ -262,7 +271,7 @@ check("the connector follows a shape that is moved", m1 != m2, True)
 
 # Line endings: the connector is selected through the Objects table, whose
 # first row is the front-most object.
-tree("click", 0); tree("release", 0)
+tree_tap(0)
 check("a click on a row of the Objects table selects its object", "1 selected" in status(), True)
 do("arrow:both")
 check("<--> puts a head at both ends", 'data-arrow="both"' in file(), True)
@@ -296,6 +305,24 @@ check("back sends the selection behind everything", ids(file())[0][0], "shape-2"
 do("front")
 check("front brings it before everything", ids(file())[-1][0], "shape-2")
 
+# A long press, or a right click, on an object: it is selected and its
+# properties shown. And the touch setting makes the targets bigger.
+do("tool:select"); click(600, 400)
+px, py = at(300, 300)
+post("/widget/%d/secondary_click?x=%s&y=%s" % (canvas_box(MAIN)["id"], px, py))
+check("a long press or right click on an object selects it and shows its properties",
+      ("1 selected" in status(), field("Centre X") is not None, "Close properties" in buttons()), (True, True, True))
+do("properties")
+wide = canvas_box(STRIP)["w"]
+do("set:touch", "Bigger targets, for touch")
+check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(TREE)["h"] > 380 * 1.2, "touch=yes" in open(settings).read()), (True, True, True))
+do("tool:diamond")
+check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
+do("set:touch", "Bigger targets, for touch"); do("tool:select")
+check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True)
+click(300, 300)
+
 # The properties overlay.
 do("properties")
 check("the properties overlay shows the selected object's rows, editable ones in fields",
@@ -311,35 +338,49 @@ type_in("Centre X", "9000")
 check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), 'cx="500"' in file()), (True, True))
 click(150, 200)
 check("select another object and the overlay shows that one", (field("Corner radius") is not None, "shape-1" in " ".join(w["text"] for w in widgets() if w["type"] == "text")), (True, True))
+type_in("Fades to", "white 0")
+check("a gradient is made there: the fill fades to a second colour", ('data-gradient="white 0"' in file(), "linearGradient" in file()), (True, True))
+type_in("Fades to", "none")
+check("and taken away again", "linearGradient" in file(), False)
 do("properties")
 check("closed, it is gone", (field("Centre X"), "Close properties" in buttons()), (None, False))
 
 # The Objects table: rows front-most first. Now: sun, connector, rect, square.
 # In the file, back to front: the square, the rect, the connector, the sun.
 check("the file is back to front; the table shows it the other way up", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
-tree("click", 0); tree("move", 3, 0.9); tree("release", 3, 0.9)
+tree_drop(0, 3, 0.9)
 check("a row dragged to the bottom of another goes behind that object", [n for n, _ in ids(file())], ["sun", "shape-1", "shape-3", "shape-4"])
 do("undo")
 check("as one step for undo", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
-tree("click", 3); tree("click", 2, mods=1); tree("release", 2, mods=1)
+tree_tap(1); tree_tap(0, mods=1)
 check("shift on a row adds it to the selection", "2 selected" in status(), True)
+tree_drop(1, 3, 0.9)
+check("dragging one of several selected rows takes them all, in their order", [n for n, _ in ids(file())], ["shape-4", "sun", "shape-1", "shape-3"])
+do("undo")
+check("as one step for undo", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
+tree_tap(3); time.sleep(0.6); tree_tap(3); tree_tap(3)
+check("a double tap on a row shows its object's properties", (field("Corner radius") is not None, "Close properties" in buttons()), (True, True))
+do("properties")
+time.sleep(0.6)
+tree_tap(3); tree_tap(2, mods=1)
+check("shift on another row", "2 selected" in status(), True)
 do("group")
 svg = file()
 check("group, from the strip, groups them", ('<g id="shape-5">' in svg, "1 selected" in status()), (True, True))
-tree("click", 0); tree("move", 2, 0.5); tree("release", 2, 0.5)
+tree_drop(0, 2, 0.5)
 svg = file()
 check("a row dropped on the middle of a group's row joins the group",
       svg.index('<g id="shape-5">') < svg.index('id="sun"') < svg.index("</g>"), True)
 # Rows now: the connector, the group, then its members sun, rect, square.
-tree("click", 2); tree("release", 2)
+tree_tap(2)
 do("properties")
 check("a member's row, under its group's, selects the member", (field("Id (name)") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
 do("properties")
-tree("click", 1, x=5.0); tree("release", 1, x=5.0)
-tree("click", 2); tree("release", 2)
+tree_tap(1, x=5.0)
+tree_tap(2)
 check("a group's twisty hides its members: where the first was, there is no row", "0 selected" in status(), True)
-tree("click", 1, x=5.0); tree("release", 1, x=5.0)
-tree("click", 2); tree("release", 2)
+tree_tap(1, x=5.0)
+tree_tap(2)
 check("and pressed again, shows them", "1 selected" in status(), True)
 
 # Keys on the canvas, and a line's points.
@@ -361,12 +402,27 @@ key("Delete")
 check("so Delete then deletes nothing", ("nothing is selected" in status(), 'data-kind="line"' in file()), (True, True))
 click(41, 390)
 px, py = at(120, 365)
-canvas(MAIN, "dblclick", px, py)
+gesture(MAIN, px, py); gesture(MAIN, px, py)     # two quick presses in one place: a double tap
 check("a double click between a line's points puts one in there", 'data-kind="polyline" points="41,390 120,365 200,340"' in file(), True)
-canvas(MAIN, "dblclick", px, py)
+gesture(MAIN, px, py); gesture(MAIN, px, py)
 check("and on a point, takes it away", 'points="41,390 200,340"' in file(), True)
 key("Delete")
 check("and with the line selected, Delete deletes it", 'data-kind="polyline"' in file(), False)
+
+# The pen draws by hand; the hand drags the page.
+do("tool:pen"); drag(40, 380, 140, 340)
+svg = file()
+check("the pen draws a line by hand", 'data-kind="polyline" points="40,380 140,340"' in svg, True)
+do("undo")
+check("and undo takes it away", "polyline" in file(), False)
+do("tool:pan"); drag(300, 200, 340, 260)
+check("the hand drags the page, and nothing on it", ("0 selected" in status(), "polyline" in file()), (True, False))
+do("tool:triangle"); click(340, 260)
+check("so the place under the pointer is another place on the page: 40 across and 60 down from where it was",
+      re.findall(r'data-kind="triangle" points="([^"]*)"', file()), ["300,170 330,230 270,230"])
+do("undo")
+do("fit", "Fit the page")
+do("tool:select")
 
 # The wheel pushes the page; a pinch zooms about the pointer; Fit undoes both.
 post("/canvas/%d/scroll?dx=0&dy=2" % MAIN)
@@ -495,6 +551,7 @@ out = read("kept-out.svg") or ""
 check("saved, it is a nested <svg> with its gradient, moved to where it was put",
       ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
 check("before the setting, the window shows no menu bar, and the menu buttons", (bar_shown(), menu_buttons_shown()), (0, True))
+do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
 check("the menu bar setting takes effect at once: the bar is on, the menu buttons hidden, and it is kept",
       ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["DRAW_SETTINGS"]).read()), (True, True, False, True))
@@ -511,6 +568,8 @@ from drive import *
 up()
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
+check("and started set for touch, the icon strip and the Objects table are their bigger size",
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["h"] > 380 * 1.2), (True, True))
 bar = json.loads(get("/menus"))
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the four menus, each with its commands",

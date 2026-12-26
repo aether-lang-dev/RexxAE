@@ -37,8 +37,8 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
-    add_svg, s_markup, s_view, s_dash, dash_ok,
-    begin, commit, undo, redo, can_undo, can_redo, forget,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
+    begin, commit, abandon, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
@@ -80,6 +80,7 @@ struct Shape {
     from_side: string // where a connector leaves and arrives: auto, left,
     to_side: string   // right, top, bottom or center
     dash: string   // the stroke's dashes: lengths of dash and gap in turn, "" for a solid line
+    fade: string   // the colour the fill fades to and the angle it runs at ("#ffffff 90"), "" for one colour
     markup: string // an svg object's content: the elements, and the definitions they use
     view: string   // and its viewBox, "X Y W H", fitted to the box
     name: string   // an id of the user's own, "" for none; saved as the SVG id
@@ -267,6 +268,7 @@ s_selected(s: ptr) -> bool { return (s as *Shape).selected }
 s_name(s: ptr) -> string { return (s as *Shape).name }
 s_markup(s: ptr) -> string { return (s as *Shape).markup }
 s_dash(s: ptr) -> string { return (s as *Shape).dash }
+s_gradient(s: ptr) -> string { return (s as *Shape).fade }
 s_view(s: ptr) -> string { return (s as *Shape).view }
 s_from_side(s: ptr) -> string { return (s as *Shape).from_side }
 s_to_side(s: ptr) -> string { return (s as *Shape).to_side }
@@ -323,6 +325,7 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.markup = ""
     s.view = ""
     s.dash = ""
+    s.fade = ""
     if kind == "circle" || kind == "ellipse" { s.fill = "#f07333" }
     if kind == "triangle" { s.fill = "#2ea666" }
     if kind == "diamond" { s.fill = "#a855f7" }
@@ -1200,7 +1203,7 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
+prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
 
 // Whether text can be an object's name: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
@@ -1235,6 +1238,43 @@ written_id(sp: ptr) -> string {
     return id_text(s.id)
 }
 
+// A gradient as the drawing keeps one: "" for none (given as none), or
+// the colour the fill fades to and the angle the fade runs at, in degrees
+// clockwise from left-to-right: "#ffffff 90" fades downwards, which is
+// what a colour alone means. Returns (gradient, ok).
+gradient_ok(given: string) -> (string, bool) {
+    text = string.to_lower(string.trim(given))
+    if text == "none" || text == "" { return "", true }
+    colour = text
+    angle = 90.0
+    gap = string.index_of(text, " ")
+    if gap > 0 {
+        colour = string.substring(text, 0, gap)
+        a, ok = geom.parse_num(string.trim(string.substring(text, gap + 1, string.length(text))))
+        if !ok || a < -3600.0 || a > 3600.0 { return "", false }
+        angle = a
+        while angle < 0.0 { angle = angle + 360.0 }
+        while angle >= 360.0 { angle = angle - 360.0 }
+    }
+    if colour == "none" || !geom.colour_ok(colour) { return "", false }
+    return "${colour} ${geom.num(angle)}", true
+}
+
+// Where an object's gradient runs, on the page and before the object's
+// own turn: from (x0, y0), where the fill is its own colour, to (x1, y1),
+// where it is `to`; across the middle of its box, as far as the box's
+// edges. `to` is "" when it has none.
+gradient_line(shape: ptr) -> (float, float, float, float, string) {
+    s = shape as *Shape
+    if s.fade == "" || s.fill == "none" { return 0.0, 0.0, 0.0, 0.0, "" }
+    gap = string.index_of(s.fade, " ")
+    angle, _ok = geom.parse_num(string.substring(s.fade, gap + 1, string.length(s.fade)))
+    ux, uy = geom.rot(1.0, 0.0, 0.0, 0.0, angle)
+    cx = s.x + s.w / 2.0
+    cy = s.y + s.h / 2.0
+    return cx - ux * s.w / 2.0, cy - uy * s.h / 2.0, cx + ux * s.w / 2.0, cy + uy * s.h / 2.0, string.substring(s.fade, 0, gap)
+}
+
 // A dash pattern as the drawing keeps one: "" for none (given as none or
 // solid), otherwise 1 to 8 lengths, none negative and not all 0, with a
 // space between them however they were given. Returns (pattern, ok).
@@ -1264,7 +1304,8 @@ dash_ok(given: string) -> (string, bool) {
 }
 
 // Set one property from text. The properties: fill and stroke (a colour:
-// none, #rgb, #rrggbb or a name), width (the stroke's), dash (none, or
+// none, #rgb, #rrggbb or a name), gradient (none, or the colour the fill
+// fades to and the angle it runs at), width (the stroke's), dash (none, or
 // lengths of dash and gap in turn), opacity (0..1),
 // text (a text's words, or a label on a box or connector), font (its
 // size), rx (a rect's corner radius), arrow (none, start, end, both; on
@@ -1293,6 +1334,17 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
                 }
             }
         } else if prop == "fill" { s.fill = string.copy(v) } else { s.stroke = string.copy(v) }
+    } else if prop == "gradient" {
+        fade, ok = gradient_ok(value)
+        if !ok { return "a gradient is none, or the colour the fill fades to and an angle, such as white 90", false }
+        if s.kind == "text" || s.kind == "connector" { return "a ${s.kind} is one colour", true }
+        if s.kind == "group" {
+            hi = block_end(d, index_of(d, id))
+            for (j = index_of(d, id) + 1; j < hi; j++) {
+                k = at(d, j).kind
+                if k != "group" && k != "svg" && k != "text" && k != "connector" { at(d, j).fade = string.copy(fade) }
+            }
+        } else { s.fade = string.copy(fade) }
     } else if prop == "dash" {
         pattern, ok = dash_ok(value)
         if !ok { return "dashes are none, or up to 8 lengths of dash and gap in turn, such as 6 3", false }
@@ -1376,6 +1428,10 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "fill" { return s.fill, true }
     if prop == "stroke" { return s.stroke, true }
     if prop == "width" { return geom.num(s.width), true }
+    if prop == "gradient" {
+        if s.fade == "" { return "none", true }
+        return s.fade, true
+    }
     if prop == "dash" {
         if s.dash == "" { return "none", true }
         return s.dash, true
@@ -1823,6 +1879,7 @@ copy_shape(s: *Shape) -> *Shape {
     c.name = s.name
     c.markup = s.markup
     c.dash = s.dash
+    c.fade = s.fade
     c.view = s.view
     return c
 }
@@ -2091,6 +2148,17 @@ forget(doc: ptr) {
     drop_snaps(d.redos)
 }
 
+// Give up a change that was begun: the drawing goes back to how begin
+// found it, and nothing is kept for undo. For a gesture that turns out
+// not to be one (a drag that became a pinch).
+abandon(doc: ptr) {
+    d = doc as *Doc
+    if d.pending == null { return }
+    sn = d.pending
+    d.pending = null
+    if d.edits == d.pending_at { free_snap(sn) } else { restore(d, sn) }
+}
+
 can_undo(doc: ptr) -> bool { return list.list_size((doc as *Doc).undos) > 0 }
 can_redo(doc: ptr) -> bool { return list.list_size((doc as *Doc).redos) > 0 }
 
@@ -2239,6 +2307,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     if s.kind != "group" && s.kind != "svg" {
         out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
         if s.dash != "" { out = "${out},\"dash\":\"${s.dash}\"" }
+        if s.fade != "" { out = "${out},\"gradient\":\"${s.fade}\"" }
     }
     out = "${out},\"angle\":${geom.num(s.angle)}"
     if s.name != "" { out = "${out},\"name\":\"${s.name}\"" }

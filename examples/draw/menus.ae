@@ -23,7 +23,7 @@ items(menu: string) -> string {
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
     }
-    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:menu-bar" }
+    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:touch set:menu-bar" }
     return ""
 }
 
@@ -85,6 +85,7 @@ label(cmd: string) -> string {
     if cmd == "fit" { return "Fit the page" }
     if cmd == "set:centred" { return "Draw shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
+    if cmd == "set:touch" { return "Bigger targets, for touch" }
     if cmd == "target:fill" { return "Colours set the fill" }
     if cmd == "target:stroke" { return "Colours set the stroke" }
     if cmd == "thinner" { return "Thinner stroke" }
@@ -103,6 +104,8 @@ label(cmd: string) -> string {
         if tool == "select" { return "Select, move and resize" }
         if tool == "connect" { return "Connect: drag from one shape to another" }
         if tool == "line" { return "Line: drag" }
+        if tool == "pen" { return "Pen: draw a line by hand" }
+        if tool == "pan" { return "Hand: drag the page about" }
         if tool == "text" { return "Text: click" }
         return "Draw a ${tool}: click, or drag"
     }
@@ -122,7 +125,7 @@ strip_rows() -> int { return 2 }
 // The icon strip's cells, a row at a time: commands, `|` for a gap.
 strip(row: int) -> string {
     if row == 0 {
-        return "tool:select tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
+        return "tool:select tool:pan tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:pen tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
     }
     if row == 1 {
         return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | dash:solid dash:dashed dash:dotted | route:straight route:elbow"

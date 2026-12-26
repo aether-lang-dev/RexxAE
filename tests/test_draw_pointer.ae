@@ -2,6 +2,7 @@
 // buttons' actions (examples/draw/edit.ae), without a window: a press,
 // moves and a release as the canvas reports them, on the page. Needs no
 // aether-ui.
+import std.floatarr
 import std.spec
 import examples.draw.doc
 import examples.draw.command
@@ -194,6 +195,42 @@ main() {
             pointer.free(p)
             doc.free(d)
         }
+        spec.it("knows a double tap: two presses close in time and place") callback {
+            p = pointer.new()
+            spec.assert_false(pointer.tapped(p, 1000, 100.0, 100.0, 12.0), "the first press is not one")
+            spec.assert_true(pointer.tapped(p, 1300, 105.0, 96.0, 12.0), "a second, soon and near, is")
+            spec.assert_false(pointer.tapped(p, 1400, 105.0, 96.0, 12.0), "a third starts again")
+            spec.assert_false(pointer.tapped(p, 1900, 105.0, 96.0, 12.0), "a press too long after the last is a first press")
+            spec.assert_false(pointer.tapped(p, 2000, 140.0, 96.0, 12.0), "and one too far from it")
+            spec.assert_true(pointer.tapped(p, 2400, 140.0, 96.0, 12.0), "just in time counts")
+            pointer.free(p)
+        }
+        spec.it("gives a gesture up, putting back what it had changed") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 300 100 40")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            pointer.move(p, d, 180.0, 160.0)
+            spec.assert_str_eq(doc.describe(d, doc.shape(d, 1)), "square 180 160 40", "moved so far")
+            pointer.cancel(p, d)
+            spec.assert_false(pointer.busy(p), "given up: the first finger of a pinch, say")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "it is back where it was")
+            spec.assert_str_eq(said(d, "undo"), "0||", "and nothing was kept for undo: this takes back the circle")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "one left")
+            pointer.set_tool(p, "rect")
+            pointer.press(p, d, 300.0, 300.0, 8.0, false)
+            pointer.move(p, d, 400.0, 350.0)
+            pointer.cancel(p, d)
+            mode, _a, _b, _c, _e = pointer.ghost(p)
+            spec.assert_eq(mode, pointer.IDLE, "a shape being drawn is not drawn")
+            spec.assert_str_eq(pointer.release(p, d, 400.0, 350.0), "", "and the release that follows makes nothing")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "still one")
+            pointer.cancel(p, d)
+            spec.assert_str_eq(said(d, "count"), "0|1|", "giving up nothing is nothing")
+            pointer.free(p)
+            doc.free(d)
+        }
         spec.it("resizes by the handle, keeping the top left and a square square") callback {
             d = doc.new()
             p = pointer.new()
@@ -264,6 +301,39 @@ main() {
             pointer.set_tool(p, "text")
             spec.assert_str_eq(click(p, d, 300.0, 200.0), "", "click")
             spec.assert_str_eq("${said(d, "get 2 kind")} ${said(d, "get 2 text")}", "0|text| 0|Text|", "a text to reword")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("draw a line by hand with the pen, kept as the points that shape it") callback {
+            d = doc.new()
+            p = pointer.new()
+            pointer.set_tool(p, "pen")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            // Along the top, with a hand's wobble, then down.
+            for (i = 1; i <= 20; i++) { pointer.move(p, d, 100.0 + i * 5.0, 100.0 + (i % 2) * 0.6) }
+            for (i = 1; i <= 20; i++) { pointer.move(p, d, 200.0 + (i % 2) * 0.6, 100.0 + i * 5.0) }
+            trail = pointer.trail(p)
+            spec.assert_eq(floatarr.floatarr_size(trail) / 2, 41, "while it is drawn, every point is there to show")
+            floatarr.floatarr_free(trail)
+            spec.assert_str_eq(pointer.release(p, d, 200.0, 200.0), "", "let go")
+            spec.assert_str_eq("${said(d, "get 1 kind")} ${said(d, "get 1 points")}", "0|polyline| 0|100,100 200,100 200,200|", "a polyline of its start, its corner and its end: the wobble is gone")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1|", "and selected")
+            spec.assert_str_eq(click(p, d, 300.0, 300.0), "drag to draw with the pen", "a click draws nothing")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "one line")
+            empty = pointer.trail(p)
+            spec.assert_eq(floatarr.floatarr_size(empty), 0, "with the pen up there is nothing to show")
+            floatarr.floatarr_free(empty)
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("leave the page to the window with the hand") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            pointer.set_tool(p, "pan")
+            spec.assert_str_eq(pointer.tool(p), "pan", "a tool there is")
+            spec.assert_str_eq(drag(p, d, 100.0, 100.0, 200.0, 200.0), "", "a drag over a shape")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "selection")}", "0|square 100 100 40| 0||", "moves nothing and selects nothing")
             pointer.free(p)
             doc.free(d)
         }

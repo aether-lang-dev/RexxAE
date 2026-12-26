@@ -18,7 +18,9 @@ keys(d: ptr, id: int) -> string {
     plain = kind != "group" && kind != "svg"
     if plain && !doc.is_points(kind) { out = "${out} text" }
     if kind != "connector" { out = "${out} x y w h angle" }
-    if plain { out = "${out} fill stroke width dash" }
+    if plain { out = "${out} fill" }
+    if plain && kind != "text" && kind != "connector" { out = "${out} gradient" }
+    if plain { out = "${out} stroke width dash" }
     if kind != "group" { out = "${out} opacity" }
     if plain && !doc.is_points(kind) { out = "${out} font" }
     if kind == "rect" || kind == "square" { out = "${out} rx" }
@@ -43,6 +45,7 @@ label(key: string) -> string {
     if key == "stroke" { return "Stroke" }
     if key == "width" { return "Stroke width" }
     if key == "dash" { return "Dashes" }
+    if key == "gradient" { return "Fades to" }
     if key == "opacity" { return "Opacity" }
     if key == "font" { return "Font size" }
     if key == "rx" { return "Corner radius" }

@@ -215,6 +215,12 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
         c.fill = colour(L, attr(node, "fill"))
         c.fill_as = string.copy(attr(node, "fill"))
     }
+    // A gradient Draw wrote: the colour it starts from is beside it, and
+    // that, not the definition, is what is read.
+    if attr(node, "data-gradient") != "" && attr(node, "data-fill") != "" {
+        c.fill = colour(L, attr(node, "data-fill"))
+        c.fill_as = string.copy(attr(node, "data-fill"))
+    }
     if attr(node, "stroke") != "" {
         c.stroke = colour(L, attr(node, "stroke"))
         c.stroke_as = string.copy(attr(node, "stroke"))
@@ -258,6 +264,9 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
         }
         string.string_array_free(parts)
         doc.set_prop(L.d, id, "dash", string.trim(scaled))
+    }
+    if parser.node_attr(node, "data-gradient") != "" && parser.node_attr(node, "data-fill") != "" {
+        doc.set_prop(L.d, id, "gradient", parser.node_attr(node, "data-gradient"))
     }
     label = plain(parser.node_attr(node, "data-label"))
     if label != "" { doc.set_prop(L.d, id, "text", label) }

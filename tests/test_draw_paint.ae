@@ -23,7 +23,7 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
     paint.backdrop(node, 640.0, 420.0)
     paint.picture(node, d, zoom, dx, dy, paint.cache_new())
     if extras {
-        paint.selection(node, d, zoom, dx, dy)
+        paint.selection(node, d, zoom, dx, dy, paint.HANDLE)
         paint.tags(node, d, zoom, dx, dy)
     }
     _p = offscreen.pixels(off)
@@ -34,6 +34,15 @@ const PAGE = "251 251 248"
 const BLUE = "59 130 246"
 const ORANGE = "240 115 51"
 const INK = "30 41 59"
+
+// Whether a pixel is nearly all red, nearly all blue, or a mix of both.
+mostly(off: ptr, x: int, y: int) -> string {
+    r, _g, b, _a = offscreen.pixel_at(off, x, y)
+    if r > 200 && b < 55 { return "red" }
+    if b > 200 && r < 55 { return "blue" }
+    if r > 60 && b > 60 { return "both" }
+    return "neither"
+}
 
 main() {
     fw = spec.init()
@@ -90,6 +99,26 @@ main() {
             command.run(d, "move 2 400 300")
             off2 = painted(d, 1.0, 0.0, 0.0, false)
             spec.assert_str_eq(seen(off2, 250, 100), PAGE, "the connector left with its shape")
+            doc.free(d)
+        }
+        spec.it("paints a gradient from the fill to the colour it fades to, turning with the shape") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 400 200")
+            command.run(d, "set 1 fill #ff0000")
+            command.run(d, "set 1 stroke none")
+            command.run(d, "set 1 gradient #0000ff 0")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${mostly(off, 110, 200)} ${mostly(off, 300, 200)} ${mostly(off, 490, 200)}", "red both blue", "left to right: the fill, a mix, the colour it fades to")
+            spec.assert_str_eq("${mostly(off, 300, 110)} ${mostly(off, 300, 290)}", "both both", "and the same all the way down")
+            command.run(d, "set 1 gradient #0000ff 90")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${mostly(off2, 300, 105)} ${mostly(off2, 300, 295)} ${mostly(off2, 110, 200)}", "red blue both", "downwards")
+            command.run(d, "set 1 gradient #0000ff 0")
+            command.run(d, "rotate 1 180")
+            off3 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${mostly(off3, 110, 200)} ${mostly(off3, 490, 200)}", "blue red", "turned half round, so is its gradient")
+            off4 = painted(d, 0.5, 20.0, 10.0, false)
+            spec.assert_str_eq("${mostly(off4, 75, 110)} ${mostly(off4, 265, 110)}", "blue red", "and it zooms and moves with the page")
             doc.free(d)
         }
         spec.it("paints a dashed stroke as dashes and gaps") callback {

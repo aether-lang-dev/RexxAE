@@ -13,8 +13,9 @@ import std.string
 import vg
 import examples.draw.doc
 import examples.draw.geom
+import examples.draw.svgout
 
-exports(picture, selection, tags, band, thread, backdrop, cache_new, HANDLE)
+exports(picture, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
 
 const HANDLE: float = 8.0   // the side of a selection's resize handle, in canvas pixels
 const KAPPA: float = 0.5522847498
@@ -26,12 +27,19 @@ struct View {
     cx: float      // what the object being painted turns about, on the page
     cy: float
     angle: float
+    grip: float    // how big handles are drawn, in canvas pixels
 }
 
-// A page point as the canvas has it: "X Y".
-at(v: *View, x: float, y: float) -> string {
+// A page point as the canvas has it, turned with the object being painted.
+place(v: *View, x: float, y: float) -> (float, float) {
     rx, ry = geom.rot(x, y, v.cx, v.cy, v.angle)
-    return "${rx * v.zoom + v.dx} ${ry * v.zoom + v.dy}"
+    return rx * v.zoom + v.dx, ry * v.zoom + v.dy
+}
+
+// The same, as "X Y" for a path.
+at(v: *View, x: float, y: float) -> string {
+    px, py = place(v, x, y)
+    return "${px} ${py}"
 }
 
 // A dash pattern with every length times `zoom`: the path it goes on is
@@ -50,7 +58,17 @@ zoomed(pattern: string, zoom: float) -> string {
 // Fill and stroke a path as the object `s` is painted.
 ink(node: ptr, s: ptr, v: *View, d: string) {
     p = vg.path(node, d)
-    if doc.s_fill(s) == "none" { vg.fill(p, "none") } else { vg.fill(p, doc.s_fill(s)) }
+    x0, y0, x1, y1, to = doc.gradient_line(s)
+    if doc.s_fill(s) == "none" { vg.fill(p, "none") }
+    else if to != "" {
+        // Its line turns and zooms as the object's points do. The name is
+        // the same each time it is painted, so it replaces the one before.
+        ax, ay = place(v, x0, y0)
+        bx, by = place(v, x1, y1)
+        vg.defs(node, svgout.gradient("draw-fill-${doc.s_id(s)}", ax, ay, bx, by, doc.s_fill(s), to))
+        vg.fill(p, "url(#draw-fill-${doc.s_id(s)})")
+    }
+    else { vg.fill(p, doc.s_fill(s)) }
     if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 {
         vg.stroke(p, doc.s_stroke(s), doc.s_width(s) * v.zoom)
         if doc.s_dash(s) != "" { vg.dash(p, zoomed(doc.s_dash(s), v.zoom)) }
@@ -221,6 +239,7 @@ view(zoom: float, dx: float, dy: float) -> *View {
     v.cx = 0.0
     v.cy = 0.0
     v.angle = 0.0
+    v.grip = HANDLE
     return v
 }
 
@@ -251,7 +270,7 @@ frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, grip: bool) {
     vg.fill(edge, "none")
     vg.stroke(edge, "#2563eb", 1.0)
     if grip {
-        knob = vg.rect(node, left + wide - HANDLE / 2.0, top + high - HANDLE / 2.0, HANDLE, HANDLE)
+        knob = vg.rect(node, left + wide - v.grip / 2.0, top + high - v.grip / 2.0, v.grip, v.grip)
         vg.fill(knob, "#ffffff")
         vg.stroke(knob, "#2563eb", 1.5)
     }
@@ -259,7 +278,7 @@ frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, grip: bool) {
 
 // A small round handle at a page point.
 knob(node: ptr, v: *View, x: float, y: float) {
-    k = vg.circle(node, x * v.zoom + v.dx, y * v.zoom + v.dy, HANDLE / 2.0)
+    k = vg.circle(node, x * v.zoom + v.dx, y * v.zoom + v.dy, v.grip / 2.0)
     vg.fill(k, "#ffffff")
     vg.stroke(k, "#2563eb", 1.5)
 }
@@ -284,9 +303,11 @@ knobs(node: ptr, d: ptr, s: ptr, v: *View) {
 }
 
 // A frame around each selected object; when just one is, the handle that
-// resizes it and a handle on each of its points.
-selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
+// resizes it and a handle on each of its points, each `grip` canvas pixels
+// across (HANDLE for a mouse, more for a finger).
+selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float, grip: float) {
     v = view(zoom, dx, dy)
+    v.grip = grip
     alone = doc.selected_count(d) == 1
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
@@ -338,6 +359,23 @@ band(node: ptr, x0: float, y0: float, x1: float, y1: float) {
 thread(node: ptr, x0: float, y0: float, x1: float, y1: float) {
     l = vg.line(node, x0, y0, x1, y1)
     vg.stroke(l, "#2563eb", 1.5)
+}
+
+// A line being drawn by hand: its page points so far, as the view has them.
+trail(node: ptr, pts: ptr, zoom: float, dx: float, dy: float) {
+    n = floatarr.floatarr_size(pts) / 2
+    if n < 2 { return }
+    d = ""
+    for (i = 0; i < n; i++) {
+        op = "L"
+        if i == 0 { op = "M" }
+        d = "${d}${op} ${floatarr.floatarr_get_raw(pts, i * 2) * zoom + dx} ${floatarr.floatarr_get_raw(pts, i * 2 + 1) * zoom + dy} "
+    }
+    e = vg.path(node, d)
+    vg.fill(e, "none")
+    vg.stroke(e, "#1e293b", 2.0 * zoom)
+    vg.linecap(e, "round")
+    vg.linejoin(e, "round")
 }
 
 // The canvas behind the page.

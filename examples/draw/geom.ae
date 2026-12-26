@@ -4,7 +4,7 @@ import std.floatarr
 import std.math
 import std.string
 
-exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy,
+exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
     pts_text, colour_ok, norm_angle)
 
 // A number as the drawing writes it: whole when it is whole, otherwise at
@@ -138,6 +138,64 @@ arrow_head(x1: float, y1: float, x2: float, y2: float, size: float) -> ptr {
     floatarr.floatarr_set_raw(out, 3, by + ux * half)
     floatarr.floatarr_set_raw(out, 4, bx + uy * half)
     floatarr.floatarr_set_raw(out, 5, by - ux * half)
+    return out
+}
+
+// A run of points with the ones that add nothing left out: those within
+// `tolerance` of the straight line between the points kept either side
+// of them (Ramer, Douglas and Peucker's way). The first and last stay.
+// For a line drawn by hand, which comes as hundreds of points. Returns a
+// new array; `pts` is the caller's still.
+simplify(pts: ptr, tolerance: float) -> ptr {
+    n = floatarr.floatarr_size(pts) / 2
+    if n < 3 { return pts_copy(pts) }
+    keep = floatarr.floatarr_new_filled_raw(n, 0.0)
+    floatarr.floatarr_set_raw(keep, 0, 1.0)
+    floatarr.floatarr_set_raw(keep, n - 1, 1.0)
+    // Stretches still to look at, as pairs of point numbers: a stack.
+    todo = floatarr.floatarr_new_raw(n * 2)
+    floatarr.floatarr_set_raw(todo, 0, 0.0)
+    floatarr.floatarr_set_raw(todo, 1, (n - 1) * 1.0)
+    top = 2
+    while top > 0 {
+        top = top - 2
+        lo = floatarr.floatarr_get_raw(todo, top) as int
+        hi = floatarr.floatarr_get_raw(todo, top + 1) as int
+        far = -1
+        most = tolerance
+        for (i = lo + 1; i < hi; i++) {
+            dist = seg_dist(floatarr.floatarr_get_raw(pts, i * 2), floatarr.floatarr_get_raw(pts, i * 2 + 1),
+                floatarr.floatarr_get_raw(pts, lo * 2), floatarr.floatarr_get_raw(pts, lo * 2 + 1),
+                floatarr.floatarr_get_raw(pts, hi * 2), floatarr.floatarr_get_raw(pts, hi * 2 + 1))
+            if dist > most {
+                most = dist
+                far = i
+            }
+        }
+        if far > 0 {
+            floatarr.floatarr_set_raw(keep, far, 1.0)
+            floatarr.floatarr_set_raw(todo, top, lo * 1.0)
+            floatarr.floatarr_set_raw(todo, top + 1, far * 1.0)
+            floatarr.floatarr_set_raw(todo, top + 2, far * 1.0)
+            floatarr.floatarr_set_raw(todo, top + 3, hi * 1.0)
+            top = top + 4
+        }
+    }
+    kept = 0
+    for (i = 0; i < n; i++) {
+        if floatarr.floatarr_get_raw(keep, i) > 0.0 { kept = kept + 1 }
+    }
+    out = floatarr.floatarr_new_raw(kept * 2)
+    at = 0
+    for (i = 0; i < n; i++) {
+        if floatarr.floatarr_get_raw(keep, i) > 0.0 {
+            floatarr.floatarr_set_raw(out, at, floatarr.floatarr_get_raw(pts, i * 2))
+            floatarr.floatarr_set_raw(out, at + 1, floatarr.floatarr_get_raw(pts, i * 2 + 1))
+            at = at + 2
+        }
+    }
+    floatarr.floatarr_free(keep)
+    floatarr.floatarr_free(todo)
     return out
 }
 

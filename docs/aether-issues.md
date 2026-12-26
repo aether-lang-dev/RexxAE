@@ -5,45 +5,41 @@ and validation totals. Select and check the executable, not just the source
 checkout revision; rebuild libraries and consumers together when switching it.
 
 Last gone through on 2026-12-26, against Aether 0.1034.0 and aether-ui
-eb17c47. Two issues are open, both aether-ui's and both found by Draw;
-neither has been filed upstream. What Draw itself still lacks is in
+4ca103c. What is open is aether-ui's on Win32 and AppKit, found by Draw's
+hand checks; none has been filed upstream. What Draw itself still lacks is in
 [its gaps list](../examples/draw/GAPS.md).
 
-## Open: a canvas's pointer hooks hear a mouse only (GTK4)
+## Open: Win32 differences found by Draw's hand checks
 
-Found by reading aether-ui eb17c47 while giving Draw touch support
-(2026-12-26); not yet confirmed with a finger on a screen.
+Reported by the distance collaborator on 2026-12-26, with real input
+(SendInput) on Windows 11, against aether-ui eb17c47; not reproduced here,
+where there is no Windows, and not re-run against 4ca103c. None is caught
+by the window test, which the driver plays.
 
-`canvas_on_click`, `canvas_on_release` and `canvas_on_double_click` are a
-legacy event controller that passes `GDK_BUTTON_PRESS` and
-`GDK_BUTTON_RELEASE` for button 1 (`on_canvas_button_legacy`,
-backend/aether_ui_gtk4.c). A finger arrives as `GDK_TOUCH_BEGIN`,
-`_UPDATE` and `_END`, which that test turns away, so a canvas that draws
-with these hooks would not be drawn on by touch.
+- **`on_secondary_click` on a canvas's widget never fires for a real right
+  click.** `canvas_wnd_proc`'s `WM_RBUTTONUP` acts only for the canvas's own
+  `on_right_click` and `on_right_release`; the widget's hook waits on a
+  `WM_CONTEXTMENU` that does not arrive (where it is lost is not
+  confirmed). The driver's `/widget/{id}/secondary_click` calls the closure
+  directly, so a driven test passes. Draw now registers
+  `canvas_on_right_click` as well, which that `WM_RBUTTONUP` does serve;
+  that has not been run on Windows.
+- **An overlay over canvases does not paint.** Draw's properties overlay
+  (`ui.overlay` of a card, top-end of the window) shows only a caret: its
+  fields are under the canvas and the Objects panel, though they take
+  clicks and typing. It looks like z-order among sibling windows.
+- **A popup's buttons do not all repaint** after another window covered
+  them: only the one under the pointer does (Draw's View menu as buttons).
+- **"Under Remote Control" shows on a build without the driver** whenever
+  `AETHER_UI_TEST_PORT` is in the environment.
+- **A grey line crosses the canvas** above the page while a menu bar is
+  attached.
+- **A menu item that turns a setting over shows no check mark** in the
+  native bar. Draw gives it none: whether aether-ui can is not looked into.
 
-Draw now takes every press through `on_drag` on the canvas's widget, a
-`GtkGestureDrag`, which a finger and a button both make, and pairs double
-taps itself (pointer.ae's `tapped`). That works, but it leaves things an
-application has to do for itself:
-
-- a double tap, since `canvas_on_double_click` is mouse-only;
-- hover (`canvas_on_move` with nothing pressed), which Draw uses only to
-  name the icon under the pointer, and which a finger has none of anyway;
-- knowing when a drag was called off by a second finger: the gesture's
-  `cancel` is not passed on, so Draw infers it from the pinch that follows.
-
-Asked for: the canvas hooks hearing touch as they hear button 1, and
-`on_drag` reporting a cancelled gesture (a phase 3, say).
-
-## Open: AeVG's SVG loader draws no `<image>`
-
-Found 2026-12-26, aether-ui eb17c47. vg/svg/loader.ae has no case for an
-`<image>` element, so `vg.icon_open` of markup holding one draws nothing
-for it, embedded (`data:` href) or not. Draw keeps such elements whole and
-saves them, but shows an empty box, and has no "place an image" command
-because the image could not be seen once placed. `vg.image` with
-`image_bytes` exists for an application's own pictures; what is missing is
-the loader making one from an `<image href="data:image/png;base64,...">`.
+And one on AppKit, from the same run: a canvas in a tab's panel given a
+taller `style_height` grows 6 px, not the 95 asked (GTK and Win32 grow
+it), so Draw's Objects table is wider but no taller when set for touch.
 
 ## Resolved issues
 
@@ -82,3 +78,22 @@ aether-ui eb17c47 or later, and its workarounds are gone.
   `dash` property, and SVG it keeps whole is painted dashed.
 
 Draw's use of all five has been run on Linux (GTK 4.14) only.
+
+### aether-ui, second round (resolved in aether-ui 4ca103c, 2026-12-26)
+
+Answered in the same reply file. Draw now needs aether-ui 4ca103c or later.
+
+- **A canvas's pointer hooks heard a mouse only (GTK4).** Confirmed there
+  with real touch events and fixed: `canvas_on_click`, `_release`,
+  `_double_click` and `_move` hear the first finger. A drag called off
+  (a second finger, the toolkit taking the touch, capture lost on Windows)
+  ends with its one phase 2, where `drag_cancelled()` reads 1. Draw keeps
+  `on_drag` for its presses, as it works on every backend, and now reads
+  `drag_cancelled()` to give a gesture up; it still gives one up when a
+  pinch begins with a drag under way, for a toolkit that does not say.
+  aether-ui checked this with touch events over GTK's Broadway backend, not
+  a finger; Paul's Chromebook, on eb17c47, "superficially appears to work".
+- **AeVG's SVG loader drew no `<image>`.** It now draws one from a `data:`
+  href or a file's path, decoded once. An `<image>` in an opened SVG is
+  painted, and Draw has Place an image. Not in the loader: `clip-path` and
+  filters on an image, alignments other than the middle.

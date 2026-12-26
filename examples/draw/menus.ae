@@ -18,7 +18,7 @@ menus() -> string { return "File Edit Arrange View" }
 
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
-    if menu == "File" { return "open save save-as export" }
+    if menu == "File" { return "open place save save-as export" }
     if menu == "Edit" { return "undo redo - delete duplicate - select-all" }
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
@@ -53,6 +53,7 @@ dash_of(cmd: string) -> string {
 // What a command is called, on a menu item, a button or a hint.
 label(cmd: string) -> string {
     if cmd == "open" { return "Open..." }
+    if cmd == "place" { return "Place an image..." }
     if cmd == "save" { return "Save" }
     if cmd == "save-as" { return "Save as..." }
     if cmd == "export" { return "Export selection..." }

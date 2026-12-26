@@ -35,7 +35,7 @@ the status line names the cell the pointer is over.
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
-does: Open, Save, Save as, Export; undo, redo, delete, duplicate, select
+does: Open, Place an image, Save, Save as, Export; undo, redo, delete, duplicate, select
 all; the back-to-front order, grouping, aligning, spreading, turning;
 properties, numbers on or off, zoom, and the settings. They are a menu bar
 when the setting says so. Otherwise each is a button that opens its
@@ -88,18 +88,22 @@ and a mouse button both make. A double tap is a double click. A long
 press on an object (a right click, with a mouse) selects it and opens its
 properties. Two fingers pinch to zoom about the point between them, and
 moved together they push the page; the drag the first finger had begun is
-given up, with nothing kept of it. The `touch` setting makes the targets
+given up, with nothing kept of it (aether-ui says when a drag is called
+off). The `touch` setting makes the targets
 bigger. Shift for adding to the selection needs a keyboard: without one,
-drag a band, or use Select all. This has been driven through aether-ui's
-test driver on GTK, which plays the same gestures; it has not been run
-under a real finger.
+drag a band, or use Select all. This is driven through aether-ui's test
+driver on GTK, which plays the same gestures. Under a real finger, on a
+Chromebook, it "superficially appears to work"; it has not been gone
+through gesture by gesture.
 
 **The properties overlay** (its cell on the strip, the View menu, or
 Ctrl+I) floats over the canvas and lists the selected object's properties
 ([props.ae](props.ae)): its number and kind, then fields for its id, label,
 centre, width and height, angle, fill, the colour it fades to, stroke, stroke width, opacity, and
 whatever else its kind has. Type in a field and press Return to change it;
-a value the drawing refuses is said on the status line. It follows the
+a value the drawing refuses is said on the status line. What is typed and
+not entered is taken when the overlay closes or the selection moves on,
+so nothing typed is lost. It follows the
 selection, and shows nothing unless exactly one object is selected.
 
 An object's **id** is a name of your own for it, such as `start`: a
@@ -121,6 +125,13 @@ object, the bottom third to go just behind it, and the middle of a group's
 row to join the group. Dropping by a group's member joins that group at
 that place, and dropping by something outside takes an object out of its
 group.
+
+**Place an image** asks for a PNG, JPEG or GIF file (8 MiB at most) and
+puts it in the middle of the page, at its own size or as big as fits in
+half the page. The picture's bytes go into the drawing, as an `<image>`
+with a `data:` href inside an svg object, so the saved file needs no
+other beside it; it is moved, sized, turned, ordered and grouped like any
+object kept whole.
 
 **Open** reads another file, which becomes the one Save writes; a file
 that is not a drawing is refused and the drawing left as it was, and the
@@ -320,8 +331,9 @@ A paint that is neither a colour nor a gradient (`hsl()`, a system
 colour) is painted grey, and said. Stroke
 caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
-kept whole. An `<image>` shows nothing in Draw, since AeVG's loader draws
-none, and is still placed, selected by its box and saved. A text's box is estimated, since the
+kept whole. An `<image>` is painted when its picture is inside it (a
+`data:` href) or in a file at its path; one whose picture is not found
+shows nothing, and is still placed, selected by its box and saved. A text's box is estimated, since the
 drawing cannot measure a font, and a text's own words come before its
 `<tspan>`s'.
 
@@ -360,7 +372,7 @@ reads 0.
 `make draw` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
 that does. `import ui` brings aether-ui's native backend for this OS with
-it (aether-ui eb17c47 or later, on Aether 0.1007.0 or later), so the build
+it (aether-ui 4ca103c or later, on Aether 0.1007.0 or later), so the build
 is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 
 - [tests/test_draw_doc.ae](../../tests/test_draw_doc.ae): the drawing and
@@ -399,6 +411,7 @@ is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [command.ae](command.ae) | The command language `ADDRESS DRAW` speaks. |
 | [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
+| [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |

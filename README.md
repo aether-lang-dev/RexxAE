@@ -476,41 +476,41 @@ surfaces protect the containment contract. On 0.1034.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run on macOS, where 0.1023.0
 passed `make test` and `make parity`.
 
-**Examples.** `make remote-test` runs Draw's 140 specs (59 for the drawing
-and its commands, 22 for the pointer, 13 for settings, the view,
-properties and the Objects table's rows, 29 for SVG, 10 for the painted
+**Examples.** `make remote-test` runs Draw's 144 specs (59 for the drawing
+and its commands, 22 for the pointer, 16 for pictures, settings, the view,
+properties and the Objects table's rows, 29 for SVG, 11 for the painted
 pixels, 7 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Draw headless;
 `make draw-window-test` drives Draw's window through aether-ui's test
-driver, 107 checks over three starts (the icon strip and popups; presses,
-drags, double taps and a long press, as a mouse or a finger makes them;
-keys, wheel and pinch, the pen and the hand, the properties overlay and
-Objects table; Open, Save as, Export, SVG kept whole and the menu bar
+driver, 116 checks over three starts (the icon strip and popups; presses,
+drags, double taps, a long press and a right click; keys, wheel and
+pinch, the pen and the hand, the properties overlay and Objects table;
+Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui eb17c47 (2026-12-26), which Draw needs. Nothing since the 124
-specs below has been run on macOS or Windows, and the touch support has
-been run through the test driver only, not under a finger.
-An earlier version (124 specs, 86 window checks) passed on Aether
-0.1023.0 against aether-ui 25f41a2 on
-macOS arm64 (the window test on the real AppKit window), on CachyOS (GTK
-4.24) and on Ubuntu 22.04 (GTK 4.6) under Xvfb. On Windows 11 (MSYS2), of
-that version, the Makefile builds, the 583 native specs and containment
-pass, and `make test` fails two cases: `number_text` (MinGW's
-`pow(10, 300)` is a few ulps off) and the resource-cleanup harness (ctypes
-finds the runtime's symbols in `aether.dll`, not the library).
-`make remote-test` passes its Draw and remote specs and 69 of 70 process
-checks, the one left a courier path that mixes `\` and `/`.
-`make draw-window-test` failed there because the harness read Draw's
-settings from `$HOME/.local/share` rather than `%APPDATA%` and left the
-first Draw running; with both corrected by hand it passed 86 of 86. Those
-two corrections are now in the script; the resource-cleanup harness now
-looks in the runtime's DLL too, and the courier writes a Windows path with
-backslashes throughout; Draw's menu bar there now relies on aether-ui
-eb17c47. None of these has been run on Windows since. By hand on Win32: the canvas takes the keyboard on a
-click, the wheel pans and Ctrl with it zooms about the pointer, gradients
-and `<use>` are painted. Not yet checked by hand on macOS: the system
-menu bar, canvas focus, a trackpad's pan and pinch, a Retina display. With
+aether-ui 4ca103c (2026-12-26), which Draw needs, and have run nowhere
+else.
+
+The version before (main `6d5385c`: 140 specs, 107 window checks, against
+aether-ui eb17c47) was run on 0.1034.0 by the distance collaborator on
+2026-12-26:
+
+| Where | Result |
+|---|---|
+| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment` and `remote-test` pass. `draw-window-test` failed one check (the Objects table grew wider for touch but not taller, which AppKit holds), stopping at 75 of 107 in its first start; that check now asks about the width and has not been re-run. Nothing by hand: no window can be driven there. |
+| CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` pass; window test 107 of 107. Valgrind cannot start on that host. |
+| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` pass; window test 107 of 107. No node, so no parity. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test` fails only `number_text` (MinGW's `pow(10, 300)` is a few ulps off); the resource-cleanup harness now passes. `containment` and `remote-test` pass, 70 of 70 process checks; window test 107 of 107, three runs. No node or Valgrind. |
+
+By hand on Win32, with real input: the menu bar switches at once, dashes,
+a gradient made and reopened, the pen, the hand, points added and removed,
+the Objects table's drags and a `<use>` with a transform and a position
+all behave. A real right click did nothing (Draw now also uses the
+canvas's own hook; not re-run), and the properties overlay does not paint
+there, though its fields take typing; both are in
+[docs/aether-issues.md](docs/aether-issues.md). Not yet checked by hand on
+macOS: anything. On a Chromebook's touch screen, finger actions
+"superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11, last run on 0.1020.0, macOS arm64, before Draw became a
 diagramming tool.

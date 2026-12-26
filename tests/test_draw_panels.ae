@@ -2,7 +2,9 @@
 // rows (props.ae) and tree of rows (outline.ae): what the window's
 // overlay and Objects table show and do, without a window. Needs no
 // aether-ui.
+import std.encoding
 import std.intarr
+import std.string
 import std.spec
 import examples.draw.doc
 import examples.draw.command
@@ -10,6 +12,7 @@ import examples.draw.settings
 import examples.draw.props
 import examples.draw.outline
 import examples.draw.viewport
+import examples.draw.picture
 
 said(d: ptr, text: string) -> string {
     rc, result, error = command.run(d, text)
@@ -28,8 +31,34 @@ listed(o: ptr, d: ptr) -> string {
     return out
 }
 
+// What picture.measure makes of bytes given as base64: "W H MIME", or why not.
+measured(b64: string) -> string {
+    raw, _err = encoding.base64_decode(b64)
+    w, h, mime, why = picture.measure(string.bytes(raw))
+    if why != "" { return why }
+    return "${w} ${h} ${mime}"
+}
+
 main() {
     fw = spec.init()
+    spec.describe(fw, "a picture to place") {
+        spec.it("is measured from the start of its file: PNG, GIF and JPEG") callback {
+            spec.assert_str_eq(measured("iVBORw0KGgoAAAANSUhEUgAAASwAAAAHCAIAAAA9A+djAAAAMElEQVR4nO3OQQ0AMBAEofNvupUxjyVBAPfugFA/gHH9AMb1AxjXD2BcP4Bx/QDGfax8LEX+ZHfVAAAAAElFTkSuQmCC"), "300 7 image/png", "a PNG's header chunk")
+            spec.assert_str_eq(measured("R0lGODlhAQICAAAAAA=="), "513 2 image/gif", "a GIF's, the little end first")
+            spec.assert_str_eq(measured("/9j/4AAEAAD/2wADAP/AAAsIACgCWAEBEQA="), "600 40 image/jpeg", "a JPEG's frame header, past the segments before it")
+        }
+        spec.it("is refused when it is not one, is cut short or has no size") callback {
+            spec.assert_str_eq(measured("aGVsbG8sIHdvcmxkLCB0aGlzIGlzIHRleHQ="), "not a picture Draw can place: PNG, JPEG and GIF are", "text")
+            spec.assert_str_eq(measured("iVBORw0KGgo="), "not a picture Draw can place: PNG, JPEG and GIF are", "a PNG cut off before its size")
+            spec.assert_str_eq(measured("/9gAAQIDBAUGBwgJ"), "not a picture Draw can place: its JPEG data is broken", "a JPEG whose segments do not follow")
+            spec.assert_str_eq(measured("/9j/4AAEAAD/2QAAAA=="), "not a picture Draw can place: its JPEG data has no size", "a JPEG that ends with no frame")
+            spec.assert_str_eq(measured("R0lGODlhAAAFAAAAAA=="), "a picture is 1 to 32768 pixels each way", "a GIF 0 wide")
+        }
+        spec.it("is held in one <image>, its bytes inside") callback {
+            raw, _err = encoding.base64_decode("R0lGODlhAQIDAAAAAA==")
+            spec.assert_str_eq(picture.markup(string.bytes(raw), 513, 3, "image/gif"), "<image width=\"513\" height=\"3\" href=\"data:image/gif;base64,R0lGODlhAQIDAAAAAA==\"/>", "as a data: href, padded base64")
+        }
+    }
     spec.describe(fw, "settings") {
         spec.it("start as buttons, corner to corner, ids shown, and are written as text") callback {
             s = settings.new()

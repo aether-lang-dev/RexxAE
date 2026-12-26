@@ -1,0 +1,65 @@
+// A picture file as Draw places one: how big it is, read from its first
+// bytes, and the SVG that holds it. Draw keeps a placed picture as an svg
+// object whose markup is one <image> with the file's bytes inside it
+// (a data: href), so the drawing's file needs no other file beside it.
+// AeVG's loader decodes and paints it. No aether-ui here, and no file is
+// read: the caller hands the bytes over.
+import std.encoding
+import std.string
+
+exports(measure, markup, MOST)
+
+const MOST = 8388608   // the biggest file placed: 8 MiB, which is 11 MiB of text in the drawing
+
+at(data: byte[], i: int) -> int { return data[i] & 255 }
+
+// Two bytes as a number, the big end first.
+big(data: byte[], i: int) -> int { return at(data, i) * 256 + at(data, i + 1) }
+
+// A picture's width and height in pixels and what kind it is, from the
+// start of its file: PNG, JPEG or GIF. Returns (width, height, mime, why);
+// `why` says what is wrong with bytes that are none of them, or are cut
+// short, or claim no size.
+measure(data: byte[]) -> (int, int, string, string) {
+    n = data.len
+    w = 0
+    h = 0
+    mime = ""
+    if n >= 24 && at(data, 0) == 137 && at(data, 1) == 80 && at(data, 2) == 78 && at(data, 3) == 71 {
+        // PNG: its first chunk is the header, the size 16 bytes in.
+        w = big(data, 16) * 65536 + big(data, 18)
+        h = big(data, 20) * 65536 + big(data, 22)
+        mime = "image/png"
+    } else if n >= 10 && at(data, 0) == 71 && at(data, 1) == 73 && at(data, 2) == 70 && at(data, 3) == 56 {
+        // GIF: the little end first.
+        w = at(data, 6) + at(data, 7) * 256
+        h = at(data, 8) + at(data, 9) * 256
+        mime = "image/gif"
+    } else if n >= 4 && at(data, 0) == 255 && at(data, 1) == 216 {
+        // JPEG: segments, each a marker and a length, until a frame header.
+        mime = "image/jpeg"
+        i = 2
+        while i + 9 <= n && w == 0 {
+            if at(data, i) != 255 { return 0, 0, "", "not a picture Draw can place: its JPEG data is broken" }
+            marker = at(data, i + 1)
+            frame = marker >= 192 && marker <= 207 && marker != 196 && marker != 200 && marker != 204
+            if frame {
+                h = big(data, i + 5)
+                w = big(data, i + 7)
+            } else {
+                i = i + 2 + big(data, i + 2)
+            }
+        }
+        if w == 0 { return 0, 0, "", "not a picture Draw can place: its JPEG data has no size" }
+    } else {
+        return 0, 0, "", "not a picture Draw can place: PNG, JPEG and GIF are"
+    }
+    if w < 1 || h < 1 || w > 32768 || h > 32768 { return 0, 0, "", "a picture is 1 to 32768 pixels each way" }
+    return w, h, mime, ""
+}
+
+// The SVG for a picture `w` by `h` pixels: one <image> with the bytes in
+// it. Its viewBox is "0 0 w h".
+markup(data: byte[], w: int, h: int, mime: string) -> string {
+    return "<image width=\"${w}\" height=\"${h}\" href=\"data:${mime};base64,${encoding.base64_encode_padded(data)}\"/>"
+}

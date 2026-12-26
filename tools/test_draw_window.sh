@@ -313,10 +313,17 @@ post("/widget/%d/secondary_click?x=%s&y=%s" % (canvas_box(MAIN)["id"], px, py))
 check("a long press or right click on an object selects it and shows its properties",
       ("1 selected" in status(), field("Centre X") is not None, "Close properties" in buttons()), (True, True, True))
 do("properties")
+do("tool:select"); click(600, 400)
+post("/canvas/%d/rightclick?x=%s&y=%s" % (MAIN, px, py))
+check("the canvas's own right click does the same (a real right click on Win32 comes this way)",
+      ("1 selected" in status(), field("Centre X") is not None), (True, True))
+do("properties")
 wide = canvas_box(STRIP)["w"]
 do("set:touch", "Bigger targets, for touch")
+# The table's height is its panel's to give (AppKit holds it; GTK and Win32
+# let it grow), so it is its width that is asked about.
 check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
-      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(TREE)["h"] > 380 * 1.2, "touch=yes" in open(settings).read()), (True, True, True))
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True))
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
 do("set:touch", "Bigger targets, for touch"); do("tool:select")
@@ -338,6 +345,25 @@ type_in("Centre X", "9000")
 check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), 'cx="500"' in file()), (True, True))
 click(150, 200)
 check("select another object and the overlay shows that one", (field("Corner radius") is not None, "shape-1" in " ".join(w["text"] for w in widgets() if w["type"] == "text")), (True, True))
+# What is typed and not entered is kept when the overlay closes, or the
+# selection moves on: a touch keyboard may have no Return.
+f = field("Corner radius")
+post("/widget/%d/set_text?v=7" % f["id"])
+check("typing alone changes nothing yet", ' rx="7"' in file(), False)
+do("properties")
+check("closing the overlay keeps what was typed", ' rx="7"' in file(), True)
+do("properties")
+f = field("Corner radius")
+post("/widget/%d/set_text?v=9" % f["id"])
+click(600, 400)
+check("and so does selecting something else", ' rx="9"' in file(), True)
+click(150, 200)
+f = field("Centre X")
+post("/widget/%d/set_text?v=9000" % f["id"])
+do("properties")
+check("typed text the drawing refuses is said, and changes nothing", ("the centre must be on the canvas" in status(), ' rx="9"' in file()), (True, True))
+do("properties")
+type_in("Corner radius", "0")
 type_in("Fades to", "white 0")
 check("a gradient is made there: the fill fades to a second colour", ('data-gradient="white 0"' in file(), "linearGradient" in file()), (True, True))
 type_in("Fades to", "none")
@@ -550,6 +576,28 @@ answer("save", kept); do("save-as", "Save as...")
 out = read("kept-out.svg") or ""
 check("saved, it is a nested <svg> with its gradient, moved to where it was put",
       ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
+# Place an image: a picture file, kept in the drawing with its bytes inside.
+import base64, struct, zlib
+def png(w, h):
+    raw = b"".join(b"\x00" + b"\xff\x00\x00" * w for _ in range(h))
+    def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+pic = os.path.join(work, "red.png")
+data = png(40, 20)
+open(pic, "wb").write(data)
+count = int(re.search(r"(\d+) shapes", status()).group(1))
+answer("open", pic); do("place", "Place an image...")
+check("Place an image puts a picture file on the page, selected", ("%d shapes" % (count + 1) in status(), "1 selected" in status()), (True, True))
+with_pic = os.path.join(work, "with-picture.svg")
+answer("save", with_pic); do("save-as", "Save as...")
+kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width="40" height="20" viewBox="0 0 40 20"><image width="40" height="20" href="data:image/png;base64,([^"]*)"/></svg>', read("with-picture.svg") or "")
+check("it is saved inside the drawing, at its own size, its bytes whole",
+      (kept is not None, kept is not None and base64.b64decode(kept.group(3)) == data), (True, True))
+answer("open", os.path.join(work, "bad.svg")); do("place", "Place an image...")
+check("a file that is no picture is refused", ("not a picture Draw can place" in status(), "%d shapes" % (count + 1) in status()), (True, True))
+do("place", "Place an image...")
+check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
+
 check("before the setting, the window shows no menu bar, and the menu buttons", (bar_shown(), menu_buttons_shown()), (0, True))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
@@ -569,7 +617,7 @@ up()
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
 check("and started set for touch, the icon strip and the Objects table are their bigger size",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["h"] > 380 * 1.2), (True, True))
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2), (True, True))
 bar = json.loads(get("/menus"))
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the four menus, each with its commands",

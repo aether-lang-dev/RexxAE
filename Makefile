@@ -245,7 +245,7 @@ clean:
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
-# with it (aether-ui eb17c47 or later, Aether 0.1007.0), so the build names no backend
+# with it (aether-ui 4ca103c or later, Aether 0.1007.0), so the build names no backend
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
@@ -307,7 +307,7 @@ build/remote/test_draw_paint: tests/test_draw_paint.ae $(DRAW_PURE) examples/dra
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
-build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae examples/draw/viewport.ae | build/remote
+build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae examples/draw/viewport.ae examples/draw/picture.ae | build/remote
 	$(AE) build $< -o $@
 
 build/remote/test_draw_icons: tests/test_draw_icons.ae $(DRAW_PURE) examples/draw/menus.ae examples/draw/icons.ae examples/draw/outline.ae examples/draw/treeview.ae | build/remote

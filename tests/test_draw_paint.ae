@@ -121,6 +121,19 @@ main() {
             spec.assert_str_eq("${mostly(off4, 75, 110)} ${mostly(off4, 265, 110)}", "blue red", "and it zooms and moves with the page")
             doc.free(d)
         }
+        spec.it("paints a picture kept in an <image>, fitted to its box") callback {
+            d = doc.new()
+            // The windowless decoder knows one made-up format: AEPX, a width
+            // and a height, which it answers with that many red pixels.
+            command.run(d, "add svg 100 100 200 200 0 0 4 4 <image width=\"4\" height=\"4\" href=\"data:image/x-test;base64,QUVQWAQE\"/>")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${mostly(off, 110, 110)} ${mostly(off, 290, 290)}", "red red", "across its whole box")
+            spec.assert_str_eq(seen(off, 320, 200), PAGE, "and nowhere else")
+            command.run(d, "move 1 400 200")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${seen(off2, 200, 200)} ${mostly(off2, 400, 200)}", "${PAGE} red", "it moves as any object does")
+            doc.free(d)
+        }
         spec.it("paints a dashed stroke as dashes and gaps") callback {
             d = doc.new()
             command.run(d, "add line 100 200 500 200")

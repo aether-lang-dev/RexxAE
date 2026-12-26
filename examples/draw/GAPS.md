@@ -7,35 +7,48 @@ found. [README.md](README.md) says what Draw does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-26, RexxAE main `3afd83e`.
+Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
 ## Waiting on aether-ui
 
-- [ ] **Place an image.** AeVG's SVG loader draws no `<image>`, so one
-  would not be seen once placed; an `<image>` in an opened SVG is kept and
-  saved but shows an empty box. (aether-issues: "AeVG's SVG loader draws
-  no `<image>`".)
-- [ ] **Canvas hooks that hear touch.** Draw works around it with the drag
-  gesture and its own double tap; a drag called off by a second finger is
-  inferred from the pinch, not told. (aether-issues: "a canvas's pointer
-  hooks hear a mouse only".)
 - [ ] **A text's true box.** The drawing estimates it, having no font
   metrics without a toolkit; selection frames and connectors to text use
   the estimate.
+- [ ] **The properties overlay on Windows.** It does not paint over the
+  canvases there: only a caret shows, though the fields take typing.
+  (aether-issues: "Win32 differences found by Draw's hand checks", as are
+  the next three.)
+- [ ] **A real right click on Windows.** It did nothing; Draw now also
+  uses the canvas's own right-click hook, not yet run there.
+- [ ] **Smaller Win32 blemishes:** a popup's buttons not all repainted
+  after being covered, a grey line across the canvas with a menu bar, the
+  "Under Remote Control" banner on a build with no driver.
+- [ ] **The Objects table no taller for touch on macOS.** AppKit holds
+  its height; a Mac has no touch screen, so it matters little.
+- [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
+  `<image>` but not those on one.
 
 ## Not verified
 
-- [ ] **Touch under a real finger.** Driven through aether-ui's test
-  driver on GTK only. The case to try: a pinch must give up the first
-  finger's drag, not leave a small shape or a nudged object.
-- [ ] **macOS and Windows since pull request 5.** Dashes, the live
-  menu-bar switch, touch, the pen and hand, gradients, several rows dragged
-  and Aether 0.1034.0 have run on Linux (Ubuntu 24.04, GTK 4.14) only.
-- [ ] **Three Windows fixes never run on Windows:** the resource-cleanup
-  test looking in the runtime's DLL, the courier's backslash paths, and
-  the menu bar without its timer.
-- [ ] **By hand on macOS:** the system menu bar, canvas keyboard focus, a
-  trackpad's pan and pinch, a Retina display.
+- [ ] **Touch under a real finger, properly.** On Paul's Chromebook
+  (2026-12-26, aether-ui eb17c47) finger actions "superficially appear to
+  work"; the seven checks were not gone through one by one. Since then
+  Draw reads aether-ui 4ca103c's `drag_cancelled()`: the pinch giving up
+  the first finger's drag is the one to try again.
+- [ ] **This change on macOS and Windows:** Place an image, pictures
+  painted, the right-click hook, typed text kept when the overlay closes,
+  aether-ui 4ca103c. Linux only so far.
+- [ ] **By hand on macOS:** everything. The collaborator cannot drive a
+  window there (no Accessibility or Screen Recording grant), so the system
+  menu bar, canvas keyboard focus, a trackpad's pan and pinch, a Retina
+  display and the nine hand checks are Paul's to do.
+- [ ] **`make draw-window-test` on macOS.** At 6d5385c it failed one
+  check, the Objects table's height for touch, and so ran 75 of 107 and
+  never reached its second and third starts. That check now asks about the
+  width; not re-run.
+- [ ] **`make parity` on Windows and on Ubuntu 22.04,** which have no
+  node; `make memcheck` on macOS, Windows and CachyOS, which cannot run
+  Valgrind.
 
 ## Drawing
 
@@ -102,6 +115,17 @@ Last gone through: 2026-12-26, RexxAE main `3afd83e`.
   answered: only Draw's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Place an image; an `<image>` in an opened SVG painted; a drag told
+  it was called off; a real right click heard through the canvas's hook;
+  text typed into the properties overlay kept when it closes (10, on
+  aether-ui 4ca103c)
+- [x] Verified at 6d5385c by the distance collaborator, 2026-12-26: the
+  three Windows fixes (resource cleanup, courier path, menu bar without a
+  timer); `make test`, `remote-test` and `containment` on macOS, CachyOS,
+  Ubuntu 22.04 and Windows 11 (Windows fails only `number_text`); the
+  window test 107 of 107 on both Linuxes and Windows; hand checks 1 to 6,
+  8 and 9 on Win32
 
 - [x] SVG opened and saved, shapes, lines, paths, text, connectors,
   groups, back-to-front order, Rexx commands and queries (pull request 1)

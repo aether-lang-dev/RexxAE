@@ -42,6 +42,7 @@ import vg.live
 import std.floatarr
 import std.fs
 import std.intarr
+import std.list
 import std.io
 import std.json
 import std.os
@@ -53,6 +54,7 @@ import examples.draw.icons
 import examples.draw.menus
 import examples.draw.outline
 import examples.draw.paint
+import examples.draw.picture
 import examples.draw.pointer
 import examples.draw.props
 import examples.draw.settings
@@ -115,9 +117,13 @@ struct App {
     panning: bool   // this gesture drags the page (the hand tool)
     pan_x: float    // how far it has dragged it so far
     pan_y: float
-    fingers: bool   // a pinch is under way with fingers on the canvas, whose middle also pans
+    fingers: bool   // fingers are on the canvas: a pinch's middle also pushes the page
+    fresh: bool     // and the next pinch is the first of them: where its middle is is only noted
     pinch_x: float  // where that middle last was
     pinch_y: float
+    sheet_keys: ptr  // the overlay's fields: each one's property,
+    sheet_shown: ptr // the text it was shown with,
+    sheet_typed: ptr // and the state its text is in now
     bar: int        // the menu bar, attached while the setting says so
     menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
@@ -160,10 +166,38 @@ open(app: *App) -> (string, string) {
 }
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
+const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
 // Open: ask for a file and make it the application's. A file that cannot
 // be read as a drawing leaves this one as it is: it is tried on a scratch
 // drawing first. Unsaved changes are kept from a slip by asking twice.
+// Place a picture file on the page: asked for, read, and kept in the
+// drawing as an svg object with the picture's bytes inside it. It goes in
+// the middle of the page at its own size, or as big as fits in half of it.
+place_picture(app: *App) -> string {
+    path = ui.open_file_types("Place an image", "", PICTURE_TYPES)
+    if path == "" { return "" }
+    data, err = fs.read_bytes(path)
+    if err != "" { return "${path}: ${string.copy(err)}" }
+    if data.len < 1 { return "${path} is empty" }
+    if data.len > picture.MOST { return "${path} is too big to place: 8 MiB is the most" }
+    w, h, mime, why = picture.measure(data)
+    if why != "" { return "${path} is ${why}" }
+    d = app.drawing
+    wide = w * 1.0
+    high = h * 1.0
+    fit = 1.0
+    if wide * fit > doc.page_w(d) / 2.0 { fit = doc.page_w(d) / 2.0 / wide }
+    if high * fit > doc.page_h(d) / 2.0 { fit = doc.page_h(d) / 2.0 / high }
+    wide = wide * fit
+    high = high * fit
+    doc.begin(d)
+    id, no = doc.add_svg(d, (doc.page_w(d) - wide) / 2.0, (doc.page_h(d) - high) / 2.0, wide, high, "0 0 ${w} ${h}", picture.markup(data, w, h, mime))
+    if no == "" { doc.select_only(d, id) }
+    doc.commit(d)
+    return no
+}
+
 open_other(app: *App) -> string {
     if doc.edits(app.drawing) != app.saved && !app.discard {
         app.discard = true
@@ -401,7 +435,32 @@ sheet_object(app: *App) -> int {
     return 0
 }
 
+// Take every field of the overlay whose text was changed and not entered
+// with Return, as if it had been: closing the overlay, or selecting
+// something else, does not lose what was typed (a touch keyboard has no
+// Return worth finding). A field is changed when it no longer reads what
+// it was shown with, so a value a script changed meanwhile is left alone.
+// Returns "" or why the drawing refused one.
+keep_typed(app: *App) -> string {
+    why = ""
+    id = app.sheet_id
+    for (i = 0; i < list.list_size(app.sheet_keys); i++) {
+        now = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, i))
+        shown, _se = list.get_string(app.sheet_shown, i)
+        key, _ke = list.get_string(app.sheet_keys, i)
+        if id != 0 && doc.has(app.drawing, id) && shown != null && key != null && now != shown {
+            no = props.apply(app.drawing, id, key, now)
+            if no != "" && why == "" { why = no }
+        }
+    }
+    list.list_clear(app.sheet_keys)
+    list.list_clear(app.sheet_shown)
+    return why
+}
+
 close_sheet(app: *App) {
+    why = keep_typed(app)
+    if why != "" { app.said = why }
     if app.sheet != 0 && ui.overlay_is_live(app.sheet) == 1 { ui.dismiss_overlay(app.sheet) }
     app.sheet = 0
     app.sheet_id = 0
@@ -413,7 +472,13 @@ close_sheet(app: *App) {
 sheet_row(app: *App, id: int, key: string) {
     ui.text(props.label(key))
     if props.editable(key) {
-        typed = ui.ui_state_s(props.value(app.drawing, id, key))
+        shown = props.value(app.drawing, id, key)
+        typed = ui.ui_state_s(shown)
+        // Kept, so that what is typed and not entered is not lost when the
+        // overlay goes (keep_typed).
+        list.list_add(app.sheet_keys, string.copy(key))
+        list.list_add(app.sheet_shown, string.copy(shown))
+        intarr.intarr_set_raw(app.sheet_typed, list.list_size(app.sheet_keys) - 1, typed)
         ui.textfield_bound(props.label(key), typed) {
             ui.width(110)
             ui.onsubmit() callback |t: string| {
@@ -571,10 +636,13 @@ perform(app: *App, cmd: string) {
         why = edit.nudge(d, dx, dy)
     }
     else if cmd == "open" { why = open_other(app) }
+    else if cmd == "place" { why = place_picture(app) }
     else if cmd == "save" { why = save(app) }
     else if cmd == "save-as" { why = save_as(app) }
     else if cmd == "export" { why = export_selection(app) }
     else if cmd == "properties" {
+        // Closing takes what was typed, and says why if it is refused.
+        if app.sheet_on { why = keep_typed(app) }
         app.sheet_on = !app.sheet_on
         if app.sheet_on && sheet_object(app) == 0 { why = "Select one object to see its properties." }
     }
@@ -666,6 +734,20 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         if phase == 2 { app.held = false }
         return
     }
+    if phase == 2 && ui.drag_cancelled() == 1 {
+        // Called off: a second finger came down, or the toolkit took the
+        // press away. Whatever it had begun is given up, and the fingers
+        // now on the canvas are a pinch's.
+        app.held = false
+        app.fingers = true
+        app.fresh = true
+        if !app.panning {
+            pointer.cancel(app.pointer, d)
+            vg.scene_set_refreshing(app.scene, 0)
+        }
+        acted(app, "")
+        return
+    }
     if app.panning {
         // The hand tool: the page follows the pointer.
         wx = vg.scene_px_to_vb_x(app.scene, ox) - vg.scene_px_to_vb_x(app.scene, 0.0)
@@ -689,21 +771,25 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
 }
 
 // A pinch on the drawing's canvas, or Ctrl with the wheel: zoom about
-// where it is. Two fingers start as one, so the drag the first began is
-// given up; and while fingers are down, moving them pushes the page too.
+// where it is. While fingers are down (a drag was called off by a second
+// one), moving them pushes the page too. A toolkit that does not say a
+// drag was called off leaves it under way when the pinch begins, and it
+// is given up here.
 canvas_pinch(app: *App, scale: float, px: float, py: float) {
     cx = vg.scene_px_to_vb_x(app.scene, px)
     cy = vg.scene_px_to_vb_y(app.scene, py)
     if app.held && !app.swallow {
-        pointer.cancel(app.pointer, app.drawing)
+        if !app.panning { pointer.cancel(app.pointer, app.drawing) }
         vg.scene_set_refreshing(app.scene, 0)
         app.swallow = true
         app.fingers = true
-        app.pinch_x = cx
-        app.pinch_y = cy
+        app.fresh = true
     }
-    if app.held && app.fingers {
-        viewport.pan_by(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, cx - app.pinch_x, cy - app.pinch_y)
+    if app.fingers {
+        if !app.fresh {
+            viewport.pan_by(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, cx - app.pinch_x, cy - app.pinch_y)
+        }
+        app.fresh = false
         app.pinch_x = cx
         app.pinch_y = cy
     }
@@ -738,7 +824,7 @@ strip_drag(app: *App, phase: int, ox: float, oy: float) {
         app.press_y = oy
         return
     }
-    if phase != 2 || ox > 10.0 || ox < -10.0 || oy > 10.0 || oy < -10.0 { return }
+    if phase != 2 || ui.drag_cancelled() == 1 || ox > 10.0 || ox < -10.0 || oy > 10.0 || oy < -10.0 { return }
     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, app.press_x), vg.scene_px_to_vb_y(app.strip, app.press_y))
     if cmd != "" { perform(app, cmd) }
 }
@@ -760,6 +846,13 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
             tree_move(app, y)
             vg.scene_refresh(app.tree)
         }
+        return
+    }
+    if ui.drag_cancelled() == 1 {
+        // Called off: nothing is dropped.
+        app.tree_drag = 0
+        app.tree_over = -1
+        acted(app, "")
         return
     }
     acted(app, tree_release(app, y))
@@ -905,8 +998,12 @@ main() {
     app.pan_x = 0.0
     app.pan_y = 0.0
     app.fingers = false
+    app.fresh = false
     app.pinch_x = 0.0
     app.pinch_y = 0.0
+    app.sheet_keys = list.list_new()
+    app.sheet_shown = list.list_new()
+    app.sheet_typed = intarr.intarr_new_raw(32) // more than any kind has properties
     app.bar = 0
     app.menu_row = ui.NO_WIDGET
     app.popup = 0
@@ -1014,7 +1111,13 @@ main() {
                     live.region_set_animated(region, 0)
 
                     ui.on_drag(ui.canvas_widget(app.canvas)) callback |phase: int, ox: float, oy: float| { canvas_drag(app, phase, ox, oy) }
+                    // A long press, or a right click. Both hooks: the widget's
+                    // hears a long press (GTK's canvas hook is the button
+                    // alone), and the canvas's a real right click on Win32,
+                    // which the widget's does not. Hearing one twice is
+                    // nothing: it selects and shows the same.
                     ui.on_secondary_click(ui.canvas_widget(app.canvas)) callback |px: float, py: float| { canvas_hold(app, px, py) }
+                    ui.canvas_on_right_click(app.canvas) callback |px: float, py: float| { canvas_hold(app, px, py) }
                     // The wheel pushes the page about; a pinch, or Ctrl
                     // with the wheel, zooms about the pointer.
                     ui.canvas_on_scroll(app.canvas) callback |sx: float, sy: float| {

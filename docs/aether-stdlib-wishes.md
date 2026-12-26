@@ -3,20 +3,26 @@
 These requests arise from the engine and its example adapters (the HTTP and
 URL ones from the calculator example, removed on 2026-12-20). They concern
 public APIs; Rexx parsing, declarations and approval policy remain RexxAE's
-responsibility. Source observations refer to Aether commit `7b48889a`.
+responsibility. Last checked against the stdlib of Aether 0.1034.0
+(2026-12-26), by reading each module's `exports`: the four below are still
+not there. None has been filed upstream. Requests of aether-ui are in
+[integration status](aether-issues.md).
 
-## HTTP sandbox enforcement and public checks
+## A public sandbox permission check
 
-Gate HTTP sends, pooled connections and redirect/proxy destinations on the
-current effective grants. A public `sandbox.check(category, resource)` would
-let adapters check authority without an internal runtime symbol.
-[Integration status](aether-issues.md#open-http-transport-sandbox-checks)
-describes the source finding, current adapter fence and verification limits.
+`std.sandbox` exports the grant builders, `enforce`, `enter` and `leave`,
+and no way to ask whether the effective sandbox permits something. A public
+`sandbox.check(category, resource)` would let a host adapter validate a
+destination before acting, without the internal runtime symbol
+`aether_sandbox_check` the calculator's adapter used. (The other half of
+this request, `std.http` checking the sandbox itself, came in 0.1034.0; see
+Already supplied.)
 
 ## Owned JSON deep clone
 
 `std/json/module.ae` exposes constructors, setters and parsing, but no public
-owned deep copy. The C implementation already contains `deep_copy_into_arena`.
+owned deep copy. The C implementation contained `deep_copy_into_arena` at
+Aether `7b48889a`.
 RexxAE's value copying currently serializes and parses to obtain independence.
 
 A clone should work on roots and parsed subtrees, survive freeing its source,
@@ -44,6 +50,11 @@ piped input, and make persistent history an explicit filesystem choice.
 This is an ergonomics request, not a blocker.
 
 ## Already supplied
+
+`std.http` under a sandbox (0.1034.0): a request needs `tcp` on the host
+and port it connects to, checked before the connection pool and on each
+redirect hop, and on the origin as well as the proxy. `make containment`
+runs [a probe](../tests/repros/http_sandbox_gate.ae) of the direct case.
 
 EOF-aware `io.fd_read_line_status(fd)` reads scripts from stdin in
 `examples/remote/sender.ae`. HTTP deadlines, explicit CA files, proxy/redirect

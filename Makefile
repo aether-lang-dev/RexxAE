@@ -152,10 +152,16 @@ build/test_containment: tests/test_containment.ae examples/services/config.ae $(
 build/test_containment_shared: tests/test_containment.ae examples/services/config.ae build/aether/librexxae.$(LIBEXT)
 	$(AE) build $< --lib $(abspath build/aether) -o $@
 
-containment: build/test_containment build/test_containment_shared build/test_trusted_service
+# The last is a check of the toolchain, not of RexxAE: std.http refused by
+# a sandbox with no tcp grant (Aether 0.1034.0; docs/aether-issues.md).
+build/http_sandbox_gate: tests/repros/http_sandbox_gate.ae | build
+	$(AE) build $< -o $@
+
+containment: build/test_containment build/test_containment_shared build/test_trusted_service build/http_sandbox_gate
 	./build/test_containment
 	./build/test_containment_shared
 	./build/test_trusted_service
+	./build/http_sandbox_gate
 	python3 tools/check_containment.py --ae $(AE)
 
 spec: build/test_library build/test_require build/test_session build/test_call build/test_cron build/test_port_for build/test_logging build/test_trace build/test_parse build/test_select build/test_routines build/test_functions build/test_execution build/test_function_fixtures build/test_typed build/test_binary_import build/test_binary_shared

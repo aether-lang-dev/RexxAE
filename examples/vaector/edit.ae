@@ -1,9 +1,9 @@
 // What the window's buttons and keys do to the selection: each is one
-// step for undo. Nothing here knows about windows; the buttons (draw.ae)
+// step for undo. Nothing here knows about windows; the buttons (vaector.ae)
 // call these, and so can a spec. Each returns "" or, for the status line,
 // why nothing was done.
 import std.intarr
-import examples.draw.doc
+import examples.vaector.doc
 
 exports(delete, duplicate, order, group, ungroup, align, distribute, style, nudge, turn)
 

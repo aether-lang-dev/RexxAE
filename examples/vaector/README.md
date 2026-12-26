@@ -1,6 +1,6 @@
-# Draw: a diagramming application that Rexx scripts
+# Vaector: a diagramming application that Rexx scripts
 
-Draw is a vector diagramming tool, built with
+Vaector is a vector diagramming tool, built with
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) and painted with
 its vector graphics, AeVG, that embeds the compiled RexxAE library. It
 holds shapes, lines, paths, text, connectors that follow the shapes they
@@ -10,14 +10,21 @@ script did PageStream's document. The script is not stored in the drawing,
 and it draws nothing: the window paints what the drawing holds.
 
 ```sh
-make draw
-export DRAW_KEY=$(openssl rand -hex 16)   # the key scripts in other processes use
-./build/draw/draw --port:draw flow.svg examples/draw/scripts/flowchart.rexx
+make vaector
+export VAECTOR_KEY=$(openssl rand -hex 16)   # the key scripts in other processes use
+./build/vaector/vaector --port:vaector flow.svg examples/vaector/scripts/flowchart.rexx
 ```
 
 ```
-draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
+vaector [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 ```
+
+Vaector was called Draw until 2026-12-26. The name changed, and with it
+the environment scripts address (`ADDRESS VAECTOR`), the default port's
+name and so its number (`vaector`, 13728; `draw` was 40406), the key's
+variable (`VAECTOR_KEY`) and the settings folder (`Vaector`; settings kept
+under `Draw` are not carried over). Files did not: a drawing saved by Draw
+opens as it was, and the `data-draw` mark on a saved SVG keeps its name.
 
 `FILE` is read if it is there and written by Save; **Open** and **Save as**
 change which file that is. Any SVG file can be
@@ -44,8 +51,8 @@ pressed or the button is pressed again. Either way they are the same
 commands ([menus.ae](menus.ae)), carried out in one place.
 
 **Settings** are in the View menu and kept between runs, as `key=yes`
-lines in `settings.txt` in Draw's data folder (`~/.local/share/Draw`,
-`~/Library/Application Support/Draw`, `%APPDATA%/Draw`):
+lines in `settings.txt` in Vaector's data folder (`~/.local/share/Vaector`,
+`~/Library/Application Support/Vaector`, `%APPDATA%/Vaector`):
 
 | Setting | When it is on |
 |---|---|
@@ -83,7 +90,7 @@ Each gesture, and each command, is one step for undo (100 are kept).
 
 **With a finger**, on a touch screen, a press, drag and release are what
 they are with a mouse, on the canvas, the icon strip and the Objects
-table: Draw hears them through aether-ui's drag gesture, which a finger
+table: Vaector hears them through aether-ui's drag gesture, which a finger
 and a mouse button both make. A double tap is a double click. A long
 press on an object (a right click, with a mouse) selects it and opens its
 properties. Two fingers pinch to zoom about the point between them, and
@@ -148,22 +155,22 @@ The status line says how many objects there are, whether they are saved,
 the tool, how many are selected, and the last thing a script or the
 drawing said (why a command did nothing, what an opened SVG left out).
 
-Beside the canvas, a panel with two tabs shows every script Draw runs, the
+Beside the canvas, a panel with two tabs shows every script Vaector runs, the
 window's own or one sent from another process. **Script** lists each one as
 it arrives, before it runs: a line typed into a session as it is, a whole
 script under a heading with its lines numbered. **Trace** shows it running:
 RexxAE traces it as `TRACE R` would, every clause with its line number and
-the values it produced, once per pass of a loop, and Draw adds its reply to
+the values it produced, once per pass of a loop, and Vaector adds its reply to
 each command or function, marked `<<<`: the RC and RESULT (or ERRORTEXT)
 the script gets back. Here `add` replies with the new shape's id:
 
 ```
 /* a script, on its own */
-3 *-* ADDRESS DRAW
+3 *-* ADDRESS VAECTOR
 4 *-* DO i = 1 TO 4
 5 *-* 'add triangle' i * 120 360 50
   >>>   "add triangle 120 360 50"
-  <<< Draw: RC 0, RESULT "shape-2"
+  <<< Vaector: RC 0, RESULT "shape-2"
 6 *-* SAY RESULT 'at' i * 120
   >>>   "shape-2 at 120"
 5 *-* 'add triangle' i * 120 360 50
@@ -176,7 +183,7 @@ needs; RexxAE's own trace lines pad them to six places, as classic Rexx does.
 A command sent with `rexx send command`, which runs no Rexx, shows as `---`.
 Each tab keeps its last 500 lines, and the divider can be dragged. **Copy**
 puts the showing tab's selection on the clipboard, or the whole tab when
-nothing is selected (on macOS, aether-ui gives Draw no Edit menu, so
+nothing is selected (on macOS, aether-ui gives Vaector no Edit menu, so
 Command-C does not reach the tabs). Clicks
 and drags in the window are not listed: they are not Rexx. A script's own
 `TRACE` changes what the Trace tab shows from there on (`TRACE A` clauses
@@ -184,7 +191,7 @@ only, `TRACE OFF` nothing). The engine side is in the top-level README's Tracing
 
 ## Rexx in the drawing
 
-Scripts reach the drawing as `ADDRESS DRAW` and with four functions. The
+Scripts reach the drawing as `ADDRESS VAECTOR` and with four functions. The
 same code serves a script run in the window and one sent from another
 process ([session.ae](../remote/session.ae)); the commands are
 [command.ae](command.ae).
@@ -218,7 +225,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'at 110 110'` | `RESULT` is the front-most object at that point, or nothing. |
 | `'bounds'`, `'bounds 3'`, `'page'`, `'page 800 600'` | The box around everything, or one object; the page's size, read or set. |
 | `'undo'`, `'redo'` | One command (or one of the window's gestures) at a time. |
-| `'clear'`, `'save'` | Everything removed; Draw writes the drawing to its file once the request is done. |
+| `'clear'`, `'save'` | Everything removed; Vaector writes the drawing to its file once the request is done. |
 | `SHAPES()` | Every object, back to front, as an array of `{id, kind, x, y, size, w, h, z, fill, stroke, width, opacity, angle}`, with `text`, `parent`, `from`, `to`, `route`, `arrow` and `selected` where they apply, for `DO s OVER SHAPES()`. |
 | `SHAPE(id)` | One object, or null. |
 | `SELECTION()` | The selected objects' ids, as an array. |
@@ -257,24 +264,24 @@ stays the application's. A script is cancelled after 200000 steps or
 
 ## Three ways to run a script
 
-- **In the window.** `./build/draw/draw shapes.txt examples/draw/scripts/row.rexx`
+- **In the window.** `./build/vaector/vaector shapes.txt examples/vaector/scripts/row.rexx`
   runs the script once the window is up. What it says goes to stdout and the
   status line.
-- **Sent from another process.** Draw listens on 127.0.0.1 at
+- **Sent from another process.** Vaector listens on 127.0.0.1 at
   `--port:PORT`: a number, or a name made a number by the port-calculator
-  formula (`PORT_FOR`), `draw` (40406) when not given. Every frame is sealed
+  formula (`PORT_FOR`), `vaector` (13728) when not given. Every frame is sealed
   with a key: the one `--auth:REF` names, or without it the port's name,
-  so `--port:draw` reads `DRAW_KEY`. Its status line says where it
+  so `--port:vaector` reads `VAECTOR_KEY`. Its status line says where it
   listens, or why it does not. `rexx send` in
   [examples/remote](../remote/README.md) sends it Rexx:
   ```sh
-  ./build/rexx send --port:draw examples/draw/scripts/report.rexx
-  ./build/rexx send --port:draw command 'add circle 320 200 30'
-  ./build/rexx send --port:draw repl     # a prompt: Rexx line by line, one session
+  ./build/rexx send --port:vaector examples/vaector/scripts/report.rexx
+  ./build/rexx send --port:vaector command 'add circle 320 200 30'
+  ./build/rexx send --port:vaector repl     # a prompt: Rexx line by line, one session
   ```
-- **Run in another process, reaching Draw.** `./build/rexx SCRIPT` runs a
-  script on RexxAE there; the script names Draw with
-  `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
+- **Run in another process, reaching Vaector.** `./build/rexx SCRIPT` runs a
+  script on RexxAE there; the script names Vaector with
+  `ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR`.
 
 `--headless` serves other processes with no window, until it is stopped;
 the process tests use it.
@@ -286,20 +293,20 @@ A file named `.svg` is saved as SVG 1.1 that any viewer shows
 `polyline`, `path` or `text` for each object, a `<g>` for each group, a
 turn as `transform="rotate(...)"`. What SVG has no word for rides in
 `data-` attributes (`data-kind`, `data-label`, a connector's `data-from`,
-`data-to`, `data-route`, `data-arrow`, `data-from-side`, `data-to-side`), and what Draw draws for another
+`data-to`, `data-route`, `data-arrow`, `data-from-side`, `data-to-side`), and what Vaector draws for another
 object (its label, an arrow head) is marked `data-part-of`, so the file
 reads back as the drawing it was, connectors still joined. A fill that
 fades is a `<linearGradient>` written just before its shape, which is
-filled by it; the colour and the gradient as Draw keeps them ride beside
+filled by it; the colour and the gradient as Vaector keeps them ride beside
 it (`data-fill`, `data-gradient`), and those, not the definition, are what
-Draw reads back. An element's
+Vaector reads back. An element's
 `id` is the object's name when it has one and `shape-N` when it has not.
 Objects are numbered afresh, in the file's order, when a file is read;
 their names stay.
 
 Any other SVG is read ([svgin.ae](svgin.ae)) with aether-ui's own SVG
 parser, path normalizer and transform parser, the front of its SVG loader;
-where that loader paints the elements, Draw makes objects of them:
+where that loader paints the elements, Vaector makes objects of them:
 
 - `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path` and
   `text` each become an object that is edited; a `<g>` holding two or more becomes a group;
@@ -339,7 +346,7 @@ drawing cannot measure a font, and a text's own words come before its
 
 ## The plain text file
 
-A file not named `.svg` is read and written in the format Draw had before
+A file not named `.svg` is read and written in the format Vaector had before
 SVG, one shape a line, back to front: `KIND X Y SIZE`, the centre then
 the size, for squares, circles, triangles and diamonds. Blank lines and
 lines starting with `#` are ignored. Save refuses, and says which object
@@ -353,7 +360,7 @@ triangle 300 100 50
 
 ## Limits
 
-What Draw does not do yet, and what of it has not been checked where,
+What Vaector does not do yet, and what of it has not been checked where,
 is a checklist in [GAPS.md](GAPS.md). How what is here behaves at its
 edges:
 
@@ -369,47 +376,47 @@ reads 0.
 
 ## Building and testing
 
-`make draw` needs an aether-ui checkout, beside this one by default
+`make vaector` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
 that does. `import ui` brings aether-ui's native backend for this OS with
 it (aether-ui 4ca103c or later, on Aether 0.1007.0 or later), so the build
-is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
+is one `ae build vaector.ae --lib <aether-ui>`, with no backend files or flags.
 
-- [tests/test_draw_doc.ae](../../tests/test_draw_doc.ae): the drawing and
+- [tests/test_vaector_doc.ae](../../tests/test_vaector_doc.ae): the drawing and
   its commands, with no window or Rexx.
-- [tests/test_draw_pointer.ae](../../tests/test_draw_pointer.ae): the
+- [tests/test_vaector_pointer.ae](../../tests/test_vaector_pointer.ae): the
   pointer's gestures and the buttons' actions, with no window.
-- [tests/test_draw_panels.ae](../../tests/test_draw_panels.ae): the
+- [tests/test_vaector_panels.ae](../../tests/test_vaector_panels.ae): the
   settings, the properties' rows and the Objects table's rows and drops,
   with no window.
-- [tests/test_draw_svg.ae](../../tests/test_draw_svg.ae): SVG written, read
+- [tests/test_vaector_svg.ae](../../tests/test_vaector_svg.ae): SVG written, read
   back, and read from other tools' files. Needs aether-ui on the module
   path, as the next does; neither needs a display.
-- [tests/test_draw_paint.ae](../../tests/test_draw_paint.ae): the pixels a
+- [tests/test_vaector_paint.ae](../../tests/test_vaector_paint.ae): the pixels a
   drawing is painted as, on a windowless AeVG surface.
-- [tests/test_draw_icons.ae](../../tests/test_draw_icons.ae): the command
+- [tests/test_vaector_icons.ae](../../tests/test_vaector_icons.ae): the command
   lists, and the icons, icon strip and Objects table as painted pixels.
 - `make remote-test`: those specs, the remote session specs, and the
-  process tests with Draw headless
+  process tests with Vaector headless
   ([tools/test_remote.sh](../../tools/test_remote.sh)).
-- `make draw-window-test`: the window itself through aether-ui's test
+- `make vaector-window-test`: the window itself through aether-ui's test
   driver, on a virtual display on Linux (`xvfb-run`) and the real one on
-  macOS and Windows ([tools/test_draw_window.sh](../../tools/test_draw_window.sh)).
+  macOS and Windows ([tools/test_vaector_window.sh](../../tools/test_vaector_window.sh)).
   Three starts: the icon strip, popups, pointer, shift-click, centred
   drawing, line ends, the properties overlay and the Objects table; then
   Open, Save as and Export, their file dialogs answered by the driver
   (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer`); then the menu bar. It
-  rebuilds Draw with `AETHER_UI_WITH_DRIVER=1`. By hand, run that build
+  rebuilds Vaector with `AETHER_UI_WITH_DRIVER=1`. By hand, run that build
   with `AETHER_UI_TEST_PORT=9222`: canvas 1 is the strip, 2 the drawing, 3
   the Objects table (`POST /canvas/N/click|move|release?x=&y=&mods=1`),
   `GET /widgets`, `GET /menus`, `GET /screenshot`.
 
 | File | What it is |
 |---|---|
-| [draw.ae](draw.ae) | The application: the window, every command carried out, the file, the settings file, the in-app script and the remote listener's turn every 20 ms. |
+| [vaector.ae](vaector.ae) | The application: the window, every command carried out, the file, the settings file, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
-| [command.ae](command.ae) | The command language `ADDRESS DRAW` speaks. |
+| [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |
 | [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |

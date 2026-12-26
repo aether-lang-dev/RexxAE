@@ -1,4 +1,4 @@
-// The drawing example's settings (examples/draw/settings.ae), properties
+// The drawing example's settings (examples/vaector/settings.ae), properties
 // rows (props.ae) and tree of rows (outline.ae): what the window's
 // overlay and Objects table show and do, without a window. Needs no
 // aether-ui.
@@ -6,13 +6,13 @@ import std.encoding
 import std.intarr
 import std.string
 import std.spec
-import examples.draw.doc
-import examples.draw.command
-import examples.draw.settings
-import examples.draw.props
-import examples.draw.outline
-import examples.draw.viewport
-import examples.draw.picture
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.settings
+import examples.vaector.props
+import examples.vaector.outline
+import examples.vaector.viewport
+import examples.vaector.picture
 
 said(d: ptr, text: string) -> string {
     rc, result, error = command.run(d, text)
@@ -48,10 +48,10 @@ main() {
             spec.assert_str_eq(measured("/9j/4AAEAAD/2wADAP/AAAsIACgCWAEBEQA="), "600 40 image/jpeg", "a JPEG's frame header, past the segments before it")
         }
         spec.it("is refused when it is not one, is cut short or has no size") callback {
-            spec.assert_str_eq(measured("aGVsbG8sIHdvcmxkLCB0aGlzIGlzIHRleHQ="), "not a picture Draw can place: PNG, JPEG and GIF are", "text")
-            spec.assert_str_eq(measured("iVBORw0KGgo="), "not a picture Draw can place: PNG, JPEG and GIF are", "a PNG cut off before its size")
-            spec.assert_str_eq(measured("/9gAAQIDBAUGBwgJ"), "not a picture Draw can place: its JPEG data is broken", "a JPEG whose segments do not follow")
-            spec.assert_str_eq(measured("/9j/4AAEAAD/2QAAAA=="), "not a picture Draw can place: its JPEG data has no size", "a JPEG that ends with no frame")
+            spec.assert_str_eq(measured("aGVsbG8sIHdvcmxkLCB0aGlzIGlzIHRleHQ="), "not a picture Vaector can place: PNG, JPEG and GIF are", "text")
+            spec.assert_str_eq(measured("iVBORw0KGgo="), "not a picture Vaector can place: PNG, JPEG and GIF are", "a PNG cut off before its size")
+            spec.assert_str_eq(measured("/9gAAQIDBAUGBwgJ"), "not a picture Vaector can place: its JPEG data is broken", "a JPEG whose segments do not follow")
+            spec.assert_str_eq(measured("/9j/4AAEAAD/2QAAAA=="), "not a picture Vaector can place: its JPEG data has no size", "a JPEG that ends with no frame")
             spec.assert_str_eq(measured("R0lGODlhAAAFAAAAAA=="), "a picture is 1 to 32768 pixels each way", "a GIF 0 wide")
         }
         spec.it("is held in one <image>, its bytes inside") callback {
@@ -63,7 +63,7 @@ main() {
         spec.it("start as buttons, corner to corner, ids shown, and are written as text") callback {
             s = settings.new()
             spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")} ${settings.get(s, "touch")}", "false false true false", "as they start")
-            spec.assert_str_eq(settings.text(s), "# Draw's settings; see examples/draw/README.md\nmenu-bar=no\ncentred=no\nids=yes\ntouch=no\n", "as text")
+            spec.assert_str_eq(settings.text(s), "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=no\ncentred=no\nids=yes\ntouch=no\n", "as text")
             spec.assert_true(settings.set(s, "menu-bar", true), "set one")
             spec.assert_false(settings.set(s, "colour", true), "not one there is not")
             spec.assert_false(settings.get(s, "colour"), "which reads as off")

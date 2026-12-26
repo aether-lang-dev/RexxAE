@@ -6,9 +6,9 @@
 // nothing.
 import std.intarr
 import vg
-import examples.draw.doc
-import examples.draw.icons
-import examples.draw.outline
+import examples.vaector.doc
+import examples.vaector.icons
+import examples.vaector.outline
 
 exports(paint, INDENT, NAME_AT, twisty_hit)
 

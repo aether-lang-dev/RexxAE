@@ -1,4 +1,4 @@
-// A controller's connection to an application on the remote wire (Draw,
+// A controller's connection to an application on the remote wire (Vaector,
 // in this example), for any Aether program: at a port the controller
 // already knows, with a key it already holds (open_port); opened once,
 // then used for as long as the controller likes.

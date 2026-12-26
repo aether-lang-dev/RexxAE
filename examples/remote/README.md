@@ -1,6 +1,6 @@
 # Remote: Rexx from one process to another
 
-[Draw](../draw/README.md), an Aether application in one process, takes Rexx
+[Vaector](../vaector/README.md), an Aether application in one process, takes Rexx
 from controllers in other processes, at a port it is given: single commands, lines that share a
 session, values and whole scripts. A controller that is itself a Rexx
 application says in its script which applications it wants and gives each a
@@ -10,44 +10,44 @@ whose every line is sealed.
 
 ```
  process 1                           process 2, started as
- rexx: RexxAE runs the script          draw --port:draw shapes.txt
-                                     Draw: RexxAE embedded, the drawing,
-   ADDRESS "port:draw" ----------->  listening on 127.0.0.1:40406
-     AUTH "draw" AS DRAW           (PORT_FOR('draw'); both ends work it out)
+ rexx: RexxAE runs the script          vaector --port:vaector shapes.txt
+                                     Vaector: RexxAE embedded, the drawing,
+   ADDRESS "port:vaector" ----------->  listening on 127.0.0.1:13728
+     AUTH "vaector" AS VAECTOR           (PORT_FOR('vaector'); both ends work it out)
    'add square 50 50 40'
-   SAY RESULT     /* Draw's answer */
+   SAY RESULT     /* Vaector's answer */
 ```
 
 ## Run it
 
 ```sh
 make remote
-export DRAW_KEY=$(openssl rand -hex 16)
-./build/draw/draw --port:draw shapes.txt
+export VAECTOR_KEY=$(openssl rand -hex 16)
+./build/vaector/vaector --port:vaector shapes.txt
 ```
 
-Draw says where it listens, on stdout and on its status line:
-`--port:draw` is 127.0.0.1:40406. Every frame each way is sealed with the
-key in `DRAW_KEY`; without one, the window still opens but does not listen.
+Vaector says where it listens, on stdout and on its status line:
+`--port:vaector` is 127.0.0.1:13728. Every frame each way is sealed with the
+key in `VAECTOR_KEY`; without one, the window still opens but does not listen.
 
-In a second terminal, with the same `DRAW_KEY`:
+In a second terminal, with the same `VAECTOR_KEY`:
 
 ```sh
-# A whole script, sent to Draw and run there.
-./build/rexx send --port:draw examples/draw/scripts/row.rexx
+# A whole script, sent to Vaector and run there.
+./build/rexx send --port:vaector examples/vaector/scripts/row.rexx
 
-# One command, as a script's ADDRESS DRAW 'add ...' sends it: Draw's
+# One command, as a script's ADDRESS VAECTOR 'add ...' sends it: Vaector's
 # RESULT is printed, or its ERRORTEXT, with its RC as the exit code.
-./build/rexx send --port:draw command 'add circle 320 200 30'
+./build/rexx send --port:vaector command 'add circle 320 200 30'
 
 # Lines. One connection is one session: variables carry from line to line,
 # for as long as the controller stays connected.
-./build/rexx send --port:draw do 'x = 6 * 7' do "SAY 'x is' x"
+./build/rexx send --port:vaector do 'x = 6 * 7' do "SAY 'x is' x"
 
 # A value, worked out there, as JSON.
-./build/rexx send --port:draw value 'SHAPES()'
+./build/rexx send --port:vaector value 'SHAPES()'
 
-# A script run here, on RexxAE, that reaches Draw at its port.
+# A script run here, on RexxAE, that reaches Vaector at its port.
 ./build/rexx examples/remote/scripts/shapes.rexx
 ```
 
@@ -55,11 +55,11 @@ Or stay connected and type Rexx at a prompt, a line at a time, into one
 session that keeps its variables until you leave:
 
 ```sh
-./build/rexx send --port:draw repl
+./build/rexx send --port:vaector repl
 ```
 
 ```
-rexx> ADDRESS DRAW
+rexx> ADDRESS VAECTOR
 rexx> DO i = 1 TO 3; 'add square' i * 100 100 30; END
 rexx> = RESULT
 shape-4
@@ -70,23 +70,23 @@ rexx> :value SHAPE(RESULT)
 `= EXPR` says a value; `:begin` ... `:run` sends several lines as one script;
 `:value`, `:command`, `:load FILE` and `:reset` are the other operations above;
 `:help` lists them and `:quit` (or end of input) leaves. A line that fails is
-reported and the session carries on. Each line shows in Draw's Script and Trace tabs as
+reported and the session carries on. Each line shows in Vaector's Script and Trace tabs as
 it runs. RexxJS's variable names are case-sensitive, and so are RexxAE's:
 `RESULT` is not `result`.
 
-The shapes appear in Draw's window as each request is served. What a
-script sent to Draw can do is in [Draw's README](../draw/README.md#rexx-in-the-drawing).
+The shapes appear in Vaector's window as each request is served. What a
+script sent to Vaector can do is in [Vaector's README](../vaector/README.md#rexx-in-the-drawing).
 
 `make remote-test` builds everything, runs the specs
-(Draw's own, `tests/test_draw_*.ae`, and
+(Vaector's own, `tests/test_vaector_*.ae`, and
 [tests/test_remote.ae](../../tests/test_remote.ae), no sockets), then starts
-Draw headless at a port of its own and checks the conversation, the
+Vaector headless at a port of its own and checks the conversation, the
 refusals and a squatter on its port
 ([tools/test_remote.sh](../../tools/test_remote.sh)).
 
 ## The port and the key
 
-Draw listens on 127.0.0.1 only, and every line each way is sealed: one
+Vaector listens on 127.0.0.1 only, and every line each way is sealed: one
 frame a line, Ascon-AEAD128 under a key derived from the application's key,
 with the time it was sealed inside ([secure_channel.ae](secure_channel.ae),
 copied from sae, which copied it from aeo). A frame that does not open, was
@@ -94,39 +94,39 @@ sealed more than 30 seconds away from now, or has been seen before ends the
 connection.
 
 ```sh
-./build/draw/draw --port:draw shapes.txt              # 40406, key in DRAW_KEY
-./build/draw/draw --port:40406 --auth:draw shapes.txt # the same
-./build/draw/draw --port:sketch shapes.txt            # another port, key in SKETCH_KEY
+./build/vaector/vaector --port:vaector shapes.txt              # 13728, key in VAECTOR_KEY
+./build/vaector/vaector --port:13728 --auth:vaector shapes.txt # the same
+./build/vaector/vaector --port:sketch shapes.txt            # another port, key in SKETCH_KEY
 ./build/rexx send --port:sketch ...                   # and a controller for it
 ```
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS DRAW
-ADDRESS "port:40406" AUTH "draw" AS DRAW      /* the same */
+ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR
+ADDRESS "port:13728" AUTH "vaector" AS VAECTOR      /* the same */
 ```
 
 - **The port** is a number, or a name made a number by the
   [port-calculator](https://github.com/paul-hammant/port-calculator) formula:
   the CRC-16/ARC of the name's UTF-8 bytes, in NFC, lowered one code point
   at a time by Unicode's simple mapping, and in NFC again, plus 1024 when
-  under 1024 ("draw" is 40406). Scripts have it as the RexxAE builtin `PORT_FOR`.
-  Both ends work it out; neither asks anything where the other is. Draw and
-  `rexx send` use `draw` when no `--port:` is given.
+  under 1024 ("vaector" is 13728). Scripts have it as the RexxAE builtin `PORT_FOR`.
+  Both ends work it out; neither asks anything where the other is. Vaector and
+  `rexx send` use `vaector` when no `--port:` is given.
 - **`--auth:REF` and `AUTH` name a key; they are not the key.** Without
-  `--auth:`, the port's name is the reference (`--port:draw` is
-  `--auth:draw`); a port given as a number needs `--auth:`. Where a
+  `--auth:`, the port's name is the reference (`--port:vaector` is
+  `--auth:vaector`); a port given as a number needs `--auth:`. Where a
   reference leads is the decision of whoever builds the application, not of
   RexxAE: an environment variable, the login keychain, Azure Key Vault,
   whatever the security team has chosen. It is all in one function,
   [secrets.ae](secrets.ae)'s `key_for`, for a developer to replace. This
   example's choice is the simplest that keeps the secret out of the script:
-  the reference `draw` reads `DRAW_KEY` (16 characters at least), for Draw
+  the reference `vaector` reads `VAECTOR_KEY` (16 characters at least), for Vaector
   and its controllers alike. A host may as well take the AUTH text as the
   key itself, as RexxJS does; then the key is in the script.
 - **Port numbers belong to the whole machine**, not to this user. If
-  something else is on the port first Draw will not listen (a second Draw
+  something else is on the port first Vaector will not listen (a second Vaector
   on the same port opens its window and says so). If something else takes
-  the port while Draw is not running, it cannot open a controller's frames,
+  the port while Vaector is not running, it cannot open a controller's frames,
   and its answers do not open with the key, so the controller says so (`an
   answer that does not open with the key`) rather than believing them. The
   key is the whole of the check, both ways. Two names can also land on one
@@ -161,18 +161,18 @@ commands and whole scripts.
 run **here**, so its variables stay here for as long as the prompt does, and
 each `ADDRESS` command is one request to the application, whose `RC`,
 `RESULT` and `ERRORTEXT` come back here, as an ARexx script's did. Neither
-Draw nor a sae application keeps anything between the requests, so the same
+Vaector nor a sae application keeps anything between the requests, so the same
 lines work against both. It may follow `do` and `run` steps, in their
-session (`rexx do 'ADDRESS "port:draw" AUTH "draw" AS DRAW' repl`);
+session (`rexx do 'ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR' repl`);
 `:begin ... :run`, `:load FILE`, `= EXPR`, `:reset`, `:help` and `:quit` as
 in `rexx send`'s.
 
 ```
 $ ./build/rexx repl
-rexx> ADDRESS "port:draw" AUTH "draw" AS DRAW
+rexx> ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR
 rexx> ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
-rexx> ADDRESS DRAW 'count'
-rexx> n = RESULT                        /* Draw's answer, kept here */
+rexx> ADDRESS VAECTOR 'count'
+rexx> n = RESULT                        /* Vaector's answer, kept here */
 rexx> ADDRESS SHEET 'SETCELL("A1", "' || n || '")'
 rexx> SAY RC RESULT
 0 4
@@ -184,7 +184,7 @@ A script run by `rexx` names applications with RexxJS's registration form,
 `ADDRESS "port:..." AUTH "..." AS name`, every application at its port:
 
 ```rexx
-ADDRESS "port:draw" AUTH "draw" AS DRAW                           /* Draw, its key in DRAW_KEY */
+ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR                           /* Vaector, its key in VAECTOR_KEY */
 ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET    /* a sae application, its key in its courier file */
 ```
 
@@ -199,9 +199,9 @@ a reference, the remote wire; a courier file, sae's bus.
 
 | In a script run by `rexx` | What happens |
 |---|---|
-| `ADDRESS DRAW 'add square 50 50 40'` | That one command goes to Draw. `RC`, `RESULT` and `ERRORTEXT` are Draw's answer; `RC` 2 when it cannot be reached. The script carries on. |
-| `ASK('draw', 'SHAPES()')` | An expression worked out there. The answer keeps its type, so an array goes straight into `DO ... OVER` here. A failure is an error at that line. |
-| `RUN_AT('draw', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
+| `ADDRESS VAECTOR 'add square 50 50 40'` | That one command goes to Vaector. `RC`, `RESULT` and `ERRORTEXT` are Vaector's answer; `RC` 2 when it cannot be reached. The script carries on. |
+| `ASK('vaector', 'SHAPES()')` | An expression worked out there. The answer keeps its type, so an array goes straight into `DO ... OVER` here. A failure is an error at that line. |
+| `RUN_AT('vaector', program)` | A whole program, as text or as an array of lines, run there on its own. Returns `{said: [...], result: ..., exit: n}`. |
 | `ADDRESS SHOP 'x'` with no `ADDRESS "..." AS SHOP` | `RC` 13: no environment of that name. |
 | `ADDRESS "port:..." AS P` with no `AUTH`, a reference with no key behind it, another key | `RC` 2, and `ERRORTEXT` says which. |
 | `ADDRESS "Spraedsheet" AS S`, a name and no port | `RC` 2: an application is reached at its port; the message says how. |
@@ -216,7 +216,7 @@ RexxJS. `rexx` reaches it at the port its control bus's name stands for
 (`spreadsheet`: 14919; sae listens there since 2026-12-21) over sae's sealed
 control bus
 ([sheetbus.ae](sheetbus.ae), the steps of sae's `sae-bus`; nothing else needs
-to be installed), so one RexxAE script can read Draw and write into
+to be installed), so one RexxAE script can read Vaector and write into
 Spraedsheet.
 
 A sae application, when it starts, writes a **courier file**: where its
@@ -228,7 +228,7 @@ It is `<the application's data folder>/.control-bus`
 elsewhere), JSON with `url` and `key`, readable by this user only, and
 removed when the application stops. The key is never in a script or the
 environment. The file is a key courier kept to one user: whoever can read this user's files
-can drive the application. Draw writes none; it is reached at its port.
+can drive the application. Vaector writes none; it is reached at its port.
 
 [scripts/tosheet.rexx](scripts/tosheet.rexx) writes each shape's
 kind and size into the sheet, has Spraedsheet total the sizes with a formula,
@@ -236,7 +236,7 @@ and compares that total with its own; [ledger.rexx](scripts/ledger.rexx),
 [fill.rexx](scripts/fill.rexx) and [quotes.rexx](scripts/quotes.rexx) talk to
 Spraedsheet alone.
 
-`make remote-sheet-test` starts Spraedsheet without a window, and Draw
+`make remote-sheet-test` starts Spraedsheet without a window, and Vaector
 headless beside it, and checks these
 ([tools/test_remote_sheet.sh](../../tools/test_remote_sheet.sh)). It needs a
 built sae and a spraedsheet checkout beside this one, and exits 3, not 0,
@@ -244,10 +244,10 @@ when they are missing.
 
 The two answer differently, because they are different applications:
 
-| | Draw (RexxAE) | Spraedsheet (RexxJS) |
+| | Vaector (RexxAE) | Spraedsheet (RexxJS) |
 |---|---|---|
 | What `ADDRESS` sends | A command to the drawing | An expression: its value is the answer |
-| `RESULT` after it | Draw's answer to the command | The expression's value |
+| `RESULT` after it | Vaector's answer to the command | The expression's value |
 | Variables there, between requests | Kept, for this controller's connection | None: each request starts clean |
 | A whole program's answer | What it said, and its `EXIT` code (`result` is null) | What it said, and its `RESULT` (`exit` is 0) |
 | A program that fails part way | What it did to the drawing stays | Taken back whole |
@@ -269,7 +269,7 @@ name as the target is a RexxAE addition, suggested for RexxJS in
 
 | File | What it is |
 |---|---|
-| [server.ae](server.ae) | The application's side: listens at its port, gives each connected controller its turn. Draw calls it from a window timer, or its own loop when headless. |
+| [server.ae](server.ae) | The application's side: listens at its port, gives each connected controller its turn. Vaector calls it from a window timer, or its own loop when headless. |
 | [protocol.ae](protocol.ae) | One controller's conversation, without a socket: frames in, answers out. |
 | [session.ae](session.ae) | Runs submitted Rexx on RexxAE against the drawing: the step loop, the mounted functions, the limits, and single commands. |
 | [client.ae](client.ae) | A controller's connection, for any Aether program. |

@@ -1,5 +1,5 @@
 // One controller's session: Rexx submitted from outside runs here, against
-// the drawing (examples/draw/doc.ae). No sockets: the host passes `emit`, called with each
+// the drawing (examples/vaector/doc.ae). No sockets: the host passes `emit`, called with each
 // answer as a line of JSON, so this is tested without a second process.
 //
 // The answers to one submission: any number of {"say": text}, then one of
@@ -10,9 +10,9 @@ import rexxae
 import std.json
 import std.string
 import std.time
-import examples.draw.command
-import examples.draw.doc
-import examples.draw.svgout
+import examples.vaector.command
+import examples.vaector.doc
+import examples.vaector.svgout
 
 exports(open, close, submit, fresh, value, command, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
 
@@ -203,7 +203,7 @@ shown(drawing: ptr, heading: string, source: string) {
         doc.note(drawing, string.substring(text, 1, string.index_of(text, " */\n") + 3))
     }
 }
-answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Draw: ${what}") }
+answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Vaector: ${what}") }
 
 // A command's reply as the script sees it: RC and, when there is one,
 // RESULT or ERRORTEXT.
@@ -243,13 +243,13 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
         }
         if status == 2 {
             address = string.from_cstr(rexxae.rexxae_address(ctx))
-            if address == "draw" {
+            if address == "vaector" {
                 rc, result, error = command.run(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
                 answered(drawing, answer_text(rc, result, error))
                 rexxae.rexxae_reply(ctx, rc, result, error)
             } else {
                 answered(drawing, answer_text(13, "", "no '${address}' environment here"))
-                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS DRAW")
+                rexxae.rexxae_reply(ctx, 13, "", "no '${address}' environment here; use ADDRESS VAECTOR")
             }
         }
         if status == 4 { function_call(drawing, ctx) }
@@ -322,7 +322,7 @@ value(drawing: ptr, session: ptr, expr: string, emit: fn) {
 }
 
 // One command to the application's own environment, as a script's
-// ADDRESS DRAW 'text' would send it, from a controller whose own script
+// ADDRESS VAECTOR 'text' would send it, from a controller whose own script
 // named this application: ARexx's command to a port. No Rexx runs here.
 command(drawing: ptr, text: string, emit: fn) {
     doc.narrow_journal(drawing, 5)

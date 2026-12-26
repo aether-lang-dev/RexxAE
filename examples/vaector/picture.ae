@@ -1,5 +1,5 @@
-// A picture file as Draw places one: how big it is, read from its first
-// bytes, and the SVG that holds it. Draw keeps a placed picture as an svg
+// A picture file as Vaector places one: how big it is, read from its first
+// bytes, and the SVG that holds it. Vaector keeps a placed picture as an svg
 // object whose markup is one <image> with the file's bytes inside it
 // (a data: href), so the drawing's file needs no other file beside it.
 // AeVG's loader decodes and paints it. No aether-ui here, and no file is
@@ -40,7 +40,7 @@ measure(data: byte[]) -> (int, int, string, string) {
         mime = "image/jpeg"
         i = 2
         while i + 9 <= n && w == 0 {
-            if at(data, i) != 255 { return 0, 0, "", "not a picture Draw can place: its JPEG data is broken" }
+            if at(data, i) != 255 { return 0, 0, "", "not a picture Vaector can place: its JPEG data is broken" }
             marker = at(data, i + 1)
             frame = marker >= 192 && marker <= 207 && marker != 196 && marker != 200 && marker != 204
             if frame {
@@ -50,9 +50,9 @@ measure(data: byte[]) -> (int, int, string, string) {
                 i = i + 2 + big(data, i + 2)
             }
         }
-        if w == 0 { return 0, 0, "", "not a picture Draw can place: its JPEG data has no size" }
+        if w == 0 { return 0, 0, "", "not a picture Vaector can place: its JPEG data has no size" }
     } else {
-        return 0, 0, "", "not a picture Draw can place: PNG, JPEG and GIF are"
+        return 0, 0, "", "not a picture Vaector can place: PNG, JPEG and GIF are"
     }
     if w < 1 || h < 1 || w > 32768 || h > 32768 { return 0, 0, "", "a picture is 1 to 32768 pixels each way" }
     return w, h, mime, ""

@@ -1,4 +1,4 @@
-// The drawing as SVG: what Draw saves, and what a script gets from SVG().
+// The drawing as SVG: what Vaector saves, and what a script gets from SVG().
 // Plain SVG 1.1 that any viewer shows; the data- attributes carry what SVG
 // has no word for (a connector's ends, which shape a label belongs to), so
 // that svgin.ae reads back exactly the drawing that was written.
@@ -16,8 +16,8 @@
 import std.floatarr
 import std.intarr
 import std.string
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 
 exports(text, selection, escape, gradient, MARGIN)
 
@@ -50,7 +50,7 @@ fade(s: ptr, pad: string) -> string {
 
 // An object's paint. One with a gradient is filled by its definition
 // (fade, above); the colour and the gradient as the drawing keeps them
-// are written beside it, which is what Draw reads back.
+// are written beside it, which is what Vaector reads back.
 paint(s: ptr) -> string {
     _x0, _y0, _x1, _y1, to = doc.gradient_line(s)
     if to != "" {

@@ -1,13 +1,13 @@
-// The drawing example's SVG: what it writes (examples/draw/svgout.ae) and
-// what it reads (examples/draw/svgin.ae, on aether-ui's AeVG parser, path
+// The drawing example's SVG: what it writes (examples/vaector/svgout.ae) and
+// what it reads (examples/vaector/svgin.ae, on aether-ui's AeVG parser, path
 // normalizer and transform parser). Reading needs an aether-ui checkout on
 // the module path; nothing here opens a window.
 import std.spec
 import std.string
-import examples.draw.doc
-import examples.draw.command
-import examples.draw.svgout
-import examples.draw.svgin
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.svgout
+import examples.vaector.svgin
 
 said(d: ptr, text: string) -> string {
     rc, result, error = command.run(d, text)
@@ -131,7 +131,7 @@ main() {
             doc.free(e)
         }
     }
-    spec.describe(fw, "reading what Draw wrote") {
+    spec.describe(fw, "reading what Vaector wrote") {
         spec.it("brings back the same drawing: kinds, looks, turns, labels, arrows") callback {
             d = doc.new()
             said(d, "add square 100 100 40")

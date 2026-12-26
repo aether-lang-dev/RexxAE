@@ -6,7 +6,7 @@
 // AeVG's own loader does not have: making objects that can be edited
 // (doc.ae) of them, where the loader paints them.
 //
-// A file Draw wrote (svgout.ae) comes back as the drawing it was: kinds,
+// A file Vaector wrote (svgout.ae) comes back as the drawing it was: kinds,
 // labels, groups, connectors still joined. Any other SVG comes in as far
 // as the drawing has words for it:
 //
@@ -32,8 +32,8 @@ import std.list
 import std.map
 import std.math
 import std.string
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 import vg.svg.parser
 import vg.svg.normalizer
 import vg.geom.transform
@@ -215,7 +215,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
         c.fill = colour(L, attr(node, "fill"))
         c.fill_as = string.copy(attr(node, "fill"))
     }
-    // A gradient Draw wrote: the colour it starts from is beside it, and
+    // A gradient Vaector wrote: the colour it starts from is beside it, and
     // that, not the definition, is what is read.
     if attr(node, "data-gradient") != "" && attr(node, "data-fill") != "" {
         c.fill = colour(L, attr(node, "data-fill"))
@@ -278,7 +278,7 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
 }
 
 // An element's id: what connectors in the file call it, and, unless it is
-// one of Draw's own shape-N, the object's name here. Of two elements with
+// one of Vaector's own shape-N, the object's name here. Of two elements with
 // one id, the first keeps it.
 remember(L: *Load, id: int, given: string) {
     if given == "" || map.map_has(L.ids, given) == 1 { return }
@@ -679,7 +679,7 @@ add_text(L: *Load, node: ptr, c: *Ctx) -> int {
     return id
 }
 
-// The kind an element is to be, from what Draw wrote on it when that fits
+// The kind an element is to be, from what Vaector wrote on it when that fits
 // the element, otherwise from the element.
 kind_for(node: ptr, tag: string, w: float, h: float) -> string {
     said = parser.node_attr(node, "data-kind")
@@ -698,9 +698,9 @@ kind_for(node: ptr, tag: string, w: float, h: float) -> string {
 skip(L: *Load, tag: string) { L.skipped = "${L.skipped}${tag} " }
 
 // Whether an element is left out without a word: it draws nothing itself,
-// or Draw drew it for another object and will draw it again.
+// or Vaector drew it for another object and will draw it again.
 silent(node: ptr, tag: string) -> bool {
-    // What Draw drew for another object is skipped, but not the <g> that
+    // What Vaector drew for another object is skipped, but not the <g> that
     // carries a kept svg object's turn: that holds the object itself.
     if parser.node_has_attr(node, "data-part-of") == 1 && tag != "g" { return true }
     if attr(node, "display") == "none" || attr(node, "visibility") == "hidden" { return true }
@@ -718,7 +718,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
     id = 0
     made = ""
     if parser.node_attr(node, "data-kind") == "svg" && tag == "svg" {
-        // An svg object Draw wrote: its markup and viewBox as they are.
+        // An svg object Vaector wrote: its markup and viewBox as they are.
         inner = parser.node_text(node)
         for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
         sid, why = doc.add_svg(L.d, number(node, "x", 0.0), number(node, "y", 0.0), number(node, "width", 0.0), number(node, "height", 0.0), parser.node_attr(node, "viewBox"), inner)
@@ -795,7 +795,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
         p = points(parser.node_attr(node, "points"))
         if kind == "polygon" { id = add_points(L, kind, p, c.m) }
         else {
-            // A triangle or diamond Draw wrote: its box is its points'.
+            // A triangle or diamond Vaector wrote: its box is its points'.
             x0 = floatarr.floatarr_get_raw(p, 0)
             y0 = floatarr.floatarr_get_raw(p, 1)
             x1 = x0

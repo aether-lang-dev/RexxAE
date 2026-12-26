@@ -1,12 +1,12 @@
-// Draw's icons, drawn with AeVG: each is a few vg shapes in a 24 by 24
-// box, so they are sharp at any size and need no image files. `draw` puts
+// Vaector's icons, drawn with AeVG: each is a few vg shapes in a 24 by 24
+// box, so they are sharp at any size and need no image files. `vaector` puts
 // one icon at a place on a scene node; `strip` lays out the whole icon
 // strip (menus.ae says which cells), marking the ones that are on. The
 // tree-table of objects (outline.ae) is painted by treeview.ae with the
 // same small pictures of each kind.
 import std.string
 import vg
-import examples.draw.menus
+import examples.vaector.menus
 
 exports(draw, strip, known, INK, ON)
 

@@ -5,7 +5,7 @@
 // drawing; treeview.ae paints it, and nothing here knows about windows.
 import std.intarr
 import std.string
-import examples.draw.doc
+import examples.vaector.doc
 
 exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, drop_selected, what, called, ROW, ABOVE, INTO, BEHIND)
 

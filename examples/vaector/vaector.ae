@@ -1,4 +1,4 @@
-// Draw: a diagramming application that Rexx can script, as ARexx scripted
+// Vaector: a diagramming application that Rexx can script, as ARexx scripted
 // PageStream. Shapes, lines, text, connectors that follow what they join,
 // groups, a back-to-front order, colours and undo, painted with AeVG
 // (aether-ui's vector graphics) and saved as SVG. The window is the thin
@@ -12,7 +12,7 @@
 // clause with its values (RexxAE's TRACE R), and what the drawing answered
 // (doc.ae's journal).
 //
-//   draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
+//   vaector [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]
 //
 // FILE is read if it is there and written by Save (or a script's 'save');
 // Open and Save as change which file that is, and Export writes the
@@ -20,18 +20,18 @@
 // SVG when it is named .svg, otherwise the plain text of doc.ae's older
 // format. Any SVG file can be opened; svgin.ae says what comes in.
 // Rexx reaches the drawing two ways, and both run through the same session
-// code (examples/remote/session.ae), with ADDRESS DRAW (command.ae) and the
+// code (examples/remote/session.ae), with ADDRESS VAECTOR (command.ae) and the
 // functions SHAPES(), SHAPE(id), SELECTION() and SVG():
 //
 //   - SCRIPT.rexx, if given, runs here once the window is up; what it SAYs
 //     goes to stdout and the status line.
 //   - Scripts in other processes, over the remote wire (examples/remote):
-//     Draw listens on 127.0.0.1 at --port:PORT, a number or a name made a
-//     number by the port-calculator formula (PORT_FOR), `draw` (40406) when
+//     Vaector listens on 127.0.0.1 at --port:PORT, a number or a name made a
+//     number by the port-calculator formula (PORT_FOR), `vaector` (13728) when
 //     not given. Every frame is sealed with a key: the one --auth:REF names,
-//     or without it the port's name (--port:draw reads DRAW_KEY; see
-//     secrets.ae). `rexx send --port:draw ...` sends it Rexx, and a script
-//     run by `rexx` reaches it with ADDRESS "port:draw" AUTH "draw" AS DRAW.
+//     or without it the port's name (--port:vaector reads VAECTOR_KEY; see
+//     secrets.ae). `rexx send --port:vaector ...` sends it Rexx, and a script
+//     run by `rexx` reaches it with ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR.
 //     With no key the window opens and does not listen.
 //
 // --headless serves other processes with no window, until SIGINT or
@@ -47,28 +47,28 @@ import std.io
 import std.json
 import std.os
 import std.string
-import examples.draw.doc
-import examples.draw.edit
-import examples.draw.geom
-import examples.draw.icons
-import examples.draw.menus
-import examples.draw.outline
-import examples.draw.paint
-import examples.draw.picture
-import examples.draw.pointer
-import examples.draw.props
-import examples.draw.settings
-import examples.draw.svgin
-import examples.draw.svgout
-import examples.draw.treeview
-import examples.draw.viewport
+import examples.vaector.doc
+import examples.vaector.edit
+import examples.vaector.geom
+import examples.vaector.icons
+import examples.vaector.menus
+import examples.vaector.outline
+import examples.vaector.paint
+import examples.vaector.picture
+import examples.vaector.pointer
+import examples.vaector.props
+import examples.vaector.settings
+import examples.vaector.svgin
+import examples.vaector.svgout
+import examples.vaector.treeview
+import examples.vaector.viewport
 import examples.remote.courier
 import examples.remote.portname
 import examples.remote.secrets
 import examples.remote.server
 import examples.remote.session
 
-const DEFAULT_PORT = "draw" // 40406, by the port-calculator formula
+const DEFAULT_PORT = "vaector" // 13728, by the port-calculator formula
 const CONSOLE_WIDTH = 300 // the command panel beside the canvas
 const CANVAS_W = 640      // the canvas, in the units the page is fitted to
 const CANVAS_H = 420
@@ -135,7 +135,7 @@ struct App {
 }
 
 usage() -> int {
-    io.stderr_write("usage: draw [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]\n")
+    io.stderr_write("usage: vaector [--port:PORT] [--auth:REF] [--headless] FILE [SCRIPT.rexx]\n")
     return 2
 }
 
@@ -378,7 +378,7 @@ script_output(app: *App) -> fn {
             } else if failed != null {
                 text, _e = json.get_string(failed)
                 n = json.json_get_int(json.json_object_get_raw(v, "line"))
-                io.stderr_write("draw: script line ${n}: ${text}\n")
+                io.stderr_write("vaector: script line ${n}: ${text}\n")
                 app.said = "Script: line ${n}: ${text}"
             }
             json.json_free(v)
@@ -389,7 +389,7 @@ script_output(app: *App) -> fn {
 run_script(app: *App, path: string) {
     source, err = fs.read(path)
     if err != "" {
-        io.stderr_write("draw: cannot read ${path}: ${err}\n")
+        io.stderr_write("vaector: cannot read ${path}: ${err}\n")
         app.said = "cannot read ${path}"
         return
     }
@@ -416,7 +416,7 @@ read_settings(app: *App) {
 flip_setting(app: *App, key: string) -> string {
     settings.set(app.settings, key, !settings.get(app.settings, key))
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
-    folder = courier.data_dir("Draw")
+    folder = courier.data_dir("Vaector")
     merr = fs.mkdir_p(folder)
     werr = ""
     if merr == "" { werr = fs.write(app.settings_file, settings.text(app.settings)) }
@@ -956,7 +956,7 @@ main() {
     if port_given == "" { port_given = DEFAULT_PORT }
     if ref == "" {
         ref = secrets.ref_for_port(port_given)
-        if ref == "" { io.stderr_write("draw: --port:${port_given} needs --auth:REF, the reference its key is found by\n"); return 2 }
+        if ref == "" { io.stderr_write("vaector: --port:${port_given} needs --auth:REF, the reference its key is found by\n"); return 2 }
     }
 
     app = heap.new(App)
@@ -977,7 +977,7 @@ main() {
     app.discard = false
     app.cache = paint.cache_new()
     app.settings = settings.new()
-    app.settings_file = courier.within(courier.data_dir("Draw"), "settings.txt")
+    app.settings_file = courier.within(courier.data_dir("Vaector"), "settings.txt")
     app.strip = null
     app.strip_canvas = 0
     app.hint = ""
@@ -1014,22 +1014,22 @@ main() {
     app.sheet_on = false
     read_settings(app)
     oerr, note = open(app)
-    if oerr != "" { io.stderr_write("draw: ${oerr}\n"); return 1 }
+    if oerr != "" { io.stderr_write("vaector: ${oerr}\n"); return 1 }
     if note != "" {
-        io.stderr_write("draw: ${file}: ${note}\n")
+        io.stderr_write("vaector: ${file}: ${note}\n")
         app.said = "Opened: ${note}."
     }
     app.saved = doc.edits(app.drawing)
 
     // Scripts in other processes: at the port, with the key. A window
     // that cannot listen still opens, and says why on its status line.
-    srv, serr = server.open_port(port_given, ref, "draw")
+    srv, serr = server.open_port(port_given, ref, "vaector")
     if serr != "" {
-        io.stderr_write("draw: ${serr}\n")
+        io.stderr_write("vaector: ${serr}\n")
         if headless { return 1 }
         app.remote = "Not listening: ${serr}."
     } else {
-        io.stdout_write("draw: ${server.where(srv)}\n")
+        io.stdout_write("vaector: ${server.where(srv)}\n")
         number, _pe = portname.parse(port_given)
         app.remote = "Rexx: --port:${port_given} (${number})."
     }
@@ -1039,12 +1039,12 @@ main() {
         server.run(srv, app.drawing, || {
             if doc.take_save(app.drawing) {
                 err = save(app)
-                if err != "" { io.stderr_write("draw: ${err}\n") }
+                if err != "" { io.stderr_write("vaector: ${err}\n") }
             }
         })
         server.close(srv)
         doc.free(app.drawing)
-        io.stdout_write("draw: stopped\n")
+        io.stdout_write("vaector: stopped\n")
         return 0
     }
 
@@ -1052,7 +1052,7 @@ main() {
     d = app.drawing
     split = ui.NO_WIDGET
     with_bar = settings.get(app.settings, "menu-bar")
-    ui.window("Draw", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 190) {
+    ui.window("Vaector", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 190) {
         ui.vstack(4) {
             // What a menu classically holds: a menu bar while the setting
             // says so (made below; show_menus switches at once), otherwise

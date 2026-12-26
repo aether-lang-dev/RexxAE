@@ -1,8 +1,8 @@
 /* Draw a small flowchart: three labelled boxes, connectors that follow
    them, the first two grouped; then count what is there with SHAPES()
-   and save. Run inside Draw (draw flow.svg flowchart.rexx) or sent to
-   it (rexx send --port:draw flowchart.rexx). */
-ADDRESS DRAW
+   and save. Run inside Vaector (vaector flow.svg flowchart.rexx) or sent to
+   it (rexx send --port:vaector flowchart.rexx). */
+ADDRESS VAECTOR
 'clear'
 'add rect 40 80 100 40'
 start = RESULT

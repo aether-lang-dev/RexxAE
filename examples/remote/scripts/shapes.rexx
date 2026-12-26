@@ -1,7 +1,7 @@
-/* Runs on RexxAE, here (rexx shapes.rexx). It names Draw,
+/* Runs on RexxAE, here (rexx shapes.rexx). It names Vaector,
    in another process, at its port with a key reference; each quoted line is
-   then a command to Draw, and RC and RESULT are Draw's answer. */
-ADDRESS "port:draw" AUTH "draw" AS DRAW
+   then a command to Vaector, and RC and RESULT are Vaector's answer. */
+ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR
 'add circle 320 210 60'
 SAY 'circle' RESULT
 'move' RESULT 100 100
@@ -10,5 +10,5 @@ SAY 'moved, RC' RC
 SAY 'RC' RC '-' ERRORTEXT
 
 /* An expression worked out there, typed, usable here. */
-all = ASK('draw', 'SHAPES()')
-SAY 'Draw holds' ARRAY_LENGTH(all) 'shapes'
+all = ASK('vaector', 'SHAPES()')
+SAY 'Vaector holds' ARRAY_LENGTH(all) 'shapes'

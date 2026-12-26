@@ -1,16 +1,16 @@
 #!/bin/sh
-# Draw's window, driven as a person would: the icon strip, the menus and
+# Vaector's window, driven as a person would: the icon strip, the menus and
 # the canvases clicked and dragged through aether-ui's test driver, then
 # the saved SVG read back. On Linux the window is on a virtual display
 # (xvfb-run); on macOS and Windows it shows on the desktop while the checks
-# run. Needs Draw built with the driver (`make draw-window-test` does that)
+# run. Needs Vaector built with the driver (`make vaector-window-test` does that)
 # and python3.
-#   tools/test_draw_window.sh build/draw/draw
+#   tools/test_vaector_window.sh build/vaector/vaector
 # Exits 3 when it cannot run here, non-zero if any check differs.
 set -u
-APP_ARG="${1:-build/draw/draw}"
+APP_ARG="${1:-build/vaector/vaector}"
 APP="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
-[ -x "$APP" ] || { echo "run 'make draw-window-test'"; exit 2; }
+[ -x "$APP" ] || { echo "run 'make vaector-window-test'"; exit 2; }
 # Linux needs a virtual display; macOS and Windows have a real one, where the
 # window shows on the desktop while the checks run. (Over ssh to Windows the
 # window lands in session 0 and never paints: start this in the logged-on
@@ -19,8 +19,8 @@ if command -v xvfb-run >/dev/null 2>&1; then
     on_display() { xvfb-run -a -s "-screen 0 1280x900x24" "$@"; }
 else
     case "$(uname -s)" in
-        # exec, so that $! is Draw itself and the kill below reaches it: MSYS2
-        # has no pkill, and a Draw left running would answer the next start's
+        # exec, so that $! is Vaector itself and the kill below reaches it: MSYS2
+        # has no pkill, and a Vaector left running would answer the next start's
         # checks at the same port.
         Darwin|MINGW*|MSYS*) on_display() { exec "$@"; } ;;
         *) echo "skipped: no xvfb-run here"; exit 3 ;;
@@ -31,25 +31,25 @@ command -v python3 >/dev/null 2>&1 || { echo "skipped: no python3 here"; exit 3;
 WORK="$(mktemp -d)"
 HOME="$WORK"
 export HOME
-DRAW_KEY="a-key-for-the-window-test-$$"
-export DRAW_KEY
+VAECTOR_KEY="a-key-for-the-window-test-$$"
+export VAECTOR_KEY
 PORT="${AETHER_UI_DRIVER_PORT:-9222}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 case "$(uname -s)" in
-    Darwin) SETTINGS="$HOME/Library/Application Support/Draw/settings.txt" ;;
+    Darwin) SETTINGS="$HOME/Library/Application Support/Vaector/settings.txt" ;;
     # Windows keeps application data under %APPDATA%, not HOME: point it at
     # the scratch folder too, so a setting does not leak into the next run
-    # or into the person's own Draw.
+    # or into the person's own Vaector.
     MINGW*|MSYS*) APPDATA="$(cygpath -w "$WORK")\\AppData"; export APPDATA
-        SETTINGS="$WORK/AppData/Draw/settings.txt" ;;
-    *) SETTINGS="$HOME/.local/share/Draw/settings.txt" ;;
+        SETTINGS="$WORK/AppData/Vaector/settings.txt" ;;
+    *) SETTINGS="$HOME/.local/share/Vaector/settings.txt" ;;
 esac
 export AETHER_UI_TEST_PORT="$PORT"
 APP_PID=""
-# xvfb-run is what $! names; Draw is its child, found by this run's port name.
+# xvfb-run is what $! names; Vaector is its child, found by this run's port name.
 stop() { pkill -f "port:rexxae-window-test-$$" 2>/dev/null; [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null; [ -n "$APP_PID" ] && wait "$APP_PID" 2>/dev/null; }
 trap 'stop; rm -rf "$WORK"' EXIT
-start() { on_display "$APP" --port:"rexxae-window-test-$$" --auth:draw "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
+start() { on_display "$APP" --port:"rexxae-window-test-$$" --auth:vaector "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
 
 # What each part below uses to drive the window. A command (menus.ae names
 # them) is done as a person would: by its cell on the icon strip, or by
@@ -73,7 +73,7 @@ def up():
             get("/widgets"); return
         except Exception:
             time.sleep(0.1)
-    print("FAIL: Draw's window did not come up"); sys.exit(1)
+    print("FAIL: Vaector's window did not come up"); sys.exit(1)
 
 def widgets():
     return json.loads(get("/widgets"))
@@ -99,7 +99,7 @@ def scaled(n, wide, high, x, y):
 def gesture(n, x, y, dx=0.0, dy=0.0, mods=0):
     # A press at pixel (x, y) of canvas n, a drag by (dx, dy) and a release:
     # the drag gesture a mouse button and a finger both make, which is what
-    # Draw's canvases hear. With no drag it is a click, or a tap.
+    # Vaector's canvases hear. With no drag it is a click, or a tap.
     extra = "&mods=%d" % mods if mods else ""
     return post("/widget/%d/drag?x=%s&y=%s&dx=%s&dy=%s%s" % (canvas_box(n)["id"], x, y, dx, dy, extra))
 
@@ -114,10 +114,10 @@ def drag(x0, y0, x1, y1):
     a, b = at(x0, y0), at(x1, y1)
     gesture(MAIN, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
-source = open(os.path.join(os.environ["DRAW_SRC"], "menus.ae")).read()
+source = open(os.path.join(os.environ["VAECTOR_SRC"], "menus.ae")).read()
 CELL = float(re.search(r"const CELL: float = ([0-9.]+)", source).group(1))
 GAP = float(re.search(r"const GAP: float = ([0-9.]+)", source).group(1))
-STRIP_W = float(re.search(r"const STRIP_W = (\d+)", open(os.path.join(os.environ["DRAW_SRC"], "draw.ae")).read()).group(1))
+STRIP_W = float(re.search(r"const STRIP_W = (\d+)", open(os.path.join(os.environ["VAECTOR_SRC"], "vaector.ae")).read()).group(1))
 ROWS = re.findall(r'if row == \d \{\s*return "([^"]+)"', source)
 MENUS = dict(re.findall(r'if menu == "(\w+)" \{\s*return "([^"]+)"', source))
 
@@ -207,8 +207,8 @@ def done(last=None):
     if last:
         print(last)
 PY
-export DRAW_SRC="$HERE/examples/draw"
-export DRAW_SETTINGS="$SETTINGS"
+export VAECTOR_SRC="$HERE/examples/vaector"
+export VAECTOR_SETTINGS="$SETTINGS"
 export PYTHONPATH="$WORK"
 
 start "$WORK/pic.svg"
@@ -238,12 +238,12 @@ do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
 check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
 
-do("set:centred", "Draw shapes from their centre")
+do("set:centred", "Vaector shapes from their centre")
 drag(500, 100, 540, 120)
 svg = file()
 check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
 check("and the setting is kept", "centred=yes" in open(settings).read(), True)
-do("set:centred", "Draw shapes from their centre")
+do("set:centred", "Vaector shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
 do("undo")
 
@@ -594,7 +594,7 @@ kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width
 check("it is saved inside the drawing, at its own size, its bytes whole",
       (kept is not None, kept is not None and base64.b64decode(kept.group(3)) == data), (True, True))
 answer("open", os.path.join(work, "bad.svg")); do("place", "Place an image...")
-check("a file that is no picture is refused", ("not a picture Draw can place" in status(), "%d shapes" % (count + 1) in status()), (True, True))
+check("a file that is no picture is refused", ("not a picture Vaector can place" in status(), "%d shapes" % (count + 1) in status()), (True, True))
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 
@@ -602,7 +602,7 @@ check("before the setting, the window shows no menu bar, and the menu buttons", 
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
 check("the menu bar setting takes effect at once: the bar is on, the menu buttons hidden, and it is kept",
-      ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["DRAW_SETTINGS"]).read()), (True, True, False, True))
+      ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["VAECTOR_SETTINGS"]).read()), (True, True, False, True))
 done()
 PY
 [ $? -eq 0 ] || exit 1
@@ -640,5 +640,5 @@ check("and they open their rectangles of buttons again", "Undo" in buttons(), Tr
 press("Edit")
 post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
 check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)
-done("all passed: Draw's window, through aether-ui's test driver")
+done("all passed: Vaector's window, through aether-ui's test driver")
 PY

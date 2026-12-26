@@ -50,7 +50,7 @@ place, in whichever of three styles is chosen:
 
 | Style | What the four names are |
 |---|---|
-| Popup menus (as it starts) | Flat labels across the top; each pops up a menu of its own beneath it, with check marks on the settings that are on. |
+| Popup menus (as it starts) | Flat labels across the top; each pops up a menu of its own beneath it, with check marks on the settings that are on. On Windows it is shown as a menu bar for now: a popped menu's items do nothing there yet (docs/aether-issues.md). |
 | Menu bar | The window's menu bar (the system's, on macOS). |
 | Buttons | Push buttons; each opens its commands as a rectangle of buttons below it, which closes when one is pressed or the button is pressed again. |
 

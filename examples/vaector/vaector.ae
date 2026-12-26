@@ -687,7 +687,7 @@ open_popup(app: *App, menu: string, anchor: ui.Widget) {
 // menu buttons hidden, or the bar off and the row shown.
 show_menus(app: *App) {
     close_popup(app)
-    style = settings.style(app.settings)
+    style = shown_style(app)
     if style == "bar" {
         ui.set_hidden(app.menu_row, 1)
         ui.set_hidden(app.label_row, 1)
@@ -704,9 +704,27 @@ show_menus(app: *App) {
     }
 }
 
+// Whether this toolkit needs its menu bar attached before the window shows
+// (GTK4; see where the bar is made).
+bar_early() -> bool { return os.platform() != "windows" && os.platform() != "darwin" }
+
+// Whether a popup menu's items run their commands here. On Win32 they do
+// not yet (aether-ui: the popped menu's owner is not the window that
+// dispatches menu commands), so there the popups style is shown as a bar.
+popups_work() -> bool { return os.platform() != "windows" }
+
+// The style the menus are shown in: the one chosen, but for a style this
+// toolkit cannot yet carry out.
+shown_style(app: *App) -> string {
+    style = settings.style(app.settings)
+    if style == "popups" && !popups_work() { return "bar" }
+    return style
+}
+
 // What says which style the menus now are.
 style_said(app: *App) -> string {
     style = settings.style(app.settings)
+    if style == "popups" && !popups_work() { return "Popup menus do not work on Windows yet: the menus are a menu bar." }
     if style == "bar" { return "The menus are a menu bar." }
     if style == "popups" { return "The menus are popup menus." }
     return "The menus are buttons."
@@ -1385,13 +1403,16 @@ main() {
         }
         string.string_array_free(names)
         mark_settings(app)
-        // Attached before the window is up whatever the setting says, and
-        // taken off again once it is (below) when the setting is off: on
-        // GTK4 a bar first attached to a window already showing is in
-        // aether-ui's books and not on the screen, while one that was
-        // there at the start comes off and goes back on as often as asked.
-        ui.attach_menu_bar(0, bar)
-        style = settings.style(app.settings)
+        // On GTK4 the bar is attached before the window is up whatever the
+        // style, and taken off again once it is (below) when the style is
+        // another: a bar first attached to a window already showing is in
+        // aether-ui's books and not on the screen, while one that was there
+        // when the window came up comes off and goes back on as often as
+        // asked (taken off before the window is up, it does not). The cost
+        // is a bar seen for an instant at start. Win32 and AppKit attach
+        // one to a showing window properly, and are spared it.
+        style = shown_style(app)
+        if style == "bar" || bar_early() { ui.attach_menu_bar(0, bar) }
         if style != "buttons" { ui.set_hidden(app.menu_row, 1) }
         if style != "popups" { ui.set_hidden(app.label_row, 1) }
 
@@ -1418,7 +1439,7 @@ main() {
             }
         }
         ui.timer_once(1) callback {
-            if !settings.get(app.settings, "menu-bar") { ui.detach_menu_bar(0) }
+            if bar_early() && shown_style(app) != "bar" { ui.detach_menu_bar(0) }
             size_for_touch(app)
             refresh(app)
         }

@@ -13,12 +13,16 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
 All in docs/aether-issues.md, Open.
 
-- [ ] **The properties overlay and the menus' popups on Windows.** Neither
-  paints there, though both work: fields take typing, buttons take clicks.
-- [ ] **A menu bar switched on in a running window on GTK.** Worked around
-  (attached at start, taken off after); the workaround can go when the
-  first attach to a showing window draws.
-- [ ] **The tab labels on macOS,** blank or white on white.
+- [ ] **Popup menus on Windows.** A popped menu's items do nothing there,
+  so Vaector shows the popups style as a menu bar on Windows.
+- [ ] **Overlays and the Buttons style's rectangles on Windows.** None
+  paints: the properties and settings overlays work blind, and the View
+  menu's items are the way to the settings.
+- [ ] **A bar seen for an instant at start on GTK,** the cost of working
+  around a bar that is not drawn when first attached to a showing window.
+- [ ] **The window test on macOS and Windows.** A driven click that pops a
+  menu never answers there, so the test does not press a label on those
+  two, and picks the menu's item instead.
 - [ ] **A text's true box.** The drawing estimates it, having no font
   metrics without a toolkit.
 - [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
@@ -26,24 +30,18 @@ All in docs/aether-issues.md, Open.
 
 ## Not verified
 
-- [ ] **The popup menus as a person sees them.** The driver records a
-  popped menu and picks from it without showing it, so no check or
-  screenshot here has seen one drawn; and the settings overlay is an
-  overlay, which does not paint on Windows yet (the View menu's items are
-  the way there).
-- [ ] **RexxAE main `966067c` and after, off Linux.** aether-ui 155d688,
-  check marks, the one right-click hook, the Windows-only real right click
-  check, the page's edge, and this change (Escape calls a drag off, the
-  menu-bar workaround, `make asan` on macOS). Round 6 ran `5615600`.
+- [ ] **The window test on macOS and Windows since `471f23c`.** There it
+  hung at its first popup menu after 37 checks, in three runs of three. It
+  no longer presses a label on those toolkits; not re-run, and its
+  Windows-only real right click check has still never run.
+- [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
+  item chosen runs. Paul's, with the system menu bar, canvas keyboard
+  focus, a trackpad's pan and pinch, a Retina display and the hand checks:
+  the collaborator cannot drive a window there.
 - [ ] **Touch under a real finger, properly.** On Paul's Chromebook
   (2026-12-26, aether-ui eb17c47) finger actions "superficially appear to
   work"; the seven checks were not gone through, and the pinch giving up
   the first finger's drag has not been tried since `drag_cancelled()`.
-- [ ] **By hand on macOS.** The collaborator cannot drive a window there:
-  the system menu bar, canvas keyboard focus, a trackpad's pan and pinch, a
-  Retina display and the hand checks are Paul's to do.
-- [ ] **Escape calling a drag off, in a window.** The driver plays a whole
-  drag at once, so no check can press a key in the middle of one.
 - [ ] **`make parity` on Windows and Ubuntu 22.04** (no node);
   `make memcheck` on macOS, Windows and CachyOS (no Valgrind that runs);
   `make asan` on Windows (MinGW has no sanitizer).
@@ -122,6 +120,17 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Verified at `471f23c` by the distance collaborator's round 7: on
+  GTK with real clicks, the popup menus open under their labels with
+  their check marks, the settings overlay paints and all three styles
+  switch at once, a menu bar chosen in a running window appears; Escape
+  calls a drag off on GTK and Win32 and the drawing stays saved;
+  `make parity` passes on macOS and CachyOS, `make asan` on macOS; on the
+  Mac the tab labels draw and Copy is clear of the status line
+- [x] The popups style shown as a menu bar on Windows; no bar attached
+  early except on GTK, so none flashes at start on Windows or macOS; the
+  window test spared the clicks that never answer (16)
 
 - [x] A settings overlay, and the menus in three styles: popup menus
   from flat labels (now how it starts), a menu bar, or the buttons (15)

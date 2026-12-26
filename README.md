@@ -495,31 +495,26 @@ switched on; the menu bar, and switched off again). These pass on
 aether-ui 155d688 (2026-12-26), which Vaector needs, and have run nowhere
 else.
 
-An earlier version (main `5615600`: 144 specs, 116 window checks, against
-aether-ui 4ca103c) was run on 0.1034.0 by the distance collaborator on
-2026-12-26:
+The version before (main `471f23c`: 146 specs, 125 window checks, the same
+aether-ui) was run on 0.1034.0 by the distance collaborator on 2026-12-26:
 
 | Where | Result |
 |---|---|
-| macOS 27.4 arm64 (AppKit) | `make test`, `containment` and `remote-test` pass; window test 116 of 116 over its three starts. `make asan` could not start (macOS has no leak checker; it no longer asks for one there). Nothing by hand: no window can be driven there. |
-| CachyOS (GTK 4.24) | `make test`, `containment`, `remote-test` and `make asan` pass; window test 116 of 116. Valgrind cannot start on that host. |
-| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` and `make asan` pass; window test 116 of 116. No node, so no parity. |
-| Windows 11 (MSYS2 MINGW64, Win32) | `make test` passes whole, `number_text` included; `containment` and `remote-test` pass. Window test 114 of 116, three runs: the two checks of the Objects table's width for touch, which Win32 holds at the window's edge (they now accept growth either way). No node, Valgrind or sanitizer. |
+| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass. The window test hung at its first popup menu, 37 checks in: a driven click that pops a menu never answers there. Nothing by hand: no window can be driven there. |
+| CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass; window test 125 of 125. Valgrind cannot start on that host. |
+| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` and `asan` pass; window test 125 of 125. No node, so no parity. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test` (whole), `containment` and `remote-test` pass. The window test hung as on macOS, three runs of three. No node, Valgrind or sanitizer. |
 
-`make parity` compared its 636 programs equal on macOS and CachyOS and
-failed one assertion beside them: a difference pinned at the time, whose
-RexxJS side turned out to depend on the node that runs it. It is no longer
-pinned (docs/rexxjs-suggestions.md).
-
-By hand on Win32, with real input: a right click selects an object and
-opens its properties; Place an image paints PNG, JPEG and GIF, and they
-reopen; a drag called off by another window snaps back; text typed into
-the properties overlay is kept. The overlay and the menus' popups do not
-paint there, though they work, and on GTK a menu bar switched on in a
-running window did not appear (worked around since); both are in
-[docs/aether-issues.md](docs/aether-issues.md). Not yet checked by hand on
-macOS: anything. On a Chromebook's touch screen, finger actions
-"superficially appear to work". With
+By hand, with real input. On GTK: the popup menus open under their labels
+with their check marks, the settings overlay paints, all three styles
+switch at once, and Escape calls a drag off. On Win32: a right click and
+Escape in a drag work, and the menu bar works; an item chosen from a
+popped menu did nothing, and no overlay painted. Both are aether-ui's
+([docs/aether-issues.md](docs/aether-issues.md)); since then Vaector shows
+its popups style as a menu bar on Windows, and the window test no longer
+presses a label where that click never answers. Neither change has run on
+Windows or macOS. Not yet checked by hand on macOS: anything. On a
+Chromebook's touch screen, finger actions "superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11, last run on 0.1020.0, macOS arm64, before Vaector became a
 diagramming tool.

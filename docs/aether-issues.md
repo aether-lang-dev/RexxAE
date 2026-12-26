@@ -9,33 +9,41 @@ here has been filed upstream. What Vaector itself lacks is in
 
 ## Open
 
-All aether-ui's. The Windows and macOS ones are the distance collaborator's,
-from real input and screenshots on aether-ui 4ca103c (round 6, 2026-12-26),
-not re-run on 155d688; the GTK one is reproduced here on 155d688.
+All aether-ui's, on 155d688. The Windows and macOS ones are the distance
+collaborator's, from real input and screenshots (round 7, 2026-12-26); the
+GTK one is reproduced here.
 
-- **GTK4: a menu bar first attached to a window already showing is not
-  drawn.** `attach_menu_bar(0, bar)` after the window is up leaves no bar
-  on the screen, while `menu_bar_shown(1)` and `GET /menubar` say there is
-  one (they read what was asked, not what is drawn). A bar attached before
-  the window shows can then be detached and attached again at will.
-  Reproduced with a capture of the X display (GTK 4.14, also the
-  collaborator's 4.24 and 4.6). Vaector works around it: it attaches the
-  bar before the window shows and detaches it just after when the setting
-  is off. The driver's `/screenshot` seems to leave the menu bar out too.
+- **Win32: an item chosen from a popped menu does nothing.**
+  `menu_popup_at` shows the menu, painted and with its check marks, and the
+  chosen item's command never runs. `w32_menu_track` gives the menu the
+  label's container as its owner, so `WM_COMMAND` goes to
+  `stack_wnd_proc`, which handles only control notifications; only
+  `app_wnd_proc` passes a menu id to `menu_dispatch_command`. The
+  top-level window as owner, or `TPM_RETURNCMD`, would do it. Vaector
+  shows its popups style as a menu bar on Windows until then.
 - **Win32: an overlay and a popup of buttons never paint.** Vaector's
-  properties overlay exists at its size, visible and top of the z-order,
-  and nothing of it shows; its View popup shows only the buttons the
-  pointer passes over. Likely cause, by the collaborator's reading of the
-  window styles: the overlay and the content stack are sibling children
-  without `WS_CLIPSIBLINGS`, and the top-level window has no
-  `WS_CLIPCHILDREN`, so the content paints over them. aether-ui did not
-  reproduce this on its own Windows desktop; 155d688's fix is for an
-  overlay stretching on resize, which is another thing.
+  properties and settings overlays and its Buttons style's rectangles
+  exist, visible and top of the z-order, and nothing of them shows, though
+  they take clicks and typing. Likely cause: the overlay and the content
+  stack are siblings without `WS_CLIPSIBLINGS` (`0x52000000`) under a
+  top-level without `WS_CLIPCHILDREN` (`0x14CF0000`).
+- **AppKit and Win32: a driven click that pops a menu never answers.** The
+  driver records a popped menu without showing it only for its secondary
+  clicks (`aeui_popup_note`); a plain `/widget/N/click` whose closure calls
+  `menu_popup` shows the real menu, whose own loop holds the main thread
+  until a person dismisses it. GTK's does not wait. Vaector's window test
+  does not press a label on those two.
+- **GTK4: a menu bar first attached to a window already showing is not
+  drawn,** while `menu_bar_shown(1)` and `GET /menubar` say it is. One
+  attached before the window shows comes off and goes back on at will; one
+  attached and detached before it shows does not. Vaector attaches it
+  early and detaches it a tick later, at the cost of a bar seen for an
+  instant at start.
+- **The driver's `/screenshot` with a menu bar** is offset by the bar's
+  height (GTK, and it seems AppKit): a blank strip at the top and the
+  bottom cut off, where a capture of the screen is right.
 - **Win32: the native file dialog is not modal.** Clicks still land on the
   canvas while it is open.
-- **AppKit: a tab strip's labels.** At a fresh start Vaector's three tabs
-  show a blank white pill; later the selected tab's label is white on
-  white. Vaector styles nothing there.
 
 ## Resolved
 

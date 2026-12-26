@@ -1,0 +1,32 @@
+// std.http under a sandbox with no tcp grant: the request must be refused
+// before any socket is opened. Until Aether 0.1034.0 (#4230) it went out.
+// Run: ae run tests/repros/http_sandbox_gate.ae   (exit 0 when refused)
+//
+// Nothing listens at the address: outside the sandbox the error is the
+// network's (a refused connection), inside it must be the sandbox's.
+import std.http
+import std.os
+import std.sandbox
+import std.string
+
+const NOWHERE = "http://127.0.0.1:9/"
+
+main() {
+    _open, outside = http.get(NOWHERE)
+    if string.contains(outside, "denied by sandbox") == 1 {
+        println("FAIL: refused by a sandbox outside any sandbox: ${outside}")
+        os.exit(1)
+    }
+    inside = ""
+    fence = sandbox.new("no grants") {}
+    sandbox.enforce(fence) callback {
+        _body, err = http.get(NOWHERE)
+        inside = err
+    }
+    sandbox.free(fence)
+    if string.contains(inside, "denied by sandbox") != 1 {
+        println("FAIL: with no tcp grant the request was not refused by the sandbox: '${inside}'")
+        os.exit(1)
+    }
+    println("ok: outside '${outside}'; inside '${inside}'")
+}

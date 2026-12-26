@@ -32,7 +32,11 @@ language and builtins in `.ae` files.
   name in `menus.ae` and is carried out in `draw.ae`'s `perform`: add one
   there, not a button of its own. Check
   the window through aether-ui's test driver (`make draw-window-test`), not
-  by compiling alone. Spraedsheet is a compatible sibling (RexxJS), reached by
+  by compiling alone. What Draw lacks, and what of it is unverified where,
+  is the checklist `examples/draw/GAPS.md`: tick and move an item in the
+  change that closes it, and add one when a gap is found; keep
+  `docs/aether-issues.md` and `docs/aether-stdlib-wishes.md` current the
+  same way, re-read against each new Aether or aether-ui. Spraedsheet is a compatible sibling (RexxJS), reached by
   `make remote-sheet-test`, not a RexxAE example.
 - Preserve RexxJS compatibility where tested. Record unsupported features,
   semantic restrictions and proposed omissions explicitly. npm dependence

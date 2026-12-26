@@ -4,23 +4,10 @@ See the [README](../README.md#build-and-test) for supported compiler versions
 and validation totals. Select and check the executable, not just the source
 checkout revision; rebuild libraries and consumers together when switching it.
 
-## Open: HTTP transport sandbox checks
-
-Inspection of Aether's `std/net/aether_http.c` at commit `7b48889a` found that
-its C dial/pool paths lack the sandbox gate used by the TCP connector. This is
-source evidence; a live HTTP escape has not been reproduced in this workspace.
-
-No RexxAE code makes HTTP requests now. The calculator example, whose adapter
-worked around this (exact destinations, no redirects or proxies, and the
-internal `aether_sandbox_check_slow` inside an installed enforcement block
-before transport), was removed on 2026-12-20; it is in git history before
-then. The finding still applies to any host adapter that would use
-`std.http`.
-
-The upstream request is to gate HTTP sends, pooled reuse and every redirect or
-proxy destination under the effective sandbox. A public permission-check API
-would also remove the adapter's dependency on an internal runtime symbol.
-No upstream issue has been filed for this follow-up.
+Last gone through on 2026-12-26, against Aether 0.1034.0 and aether-ui
+eb17c47. Two issues are open, both aether-ui's and both found by Draw;
+neither has been filed upstream. What Draw itself still lacks is in
+[its gaps list](../examples/draw/GAPS.md).
 
 ## Open: a canvas's pointer hooks hear a mouse only (GTK4)
 
@@ -64,6 +51,7 @@ the loader making one from an `<image href="data:image/png;base64,...">`.
 |---|---|
 | Trusted sandbox-call lifetime | Fixed by the tested toolchain. [Standalone reproducer](../tests/repros/trusted_service_repeat.ae) and [regressions](../tests/test_trusted_service.ae) cover repeated calls, restored authority and outer denial. Run `make containment memcheck`. |
 | Compiler/stdlib `@heap` annotation mismatch | Resolved; no engine workaround required. Library builds exercise the declarations. |
+| HTTP requests under a sandbox | Fixed in Aether 0.1034.0 (#4230, credited to this file): `std.http` asks the sandbox for `tcp` on the host and port it connects to, through a proxy on the origin too, before the pool is looked at and on every redirect hop; `http_ws_connect` likewise. Until then a request in a `sandbox.enforce` block with no tcp grant went out. [Standalone probe](../tests/repros/http_sandbox_gate.ae), run by `make containment`: refused on 0.1034.0, and it fails on 0.1023.0 as it should. It proves the refusal of a direct request; pooled reuse, redirects and proxies are the fix's own claim, not probed here. No RexxAE code makes HTTP requests (the calculator example that fenced this itself went on 2026-12-20). The public permission-check API asked for beside it is still a [wish](aether-stdlib-wishes.md). |
 | EOF-aware line input | `io.fd_read_line_status(fd)` supplies `(line, eof, err)`; `examples/remote/sender.ae` reads scripts from stdin with it. The calculator console's tests of blank lines, EOF, CRLF and partial final lines went with that example on 2026-12-20. |
 
 Old compiler versions, failure traces and standalone reproduction commands are

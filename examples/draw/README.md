@@ -341,11 +341,10 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: placing an image (AeVG's SVG loader draws no
-`<image>`; see docs/aether-issues.md), gradients of more than two colours
-or round ones (those in an opened SVG are kept whole), smoothing a
-hand-drawn line into curves, and layers by name (the back-to-front order
-and groups stand in).
+What Draw does not do yet, and what of it has not been checked where,
+is a checklist in [GAPS.md](GAPS.md). How what is here behaves at its
+edges:
+
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table shows

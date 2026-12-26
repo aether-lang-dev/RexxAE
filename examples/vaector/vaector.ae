@@ -125,6 +125,7 @@ struct App {
     sheet_shown: ptr // the text it was shown with,
     sheet_typed: ptr // and the state its text is in now
     bar: int        // the menu bar, attached while the setting says so
+    bar_menus: ptr  // its menus' handles, in menus.menus()'s order
     menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
     popup_of: string
@@ -412,10 +413,31 @@ read_settings(app: *App) {
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
 }
 
+// A check mark on the menu bar's item for each setting that is on.
+mark_settings(app: *App) {
+    if app.bar == 0 { return }
+    names = string.split(menus.menus(), " ")
+    for (m = 0; m < string.string_array_size(names); m++) {
+        parts = string.split(menus.items(string.string_array_get(names, m)), " ")
+        for (i = 0; i < string.string_array_size(parts); i++) {
+            cmd = string.string_array_get(parts, i)
+            key = menus.setting_of(cmd)
+            if key != "" && settings.known(key) {
+                on = 0
+                if settings.get(app.settings, key) { on = 1 }
+                ui.menu_item_set_checked(intarr.intarr_get_raw(app.bar_menus, m), menus.label(cmd), on)
+            }
+        }
+        string.string_array_free(parts)
+    }
+    string.string_array_free(names)
+}
+
 // Turn a setting over and keep it. Returns "" or why it was not kept.
 flip_setting(app: *App, key: string) -> string {
     settings.set(app.settings, key, !settings.get(app.settings, key))
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
+    mark_settings(app)
     folder = courier.data_dir("Vaector")
     merr = fs.mkdir_p(folder)
     werr = ""
@@ -1005,6 +1027,7 @@ main() {
     app.sheet_shown = list.list_new()
     app.sheet_typed = intarr.intarr_new_raw(32) // more than any kind has properties
     app.bar = 0
+    app.bar_menus = intarr.intarr_new_raw(8)
     app.menu_row = ui.NO_WIDGET
     app.popup = 0
     app.popup_of = ""
@@ -1210,8 +1233,10 @@ main() {
             }
             string.string_array_free(parts)
             ui.menu_bar_add(bar, one)
+            intarr.intarr_set_raw(app.bar_menus, m, one)
         }
         string.string_array_free(names)
+        mark_settings(app)
         if with_bar {
             ui.attach_menu_bar(0, bar)
             ui.set_hidden(app.menu_row, 1)

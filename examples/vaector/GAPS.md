@@ -14,17 +14,14 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 - [ ] **A text's true box.** The drawing estimates it, having no font
   metrics without a toolkit; selection frames and connectors to text use
   the estimate.
-- [ ] **The properties overlay on Windows.** It does not paint over the
-  canvases there: only a caret shows, though the fields take typing.
-  (aether-issues: "Win32 differences found by Vaector's hand checks", as are
-  the next three.)
-- [ ] **A real right click on Windows.** It did nothing; Vaector now also
-  uses the canvas's own right-click hook, not yet run there.
-- [ ] **Smaller Win32 blemishes:** a popup's buttons not all repainted
-  after being covered, a grey line across the canvas with a menu bar, the
-  "Under Remote Control" banner on a build with no driver.
-- [ ] **The Objects table no taller for touch on macOS.** AppKit holds
-  its height; a Mac has no touch screen, so it matters little.
+- [ ] **aether-ui 155d688 on its main,** then move Vaector to it: a real
+  right click on Windows through the widget's hook (and drop one of
+  Vaector's two), an overlay that keeps its size when the window is
+  resized, no "Under Remote Control" on a plain build, and the Objects
+  table taller for touch on macOS. (docs/aether-issues.md, Open.)
+- [ ] **Two Win32 reports aether-ui could not reproduce:** the properties
+  overlay not painting, and a popup's buttons not all repainting. A
+  screenshot from the collaborator's next round settles each.
 - [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
   `<image>` but not those on one.
 
@@ -122,6 +119,10 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] A check mark on the menu item of a setting that is on; the page's
+  edge drawn inside the page, which was the grey line across the canvas
+  with a menu bar (13)
 
 - [x] Renamed from Draw to Vaector: it is an SVG tool, not a painter's
   (11)

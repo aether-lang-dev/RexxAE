@@ -480,13 +480,13 @@ prebuilt runtime. On 0.1034.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run on macOS, where 0.1023.0
 passed `make test` and `make parity`.
 
-**Examples.** `make remote-test` runs Vaector's 144 specs (59 for the drawing
+**Examples.** `make remote-test` runs Vaector's 145 specs (59 for the drawing
 and its commands, 22 for the pointer, 16 for pictures, settings, the view,
 properties and the Objects table's rows, 29 for SVG, 11 for the painted
-pixels, 7 for the commands, icons and tree-table as painted), 18 remote
+pixels, 8 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 116 checks over three starts (the icon strip and popups; presses,
+driver, 117 checks over three starts (the icon strip and popups; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar

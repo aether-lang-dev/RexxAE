@@ -8,3 +8,4 @@ contain superseded versions, counts and plans. Start with the
 - [Reference update audit and embedding analysis](2026-10-19-reference-audit.md)
 - [Toolchain failures, fixes and reproducers](2026-10-19-toolchain-findings.md)
 - [Stdlib review, including the resolved EOF request](2026-10-19-stdlib-review.md)
+- [aether-ui issues found by Vaector, and their replies](2026-12-26-aether-ui-issues.md)

@@ -272,12 +272,12 @@ do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
 check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
 
-do("set:centred", "Vaector shapes from their centre")
+do("set:centred", "Draw shapes from their centre")
 drag(500, 100, 540, 120)
 svg = file()
 check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
 check("and the setting is kept", "centred=yes" in open(settings).read(), True)
-do("set:centred", "Vaector shapes from their centre")
+do("set:centred", "Draw shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
 do("undo")
 
@@ -669,6 +669,9 @@ arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
 check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
+check("a setting that is on has a check mark on its item, and one that is off has none",
+      sorted(view.get("checked", [])), ["Bigger targets, for touch", "Show numbers", "Use a menu bar"],
+      seen=view)
 # kept-out.svg was saved with two objects, one of them SVG kept whole.
 check("a file with SVG kept whole opens again as it was saved", status().split(": ")[1].startswith("2 shapes."), True)
 do("tool:square"); click(600, 400)

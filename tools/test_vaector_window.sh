@@ -97,40 +97,30 @@ def toolkit():
         _toolkit.append(json.loads(get("/system")).get("toolkit", ""))
     return _toolkit[0]
 
-def popup_blocks():
-    # On AppKit and Win32 a menu popped by a driven click is a real one, and
-    # the toolkit waits in it for a person: the driver never answers. (GTK's
-    # does not wait.) There a label is not pressed; its menu's item is
-    # picked directly.
-    return toolkit() in ("appkit", "win32", "uikit")
-
 def popups_style_shows():
-    # Whether the window shows the popups style as this toolkit carries it
-    # out: labels and no bar; on Win32, where a popped menu's items do
-    # nothing yet, a menu bar in its place.
-    if toolkit() == "win32":
-        return (menus_shown(), bar_shown() != 0) == ("", True)
+    # The popups style: the labels, and no bar.
     return (menus_shown(), bar_shown()) == ("popups", 0)
 
-def popups_said():
-    if toolkit() == "win32":
-        return "Popup menus do not work on Windows yet: the menus are a menu bar."
-    return "The menus are popup menus."
+def popped():
+    # The menu a label's press popped, as the driver records it (GET
+    # /popup). AppKit and Win32 do not show it to a driven click; GTK does,
+    # its popups not being ones that wait.
+    return json.loads(get("/popup"))
 
 def choose(menu, label):
     # A command from a menu, however the menus are: a button that opens a
     # rectangle of buttons, a label that pops a menu up (the driver records
-    # it and picks from it), or the menu's own item, picked directly.
+    # it and picks from it), or the bar's own item.
     how = menus_shown()
     if how == "buttons":
         press(menu)
         return press(label)
-    if how == "popups" and not popup_blocks():
+    if how == "popups":
         press(menu)
-        popped = json.loads(get("/popup"))["menu"]
+        handle = popped()["menu"]
     else:
-        popped = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
-    return post("/menu/%d/activate?label=%s" % (popped, urllib.parse.quote(label, safe="")))
+        handle = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
+    return post("/menu/%d/activate?label=%s" % (handle, urllib.parse.quote(label, safe="")))
 
 def canvas_box(n):
     return [w for w in widgets() if w["type"] == "canvas" and w["canvas"] == n][0]
@@ -303,13 +293,12 @@ def file():
     do("save", "Save")
     return open(saved).read()
 
-check("as it starts, the menus are popup menus: labels that pop their menus up (a menu bar on Windows, for now)", popups_style_shows(), True,
+check("as it starts, the menus are popup menus: labels that pop their menus up", popups_style_shows(), True,
       seen=(toolkit(), menus_shown(), bar_shown(), [b for b in buttons() if b in MENUS]))
-if not popup_blocks():
-    press("Arrange")
-    popped = json.loads(get("/popup"))
-    menu = [m for m in json.loads(get("/menus")) if m["handle"] == popped["menu"]][0]
-    check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), popped.get("y")), ("Bring to front", 15, 4, 30))
+press("Arrange")
+up_now = popped()
+menu = [m for m in json.loads(get("/menus")) if m["handle"] == up_now["menu"]][0]
+check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 15, 4, 30))
 view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
 check("a setting that is on has its check mark there too", view_menu.get("checked", []), ["Show numbers"])
 
@@ -335,7 +324,7 @@ do("properties"); do("properties")
 press("Menu bar")
 check("the Menu bar style, at once", (menus_shown(), bar_shown() != 0, "menu-bar=yes" in open(settings).read()), ("", True, True))
 press("Popup menus")
-check("and back to popup menus", (popups_style_shows(), popups_said() in status(), "menu-bar=no" in open(settings).read(), "popups=yes" in open(settings).read()), (True, True, True, True),
+check("and back to popup menus", (popups_style_shows(), "The menus are popup menus." in status(), "menu-bar=no" in open(settings).read(), "popups=yes" in open(settings).read()), (True, True, True, True),
       seen=(toolkit(), menus_shown(), bar_shown(), status()))
 shot("settings-open")
 press("Close settings")
@@ -768,13 +757,13 @@ post("/menu/%d/activate?label=Undo" % edit["handle"])
 check("a menu item does what its button did", status().split(": ")[1].startswith("2 shapes"), True)
 post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar")))
 check("and the setting is turned back from the menu, at once: the popups style is back",
-      ("menu-bar=no" in open(sys.argv[1]).read(), popups_said() in status(), popups_style_shows()), (True, True, True),
+      ("menu-bar=no" in open(sys.argv[1]).read(), "The menus are popup menus." in status(), popups_style_shows()), (True, True, True),
       seen=(toolkit(), menus_shown(), bar_shown(), status()))
-if not popup_blocks():
-    press("Edit")
-    popped = json.loads(get("/popup"))["menu"]
-    check("and the labels pop their menus up again", [m for m in json.loads(get("/menus")) if m["handle"] == popped][0]["items"][0], "Undo")
-    press("Edit")
+press("Edit")
+again = popped()["menu"]
+check("and the labels pop their menus up again", [m for m in json.loads(get("/menus")) if m["handle"] == again][0]["items"][0], "Undo")
+if toolkit() == "gtk4":
+    press("Edit")    # GTK shows the menu, which would take the key that follows
 post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
 check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 done()

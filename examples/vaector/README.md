@@ -50,7 +50,7 @@ place, in whichever of three styles is chosen:
 
 | Style | What the four names are |
 |---|---|
-| Popup menus (as it starts) | Flat labels across the top; each pops up a menu of its own beneath it, with check marks on the settings that are on. On Windows it is shown as a menu bar for now: a popped menu's items do nothing there yet (docs/aether-issues.md). |
+| Popup menus (as it starts) | Flat labels across the top; each pops up a menu of its own beneath it, with check marks on the settings that are on. |
 | Menu bar | The window's menu bar (the system's, on macOS). |
 | Buttons | Push buttons; each opens its commands as a rectangle of buttons below it, which closes when one is pressed or the button is pressed again. |
 
@@ -392,7 +392,7 @@ git -C ../aether-ui submodule update --init   # ae2d, aether-ui's 2D core
 ```
 
 It is the only part of RexxAE that needs one. `import ui` brings
-aether-ui's native backend for this OS with it (aether-ui c717d90 or
+aether-ui's native backend for this OS with it (aether-ui 880be9e or
 later, on Aether 0.1007.0 or later), so the build is one
 `ae build vaector.ae --lib <aether-ui> --lib <aether-ui>/deps/ae2d`, with
 no backend files or flags.

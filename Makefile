@@ -269,13 +269,18 @@ clean:
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
-# with it (aether-ui 155d688 or later, Aether 0.1007.0), so the build names no backend
+# with it (aether-ui c717d90 or later, Aether 0.1007.0), so the build names no backend
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
 .PHONY: vaector
 UI_DIR ?= $(abspath ../aether-ui)
 UI_ROOT = $(abspath $(UI_DIR))
+# aether-ui's 2D core is a package of its own, ae2d, there as the submodule
+# deps/ae2d (aether-ui 4859c0e): a build on aether-ui names both.
+UI_LIBS = --lib $(UI_ROOT) --lib $(UI_ROOT)/deps/ae2d
+UI_CHECK = test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }; \
+	test -f $(UI_ROOT)/deps/ae2d/aether.toml || { echo "aether-ui's ae2d is not there: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }
 VAECTOR_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
 VAECTOR_SRC := $(wildcard examples/vaector/*.ae) $(wildcard examples/remote/*.ae)
 vaector: build/vaector/vaector
@@ -284,8 +289,8 @@ build/vaector:
 	mkdir -p $@
 
 build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
-	@test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
-	$(AE) build examples/vaector/vaector.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
+	@$(UI_CHECK)
+	$(AE) build examples/vaector/vaector.ae --lib $(abspath .) --lib $(abspath build) $(UI_LIBS) \
 		$(VAECTOR_DRIVER) -o $(abspath $@)
 
 
@@ -323,20 +328,20 @@ build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE)
 	$(AE) build $< -o $@
 
 build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) examples/vaector/svgin.ae | build/remote
-	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
-	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) -o $@
+	@$(UI_CHECK)
+	$(AE) build $< --lib $(abspath .) $(UI_LIBS) -o $@
 
 # AeVG with no toolkit linked wants its text-metrics stub.
 build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae | build/remote
-	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
-	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
+	@$(UI_CHECK)
+	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
 build/remote/test_vaector_panels: tests/test_vaector_panels.ae $(VAECTOR_PURE) examples/vaector/settings.ae examples/vaector/props.ae examples/vaector/outline.ae examples/vaector/viewport.ae examples/vaector/picture.ae | build/remote
 	$(AE) build $< -o $@
 
 build/remote/test_vaector_icons: tests/test_vaector_icons.ae $(VAECTOR_PURE) examples/vaector/menus.ae examples/vaector/icons.ae examples/vaector/outline.ae examples/vaector/treeview.ae | build/remote
-	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
-	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
+	@$(UI_CHECK)
+	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
 remote-test: remote
 	./build/remote/test_vaector_doc

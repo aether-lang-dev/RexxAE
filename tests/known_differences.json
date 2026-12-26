@@ -101,19 +101,6 @@
     "reason": "Classic Rexx evaluates ** before * and / (2 * 3 ** 2 is 18). RexxJS gives ** a lower precedence than * and / (36); a suspected RexxJS bug, in docs/rexxjs-suggestions.md."
   },
   {
-    "name": "whole_power_of_ten_is_exact",
-    "source": "LET a = 10 ** -5\nSAY a\nSAY MATH_POWER(10, 29)",
-    "native_output": [
-      "0.00001",
-      "1e+29"
-    ],
-    "reference_output": [
-      "0.000009999999999999999",
-      "1.0000000000000001e+29"
-    ],
-    "reason": "RexxAE gives a whole power of ten as the double nearest to it, the same on every platform (C's pow is not correctly rounded: MinGW's is out at 10 ** 300, glibc's at 10 ** 23). RexxJS gives V8's pow, which is one place out for 69 of the powers 10 ** -307 to 10 ** 308, these two among them. A suspected RexxJS imprecision, not a dialect rule."
-  },
-  {
     "name": "do_for_count",
     "source": "DO i = 1 TO 10 FOR 2\nSAY i\nEND",
     "native_output": [

@@ -463,9 +463,9 @@ logging with a host clock) and the Python host harness. `make parity`
 compares 636 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Thirty-seven documented differences are pinned in
+Thirty-six documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: thirty-one compatibility differences, most of
+separately, not counted as parity: thirty compatibility differences, most of
 them suspected RexxJS bugs listed in
 [rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and six RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
@@ -495,23 +495,28 @@ switched on; the menu bar, and switched off again). These pass on
 aether-ui 155d688 (2026-12-26), which Vaector needs, and have run nowhere
 else.
 
-The version before (main `6d5385c`: 140 specs, 107 window checks, against
-aether-ui eb17c47) was run on 0.1034.0 by the distance collaborator on
+An earlier version (main `5615600`: 144 specs, 116 window checks, against
+aether-ui 4ca103c) was run on 0.1034.0 by the distance collaborator on
 2026-12-26:
 
 | Where | Result |
 |---|---|
-| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment` and `remote-test` pass. `vaector-window-test` failed one check (the Objects table grew wider for touch but not taller, which AppKit holds), stopping at 75 of 107 in its first start; that check now asks about the width and has not been re-run. Nothing by hand: no window can be driven there. |
-| CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` pass; window test 107 of 107. Valgrind cannot start on that host. |
-| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` pass; window test 107 of 107. No node, so no parity. |
-| Windows 11 (MSYS2 MINGW64, Win32) | `make test` fails only `number_text` (MinGW's `pow(10, 300)` is a few ulps off; a whole power of ten no longer goes through `pow`, not yet re-run there); the resource-cleanup harness now passes. `containment` and `remote-test` pass, 70 of 70 process checks; window test 107 of 107, three runs. No node or Valgrind. |
+| macOS 27.4 arm64 (AppKit) | `make test`, `containment` and `remote-test` pass; window test 116 of 116 over its three starts. `make asan` could not start (macOS has no leak checker; it no longer asks for one there). Nothing by hand: no window can be driven there. |
+| CachyOS (GTK 4.24) | `make test`, `containment`, `remote-test` and `make asan` pass; window test 116 of 116. Valgrind cannot start on that host. |
+| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` and `make asan` pass; window test 116 of 116. No node, so no parity. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test` passes whole, `number_text` included; `containment` and `remote-test` pass. Window test 114 of 116, three runs: the two checks of the Objects table's width for touch, which Win32 holds at the window's edge (they now accept growth either way). No node, Valgrind or sanitizer. |
 
-By hand on Win32, with real input: the menu bar switches at once, dashes,
-a gradient made and reopened, the pen, the hand, points added and removed,
-the Objects table's drags and a `<use>` with a transform and a position
-all behave. A real right click did nothing (Vaector now also uses the
-canvas's own hook; not re-run), and the properties overlay does not paint
-there, though its fields take typing; both are in
+`make parity` compared its 636 programs equal on macOS and CachyOS and
+failed one assertion beside them: a difference pinned at the time, whose
+RexxJS side turned out to depend on the node that runs it. It is no longer
+pinned (docs/rexxjs-suggestions.md).
+
+By hand on Win32, with real input: a right click selects an object and
+opens its properties; Place an image paints PNG, JPEG and GIF, and they
+reopen; a drag called off by another window snaps back; text typed into
+the properties overlay is kept. The overlay and the menus' popups do not
+paint there, though they work, and on GTK a menu bar switched on in a
+running window did not appear (worked around since); both are in
 [docs/aether-issues.md](docs/aether-issues.md). Not yet checked by hand on
 macOS: anything. On a Chromebook's touch screen, finger actions
 "superficially appear to work". With

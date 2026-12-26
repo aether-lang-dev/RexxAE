@@ -49,7 +49,7 @@ main() {
             }
             string.string_array_free(parts)
             spec.assert_str_eq(unnamed, "", "none shows its own command word")
-            spec.assert_eq(count, 78, "5 File, 5 Edit, 15 Arrange, 8 View, 23 and 22 cells")
+            spec.assert_eq(count, 79, "5 File, 5 Edit, 15 Arrange, 9 View, 23 and 22 cells")
             spec.assert_str_eq(menus.menus(), "File Edit Arrange View", "the menus")
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")

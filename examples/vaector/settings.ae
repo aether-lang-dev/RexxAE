@@ -3,18 +3,22 @@
 // knows where they are kept; the application (vaector.ae) reads and writes
 // the file.
 //
-//   menu-bar   File, Edit, Arrange and View are a menu bar; otherwise each
-//              is a button that opens its own rectangle of buttons
+//   menu-bar   File, Edit, Arrange and View are a menu bar
+//   popups     when they are not: each is a label that opens a menu of its
+//              own (on); off, each is a button that opens a rectangle of
+//              buttons. With menu-bar these make the three styles of
+//              menus: bar, popups, buttons (style, set_style).
 //   centred    a shape is drawn from its centre, not corner to corner
 //   ids        each object's number is shown on the canvas
 //   touch      for a finger: bigger cells on the icon strip, taller rows in
 //              the Objects table, bigger handles that are easier to catch
 import std.string
 
-exports(new, free, get, set, known, parse, text, keys)
+exports(new, free, get, set, known, parse, text, keys, style, set_style, styles, style_label)
 
 struct Settings {
     menu_bar: bool
+    popups: bool
     centred: bool
     ids: bool
     touch: bool
@@ -23,6 +27,7 @@ struct Settings {
 new() -> ptr {
     s = heap.new(Settings)
     s.menu_bar = false
+    s.popups = true
     s.centred = false
     s.ids = true
     s.touch = false
@@ -31,14 +36,15 @@ new() -> ptr {
 
 free(settings: ptr) { heap.free(settings as *Settings) }
 
-keys() -> string { return "menu-bar centred ids touch" }
+keys() -> string { return "menu-bar popups centred ids touch" }
 
-known(key: string) -> bool { return key == "menu-bar" || key == "centred" || key == "ids" || key == "touch" }
+known(key: string) -> bool { return key == "menu-bar" || key == "popups" || key == "centred" || key == "ids" || key == "touch" }
 
 // A setting, false for a key there is not.
 get(settings: ptr, key: string) -> bool {
     s = settings as *Settings
     if key == "menu-bar" { return s.menu_bar }
+    if key == "popups" { return s.popups }
     if key == "centred" { return s.centred }
     if key == "ids" { return s.ids }
     if key == "touch" { return s.touch }
@@ -49,11 +55,49 @@ get(settings: ptr, key: string) -> bool {
 set(settings: ptr, key: string, on: bool) -> bool {
     s = settings as *Settings
     if key == "menu-bar" { s.menu_bar = on }
+    else if key == "popups" { s.popups = on }
     else if key == "centred" { s.centred = on }
     else if key == "ids" { s.ids = on }
     else if key == "touch" { s.touch = on }
     else { return false }
     return true
+}
+
+// The three ways the menus can be, in the order a person is offered them.
+styles() -> string { return "bar popups buttons" }
+
+// Which of them the settings say: a menu bar, or without one, labels that
+// open menus or buttons that open a rectangle of buttons.
+style(settings: ptr) -> string {
+    s = settings as *Settings
+    if s.menu_bar { return "bar" }
+    if s.popups { return "popups" }
+    return "buttons"
+}
+
+// Choose one. Leaving the bar keeps whichever of the other two was last
+// chosen, which is what turning menu-bar off alone does too. Returns
+// whether there is such a style.
+set_style(settings: ptr, name: string) -> bool {
+    s = settings as *Settings
+    if name == "bar" { s.menu_bar = true }
+    else if name == "popups" {
+        s.menu_bar = false
+        s.popups = true
+    }
+    else if name == "buttons" {
+        s.menu_bar = false
+        s.popups = false
+    }
+    else { return false }
+    return true
+}
+
+style_label(name: string) -> string {
+    if name == "bar" { return "Menu bar" }
+    if name == "popups" { return "Popup menus" }
+    if name == "buttons" { return "Buttons" }
+    return ""
 }
 
 // Take the settings `given` holds into `settings`. Blank lines and lines
@@ -88,5 +132,5 @@ word(on: bool) -> string {
 // The settings as the text parse reads.
 text(settings: ptr) -> string {
     s = settings as *Settings
-    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\n"
+    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\npopups=${word(s.popups)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\n"
 }

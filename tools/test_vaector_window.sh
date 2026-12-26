@@ -81,13 +81,24 @@ def widgets():
     return json.loads(get("/widgets"))
 
 def buttons():
-    return [w["text"] for w in widgets() if w["type"] == "button"]
+    return [w["text"] for w in widgets() if w["type"] == "button" and w["shown"]]
 
 def press(label):
+    # The button a person could press: one that shows.
     for w in widgets():
-        if w["type"] == "button" and w["text"] == label:
+        if w["type"] == "button" and w["text"] == label and w["shown"]:
             return post("/widget/%d/click" % w["id"])
     raise SystemExit("FAIL: no button %r" % label)
+
+def choose(menu, label):
+    # A command from a menu, however the menus are: a label that pops a
+    # menu up (the driver records it and picks from it), or a button that
+    # opens a rectangle of buttons.
+    press(menu)
+    if label in buttons():
+        return press(label)
+    popped = json.loads(get("/popup"))["menu"]
+    return post("/menu/%d/activate?label=%s" % (popped, urllib.parse.quote(label, safe="")))
 
 def canvas_box(n):
     return [w for w in widgets() if w["type"] == "canvas" and w["canvas"] == n][0]
@@ -143,8 +154,7 @@ def do(cmd, label=None):
         return gesture(STRIP, px, py)
     for menu, items in MENUS.items():
         if cmd in items.split():
-            press(menu)
-            return press(label)
+            return choose(menu, label)
     raise SystemExit("FAIL: no command %r" % cmd)
 
 def tree_at(row, part=0.5, x=100.0):
@@ -160,12 +170,17 @@ def tree_drop(row, onto, part):
     a, b = tree_at(row), tree_at(onto, part)
     return gesture(TREE, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
-def menu_buttons_shown():
-    # Whether the row of menu buttons is showing: its own visibility, which
-    # a window that is never mapped still reports.
+def menus_shown():
+    # How the menus show in the window: "buttons" or "popups" by which of
+    # the two rows of File, Edit, Arrange and View is not hidden (its own
+    # visibility, which a window that is never mapped still reports; the
+    # buttons' row is made first), "" when neither is.
     ws = widgets()
-    row = [w for w in ws if w["type"] == "button" and w["text"] == "File"][0]["parent"]
-    return [w for w in ws if w["id"] == row][0]["visible"]
+    rows = [w["parent"] for w in ws if w["type"] == "button" and w["text"] == "File" and w["parent"] != 0][:2]
+    seen = [[w for w in ws if w["id"] == row][0]["visible"] for row in rows]
+    if seen == [True, False]: return "buttons"
+    if seen == [False, True]: return "popups"
+    return "" if seen == [False, False] else "both"
 
 def bar_shown():
     # The menu bar the window shows now, as the toolkit has it: 0 for none.
@@ -256,11 +271,40 @@ def file():
     do("save", "Save")
     return open(saved).read()
 
-check("with no menu bar, each menu is a button", [b for b in buttons() if b in MENUS], ["File", "Edit", "Arrange", "View"])
+check("as it starts, each menu is a label that pops its menu up", ([b for b in buttons() if b in MENUS], menus_shown(), bar_shown()), (["File", "Edit", "Arrange", "View"], "popups", 0))
+press("Arrange")
+popped = json.loads(get("/popup"))
+menu = [m for m in json.loads(get("/menus")) if m["handle"] == popped["menu"]][0]
+check("the menu it pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), popped.get("y")), ("Bring to front", 15, 4, 30))
+view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
+check("a setting that is on has its check mark there too", view_menu.get("checked", []), ["Show numbers"])
+
+# The settings overlay: a switch a setting, and the menus' three styles.
+do("settings", "Settings...")
+def switch(label):
+    return [w for w in widgets() if w["type"] == "toggle" and w["text"] == label][0]
+check("Settings opens an overlay with a switch for each setting and the three styles",
+      ([w["text"] for w in widgets() if w["type"] == "toggle" and w["shown"]], [b for b in buttons() if "Menu bar" in b or "Popup menus" in b or "Buttons" in b]),
+      (["Draw shapes from their centre", "Show numbers", "Bigger targets, for touch"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
+post("/widget/%d/toggle" % switch("Draw shapes from their centre")["id"])
+check("a switch turns its setting over and keeps it", "centred=yes" in open(settings).read(), True)
+do("set:centred", "Draw shapes from their centre")
+check("and follows the setting when the menu changes it", ("centred=no" in open(settings).read(), switch("Draw shapes from their centre").get("value", switch("Draw shapes from their centre").get("active"))), (True, 0), seen=switch("Draw shapes from their centre"))
+press("Buttons")
+check("the Buttons style: each menu is a push button, at once, and it is kept",
+      (menus_shown(), "The menus are buttons." in status(), "popups=no" in open(settings).read(), "\u25cf Buttons" in buttons()), ("buttons", True, True, True))
 press("Arrange")
 check("which opens its commands as a rectangle of buttons", ("Bring to front" in buttons(), "Spread down" in buttons()), (True, True))
 press("Arrange")
 check("and pressed again, closes it", "Bring to front" in buttons(), False)
+do("properties"); do("properties")
+press("Menu bar")
+check("the Menu bar style, at once", (menus_shown(), bar_shown() != 0, "menu-bar=yes" in open(settings).read()), ("", True, True))
+press("Popup menus")
+check("and back to popup menus", (menus_shown(), bar_shown(), "The menus are popup menus." in status(), "menu-bar=no" in open(settings).read(), "popups=yes" in open(settings).read()), ("popups", 0, True, True, True))
+shot("settings-open")
+press("Close settings")
+check("closed, the overlay is gone", "Close settings" in buttons(), False)
 
 do("tool:square"); click(100, 100)
 do("tool:circle"); click(300, 100)
@@ -644,12 +688,12 @@ check("a file that is no picture is refused", ("not a picture Vaector can place"
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 
-check("before the setting, the window shows no menu bar, and the menu buttons", (bar_shown(), menu_buttons_shown()), (0, True))
+check("before the setting, the window shows no menu bar, and the menus' labels", (bar_shown(), menus_shown()), (0, "popups"))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
 shot("menu-bar-on")
-check("the menu bar setting takes effect at once: the bar is on, the menu buttons hidden, and it is kept",
-      ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["VAECTOR_SETTINGS"]).read()), (True, True, False, True))
+check("the menu bar setting takes effect at once: the bar is on, the labels hidden, and it is kept",
+      ("The menus are a menu bar." in status(), bar_shown() != 0, menus_shown(), "menu-bar=yes" in open(os.environ["VAECTOR_SETTINGS"]).read()), (True, True, "", True))
 done()
 PY
 stop
@@ -662,11 +706,15 @@ from drive import *
 up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
-check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
+check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
 check("and started set for touch, the icon strip and the Objects table are their bigger size",
       (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2), (True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])})
-bar = json.loads(get("/menus"))
+# Every menu is made twice: for the bar, and to pop up from its label. The
+# bar's are the ones the bar holds.
+held = json.loads(get("/menubar?window=1")).get("menus")
+bar = [m for m in json.loads(get("/menus")) if held is None or m["handle"] in held]
+bar = bar[::2] if held is None else bar
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the four menus, each with its commands",
       sorted(m["items"][0] for m in bar), ["Bring to front", "Open...", "Properties", "Undo"])
@@ -684,10 +732,11 @@ check("the icon strip is there either way", "3 shapes, not saved" in status(), T
 post("/menu/%d/activate?label=Undo" % edit["handle"])
 check("a menu item does what its button did", status().split(": ")[1].startswith("2 shapes"), True)
 post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar")))
-check("and the setting is turned back from the menu, at once: the buttons are back",
-      ("menu-bar=no" in open(sys.argv[1]).read(), "The menus are buttons." in status(), bar_shown(), menu_buttons_shown()), (True, True, 0, True))
+check("and the setting is turned back from the menu, at once: the labels are back",
+      ("menu-bar=no" in open(sys.argv[1]).read(), "The menus are popup menus." in status(), bar_shown(), menus_shown()), (True, True, 0, "popups"))
 press("Edit")
-check("and they open their rectangles of buttons again", "Undo" in buttons(), True)
+popped = json.loads(get("/popup"))["menu"]
+check("and they pop their menus up again", [m for m in json.loads(get("/menus")) if m["handle"] == popped][0]["items"][0], "Undo")
 press("Edit")
 post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
 check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)

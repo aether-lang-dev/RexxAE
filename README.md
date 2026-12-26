@@ -104,6 +104,7 @@ make reference-audit            # characterize standalone and vendored targets
 make binary-test                # both Aether binary-library variants
 make containment                # runtime escape probes and compiler guards
 make memcheck                   # requires Valgrind
+make asan                       # AddressSanitizer over the native specs; an extra lane
 make inventory check-inventory  # function/dependency analysis
 ```
 
@@ -454,7 +455,7 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 583 native
+**Totals.** On the supported core compiler, `make test` runs 584 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
 20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
@@ -462,17 +463,20 @@ logging with a host clock) and the Python host harness. `make parity`
 compares 636 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Thirty-six documented differences are pinned in
+Thirty-seven documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: thirty compatibility differences, most of
+separately, not counted as parity: thirty-one compatibility differences, most of
 them suspected RexxJS bugs listed in
 [rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and six RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
 ADDRESS environment. The same 185 function fixtures run natively, through
 ctypes and on RexxJS. Valgrind covers the C examples and the native spec
 executables. Twelve compiler rejection probes and the pinned guest/import
-surfaces protect the containment contract. On 0.1034.0, `make test`,
-`make parity`, `make containment` and `make memcheck` pass on Linux x86_64
+surfaces protect the containment contract. `make asan` runs fifteen of the native spec
+executables under AddressSanitizer and LeakSanitizer, an extra lane for a
+host where Valgrind cannot start; it instruments the generated C, not the
+prebuilt runtime. On 0.1034.0, `make test`,
+`make parity`, `make containment`, `make memcheck` and `make asan` pass on Linux x86_64
 (Ubuntu 24.04, with Valgrind); it has not been run on macOS, where 0.1023.0
 passed `make test` and `make parity`.
 
@@ -500,7 +504,7 @@ aether-ui eb17c47) was run on 0.1034.0 by the distance collaborator on
 | macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment` and `remote-test` pass. `vaector-window-test` failed one check (the Objects table grew wider for touch but not taller, which AppKit holds), stopping at 75 of 107 in its first start; that check now asks about the width and has not been re-run. Nothing by hand: no window can be driven there. |
 | CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` pass; window test 107 of 107. Valgrind cannot start on that host. |
 | Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` pass; window test 107 of 107. No node, so no parity. |
-| Windows 11 (MSYS2 MINGW64, Win32) | `make test` fails only `number_text` (MinGW's `pow(10, 300)` is a few ulps off); the resource-cleanup harness now passes. `containment` and `remote-test` pass, 70 of 70 process checks; window test 107 of 107, three runs. No node or Valgrind. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test` fails only `number_text` (MinGW's `pow(10, 300)` is a few ulps off; a whole power of ten no longer goes through `pow`, not yet re-run there); the resource-cleanup harness now passes. `containment` and `remote-test` pass, 70 of 70 process checks; window test 107 of 107, three runs. No node or Valgrind. |
 
 By hand on Win32, with real input: the menu bar switches at once, dashes,
 a gradient made and reopened, the pen, the hand, points added and removed,

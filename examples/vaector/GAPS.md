@@ -45,7 +45,14 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 - [ ] **`make vaector-window-test` on macOS.** At 6d5385c it failed one
   check, the Objects table's height for touch, and so ran 75 of 107 and
   never reached its second and third starts. That check now asks about the
-  width; not re-run.
+  width, and the test now runs every start and totals them; not re-run.
+- [ ] **How it paints on macOS and Windows.** `VAECTOR_SHOTS=FOLDER` makes
+  the window test keep ten screenshots (each start, dashes, touch,
+  properties, a gradient, SVG kept whole, a placed image, the menu bar)
+  for the distance collaborator to look at; none taken there yet.
+- [ ] **`number_text` on Windows.** A whole power of ten no longer goes
+  through the C library's `pow` (MinGW's was out); passes on Linux, not
+  re-run on Windows.
 - [ ] **`make parity` on Windows and on Ubuntu 22.04,** which have no
   node; `make memcheck` on macOS, Windows and CachyOS, which cannot run
   Valgrind.

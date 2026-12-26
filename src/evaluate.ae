@@ -595,7 +595,7 @@ binary(ctx: ptr, expr: ptr, depth: int) -> ptr {
             result = x - quotient * y
         }
     }
-    if op == "**" { result = math.pow(x, y) }
+    if op == "**" { result = values.power(x, y) }
     return values.numeric(values.number_text(result))
 }
 

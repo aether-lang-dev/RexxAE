@@ -9,20 +9,19 @@ only how present features behave. Toolchain and aether-ui issues are in
 
 Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
-## Waiting on aether-ui
+## Waiting on aether-ui or Aether
 
 All in docs/aether-issues.md, Open.
 
 - [ ] **Popup menus on Windows.** A popped menu's items do nothing there,
-  so Vaector shows the popups style as a menu bar on Windows.
-- [ ] **Overlays and the Buttons style's rectangles on Windows.** None
-  paints: the properties and settings overlays work blind, and the View
-  menu's items are the way to the settings.
-- [ ] **A bar seen for an instant at start on GTK,** the cost of working
-  around a bar that is not drawn when first attached to a showing window.
-- [ ] **The window test on macOS and Windows.** A driven click that pops a
-  menu never answers there, so the test does not press a label on those
-  two, and picks the menu's item instead.
+  so Vaector shows the popups style as a menu bar on Windows. Fixed in
+  aether-ui's session, not yet on its main.
+- [ ] **The window test pressing a label on macOS and Windows.** A driven
+  click that pops a menu never answers there, so the test picks the
+  menu's item instead. Fixed in aether-ui's session, not yet on its main.
+- [ ] **Overlays as they should be on Windows.** They paint now (aether-ui
+  6782882), as plain windows with no dimming or fades, until Aether's
+  Windows manifest names the Windows versions it supports.
 - [ ] **A text's true box.** The drawing estimates it, having no font
   metrics without a toolkit.
 - [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
@@ -120,6 +119,12 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Moved to aether-ui 6782882: overlays and the Buttons style's
+  rectangles paint on Windows; a menu bar switched on in a running GTK
+  window is drawn, so the workaround and the bar seen for an instant at
+  start are gone (seen here on the screen); Windows's file dialog is
+  modal; the Objects table has room to grow for touch on Windows (16)
 
 - [x] Verified at `471f23c` by the distance collaborator's round 7: on
   GTK with real clicks, the popup menus open under their labels with

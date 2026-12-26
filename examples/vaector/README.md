@@ -387,7 +387,7 @@ reads 0.
 `make vaector` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
 that does. `import ui` brings aether-ui's native backend for this OS with
-it (aether-ui 155d688 or later, on Aether 0.1007.0 or later), so the build
+it (aether-ui 6782882 or later, on Aether 0.1007.0 or later), so the build
 is one `ae build vaector.ae --lib <aether-ui>`, with no backend files or flags.
 
 - [tests/test_vaector_doc.ae](../../tests/test_vaector_doc.ae): the drawing and

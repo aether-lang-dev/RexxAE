@@ -11,7 +11,7 @@ import std.json
 import std.os
 import std.string
 
-exports(data_dir, path_for, valid_name, read)
+exports(data_dir, path_for, valid_name, read, within)
 
 env_(name: string) -> string {
     value = os.getenv(name)
@@ -19,11 +19,19 @@ env_(name: string) -> string {
     return value
 }
 
+// `name` in `folder`, joined as the folder is already written: a Windows
+// path (one with a backslash in it) gets a backslash, so a path that is
+// shown or compared is one kind of path all the way along.
+within(folder: string, name: string) -> string {
+    if string.contains(folder, "\\") == 1 { return "${folder}\\${name}" }
+    return "${folder}/${name}"
+}
+
 // An application's own data folder, from its name, as sae's app_data_dir_
 // works it out when SAE_APPDATA_DIR is not set.
 data_dir(name: string) -> string {
     if os.platform() == "darwin" { return "${env_("HOME")}/Library/Application Support/${name}" }
-    if os.platform() == "windows" && env_("APPDATA") != "" { return "${env_("APPDATA")}/${name}" }
+    if os.platform() == "windows" && env_("APPDATA") != "" { return within(env_("APPDATA"), name) }
     return "${env_("HOME")}/.local/share/${name}"
 }
 
@@ -44,7 +52,7 @@ valid_name(name: string) -> bool {
 }
 
 // Where the application named `name` keeps its courier file.
-path_for(name: string) -> string { return "${data_dir(name)}/.control-bus" }
+path_for(name: string) -> string { return within(data_dir(name), ".control-bus") }
 
 // The url and key in a courier file. Returns (url, key, error).
 read(path: string) -> (string, string, string) {

@@ -39,6 +39,7 @@
 import ui
 import vg
 import vg.live
+import std.floatarr
 import std.fs
 import std.intarr
 import std.io
@@ -69,7 +70,9 @@ const DEFAULT_PORT = "draw" // 40406, by the port-calculator formula
 const CONSOLE_WIDTH = 300 // the command panel beside the canvas
 const CANVAS_W = 640      // the canvas, in the units the page is fitted to
 const CANVAS_H = 420
-const STRIP_W = 940      // the icon strip, across the window
+const STRIP_W = 750      // the icon strip's own width; its cells fill it
+const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
+const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
 const TREE_H = 380       // the Objects table
 const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
 
@@ -104,6 +107,17 @@ struct App {
     tree_from: int  // the row the drag began on
     tree_over: int  // the row it is over, and which part of it
     tree_zone: int
+    tree_taps: ptr  // the table's own memory of the last press, for a double tap
+    press_x: float  // where the press of the gesture under way was, on its canvas
+    press_y: float
+    held: bool      // a press on the drawing's canvas has not been let go yet
+    swallow: bool   // the rest of this gesture is not the pointer's: it was a double tap or became a pinch
+    panning: bool   // this gesture drags the page (the hand tool)
+    pan_x: float    // how far it has dragged it so far
+    pan_y: float
+    fingers: bool   // a pinch is under way with fingers on the canvas, whose middle also pans
+    pinch_x: float  // where that middle last was
+    pinch_y: float
     bar: int        // the menu bar, attached while the setting says so
     menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
@@ -237,10 +251,13 @@ paint_all(app: *App, node: ptr) {
     paint.backdrop(node, CANVAS_W * 1.0, CANVAS_H * 1.0)
     paint.picture(node, app.drawing, z, dx, dy, app.cache)
     if settings.get(app.settings, "ids") { paint.tags(node, app.drawing, z, dx, dy) }
-    paint.selection(node, app.drawing, z, dx, dy)
+    paint.selection(node, app.drawing, z, dx, dy, grip(app))
     mode, x0, y0, x1, y1 = pointer.ghost(app.pointer)
     if mode == pointer.BANDING || mode == pointer.DRAWING { paint.band(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
     if mode == pointer.CONNECTING { paint.thread(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
+    drawn = pointer.trail(app.pointer)
+    paint.trail(node, drawn, z, dx, dy)
+    floatarr.floatarr_free(drawn)
 }
 
 // The commands whose cells on the strip are lit: the tool, what colours
@@ -570,6 +587,12 @@ perform(app: *App, cmd: string) {
         if why == "" && settings.get(app.settings, "centred") { why = "Shapes are drawn from their centre." }
         else if why == "" { why = "Shapes are drawn corner to corner." }
     }
+    else if cmd == "set:touch" {
+        why = flip_setting(app, "touch")
+        size_for_touch(app)
+        if why == "" && settings.get(app.settings, "touch") { why = "Bigger targets, for a finger." }
+        else if why == "" { why = "Targets sized for a mouse." }
+    }
     else if cmd == "set:menu-bar" {
         why = flip_setting(app, "menu-bar")
         show_menus(app)
@@ -589,6 +612,168 @@ perform(app: *App, cmd: string) {
     }
     else { why = "no command ${cmd}" }
     acted(app, why)
+}
+
+// ---- the pointer, a mouse's or a finger's ----------------------------------------
+// The canvases hear presses through aether-ui's drag gesture (on_drag),
+// which a mouse button and a finger both make: phase 0 is the press, with
+// where it landed; 1 each move and 2 the release, with how far from the
+// press. (The canvas's own click hooks hear a mouse only.)
+
+// How big handles are, on the canvas: bigger when set for touch.
+grip(app: *App) -> float {
+    if settings.get(app.settings, "touch") { return GRIP_TOUCH }
+    return paint.HANDLE
+}
+
+// A press, drag and release on the drawing's canvas.
+canvas_drag(app: *App, phase: int, ox: float, oy: float) {
+    d = app.drawing
+    if phase == 0 {
+        app.press_x = ox
+        app.press_y = oy
+        app.held = true
+        app.swallow = false
+        app.fingers = false
+        app.panning = pointer.tool(app.pointer) == "pan"
+        app.pan_x = 0.0
+        app.pan_y = 0.0
+        x, y = on_page(app, ox, oy)
+        z, _dx, _dy = view(app)
+        if app.panning { return }
+        // The second of two quick presses in one place is a double tap:
+        // it adds or removes a point, and then is no drag.
+        // When it does neither (the place has no point to take or stretch
+        // to add one to), it is a press like any other: a click on a shape
+        // and then a drag from the same spot still drags.
+        if pointer.tapped(app.pointer, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) {
+            before = doc.edits(d)
+            why = pointer.double(app.pointer, d, x, y, grip(app) / z)
+            if why != "" || doc.edits(d) != before {
+                app.swallow = true
+                acted(app, why)
+                return
+            }
+        }
+        // Shift held adds to the selection, or takes from it.
+        pointer.press(app.pointer, d, x, y, grip(app) / z, ui.modifiers() % 2 == 1)
+        // A drag is painted by the scene's frame loop, not once per event.
+        vg.scene_set_refreshing(app.scene, 1)
+        refresh(app)
+        return
+    }
+    if app.swallow {
+        if phase == 2 { app.held = false }
+        return
+    }
+    if app.panning {
+        // The hand tool: the page follows the pointer.
+        wx = vg.scene_px_to_vb_x(app.scene, ox) - vg.scene_px_to_vb_x(app.scene, 0.0)
+        wy = vg.scene_px_to_vb_y(app.scene, oy) - vg.scene_px_to_vb_y(app.scene, 0.0)
+        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, wx - app.pan_x, wy - app.pan_y)
+        app.pan_x = wx
+        app.pan_y = wy
+        if phase == 2 { app.held = false }
+        acted(app, "")
+        return
+    }
+    x, y = on_page(app, app.press_x + ox, app.press_y + oy)
+    if phase == 1 {
+        if pointer.busy(app.pointer) { pointer.move(app.pointer, d, x, y) }
+        return
+    }
+    app.held = false
+    why = pointer.release(app.pointer, d, x, y)
+    vg.scene_set_refreshing(app.scene, 0)
+    acted(app, why)
+}
+
+// A pinch on the drawing's canvas, or Ctrl with the wheel: zoom about
+// where it is. Two fingers start as one, so the drag the first began is
+// given up; and while fingers are down, moving them pushes the page too.
+canvas_pinch(app: *App, scale: float, px: float, py: float) {
+    cx = vg.scene_px_to_vb_x(app.scene, px)
+    cy = vg.scene_px_to_vb_y(app.scene, py)
+    if app.held && !app.swallow {
+        pointer.cancel(app.pointer, app.drawing)
+        vg.scene_set_refreshing(app.scene, 0)
+        app.swallow = true
+        app.fingers = true
+        app.pinch_x = cx
+        app.pinch_y = cy
+    }
+    if app.held && app.fingers {
+        viewport.pan_by(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, cx - app.pinch_x, cy - app.pinch_y)
+        app.pinch_x = cx
+        app.pinch_y = cy
+    }
+    zoom_at(app, scale, cx, cy)
+    acted(app, "")
+}
+
+// A long press on the drawing's canvas, or a right click: the object
+// there is selected and its properties shown.
+canvas_hold(app: *App, px: float, py: float) {
+    if app.held && !app.swallow {
+        pointer.cancel(app.pointer, app.drawing)
+        vg.scene_set_refreshing(app.scene, 0)
+        app.swallow = true
+    }
+    x, y = on_page(app, px, py)
+    hit = doc.shape_at(app.drawing, x, y)
+    if hit == 0 {
+        acted(app, "")
+        return
+    }
+    doc.select_only(app.drawing, doc.top_of(app.drawing, hit))
+    app.sheet_on = true
+    acted(app, "")
+}
+
+// A press and release on the icon strip, without much of a drag between:
+// the command of the cell under the press.
+strip_drag(app: *App, phase: int, ox: float, oy: float) {
+    if phase == 0 {
+        app.press_x = ox
+        app.press_y = oy
+        return
+    }
+    if phase != 2 || ox > 10.0 || ox < -10.0 || oy > 10.0 || oy < -10.0 { return }
+    cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, app.press_x), vg.scene_px_to_vb_y(app.strip, app.press_y))
+    if cmd != "" { perform(app, cmd) }
+}
+
+// A press, drag and release on the Objects table.
+tree_drag(app: *App, phase: int, ox: float, oy: float) {
+    if phase == 0 {
+        app.press_x = ox
+        app.press_y = oy
+        tree_press(app, vg.scene_px_to_vb_x(app.tree, ox), vg.scene_px_to_vb_y(app.tree, oy), ui.modifiers() % 2 == 1)
+        // A double tap on a row shows its object's properties.
+        if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 { app.sheet_on = true }
+        acted(app, "")
+        return
+    }
+    y = vg.scene_px_to_vb_y(app.tree, app.press_y + oy)
+    if phase == 1 {
+        if app.tree_drag != 0 {
+            tree_move(app, y)
+            vg.scene_refresh(app.tree)
+        }
+        return
+    }
+    acted(app, tree_release(app, y))
+}
+
+// Size the icon strip and the Objects table for a mouse or, bigger, for a
+// finger. Their scenes keep their own units and are scaled to fit.
+size_for_touch(app: *App) {
+    k = 1.0
+    if settings.get(app.settings, "touch") { k = TOUCH }
+    ui.style_width(ui.canvas_widget(app.strip_canvas), (STRIP_W * k) as int)
+    ui.style_height(ui.canvas_widget(app.strip_canvas), (menus.CELL * 2.0 * k) as int)
+    ui.style_width(ui.canvas_widget(app.tree_canvas), (CONSOLE_WIDTH * k) as int)
+    ui.style_height(ui.canvas_widget(app.tree_canvas), (TREE_H * k) as int)
 }
 
 // ---- the Objects table ----------------------------------------------------------
@@ -618,7 +803,9 @@ tree_press(app: *App, x: float, y: float, shift: bool) {
         return
     }
     if shift { doc.select_toggle(app.drawing, id) } else {
-        doc.select_only(app.drawing, id)
+        // A press on a row that is one of several selected keeps them all,
+        // so the drag that may follow takes them all.
+        if !doc.s_selected(doc.shape(app.drawing, id)) { doc.select_only(app.drawing, id) }
         app.tree_drag = id
         app.tree_from = at
     }
@@ -640,8 +827,13 @@ tree_release(app: *App, y: float) -> string {
     app.tree_over = -1
     if moved == 0 { return "" }
     target, at = tree_row(app, y)
-    if target == 0 || target == moved || at == app.tree_from { return "" }
-    return outline.drop(app.drawing, moved, target, outline.zone_at(y))
+    if at == app.tree_from {
+        // No drag: a click on one of several selected rows selects just it.
+        if moved != 0 { doc.select_only(app.drawing, moved) }
+        return ""
+    }
+    if target == 0 || target == moved { return "" }
+    return outline.drop_selected(app.outline, app.drawing, target, outline.zone_at(y))
 }
 
 // A menu's item: its command, by the name menus.ae gives it.
@@ -692,7 +884,7 @@ main() {
     app.discard = false
     app.cache = paint.cache_new()
     app.settings = settings.new()
-    app.settings_file = "${courier.data_dir("Draw")}/settings.txt"
+    app.settings_file = courier.within(courier.data_dir("Draw"), "settings.txt")
     app.strip = null
     app.strip_canvas = 0
     app.hint = ""
@@ -704,6 +896,17 @@ main() {
     app.tree_from = 0
     app.tree_over = -1
     app.tree_zone = 0
+    app.tree_taps = pointer.new()
+    app.press_x = 0.0
+    app.press_y = 0.0
+    app.held = false
+    app.swallow = false
+    app.panning = false
+    app.pan_x = 0.0
+    app.pan_y = 0.0
+    app.fingers = false
+    app.pinch_x = 0.0
+    app.pinch_y = 0.0
     app.bar = 0
     app.menu_row = ui.NO_WIDGET
     app.popup = 0
@@ -783,10 +986,7 @@ main() {
                         icons.strip(node, lit(app), STRIP_W * 1.0)
                     }
                 live.region_set_animated(cells, 0)
-                ui.canvas_on_click(app.strip_canvas) callback |px: float, py: float| {
-                    cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, px), vg.scene_px_to_vb_y(app.strip, py))
-                    if cmd != "" { perform(app, cmd) }
-                }
+                ui.on_drag(ui.canvas_widget(app.strip_canvas)) callback |phase: int, ox: float, oy: float| { strip_drag(app, phase, ox, oy) }
                 ui.canvas_on_move(app.strip_canvas) callback |px: float, py: float| {
                     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, px), vg.scene_px_to_vb_y(app.strip, py))
                     over = ""
@@ -813,35 +1013,8 @@ main() {
                         }
                     live.region_set_animated(region, 0)
 
-                    ui.canvas_on_click(app.canvas) callback |px: float, py: float| {
-                        x, y = on_page(app, px, py)
-                        z, _dx, _dy = view(app)
-                        // Shift held adds to the selection, or takes from it.
-                        pointer.press(app.pointer, d, x, y, paint.HANDLE / z, ui.modifiers() % 2 == 1)
-                        // A drag is painted by the scene's frame loop, not
-                        // once per pointer event.
-                        vg.scene_set_refreshing(app.scene, 1)
-                        refresh(app)
-                    }
-                    ui.canvas_on_move(app.canvas) callback |px: float, py: float| {
-                        if pointer.busy(app.pointer) {
-                            x, y = on_page(app, px, py)
-                            pointer.move(app.pointer, d, x, y)
-                        }
-                    }
-                    ui.canvas_on_release(app.canvas) callback |px: float, py: float| {
-                        x, y = on_page(app, px, py)
-                        why = pointer.release(app.pointer, d, x, y)
-                        vg.scene_set_refreshing(app.scene, 0)
-                        acted(app, why)
-                    }
-                    // A double click on the selected line or polygon adds
-                    // a point between two, or takes one away.
-                    ui.canvas_on_double_click(app.canvas) callback |px: float, py: float| {
-                        x, y = on_page(app, px, py)
-                        z, _dx, _dy = view(app)
-                        acted(app, pointer.double(app.pointer, d, x, y, paint.HANDLE / z))
-                    }
+                    ui.on_drag(ui.canvas_widget(app.canvas)) callback |phase: int, ox: float, oy: float| { canvas_drag(app, phase, ox, oy) }
+                    ui.on_secondary_click(ui.canvas_widget(app.canvas)) callback |px: float, py: float| { canvas_hold(app, px, py) }
                     // The wheel pushes the page about; a pinch, or Ctrl
                     // with the wheel, zooms about the pointer.
                     ui.canvas_on_scroll(app.canvas) callback |sx: float, sy: float| {
@@ -856,10 +1029,7 @@ main() {
                         viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, 0.0 - across * WHEEL, 0.0 - down * WHEEL)
                         acted(app, "")
                     }
-                    ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| {
-                        zoom_at(app, scale, vg.scene_px_to_vb_x(app.scene, px), vg.scene_px_to_vb_y(app.scene, py))
-                        acted(app, "")
-                    }
+                    ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| { canvas_pinch(app, scale, px, py) }
                     // Keys, while the canvas has the keyboard: Delete,
                     // the arrows, Escape (menus.for_key).
                     ui.canvas_on_key(app.canvas) callback |key: string| {
@@ -881,19 +1051,7 @@ main() {
                                         treeview.paint(node, d, app.outline, CONSOLE_WIDTH * 1.0, TREE_H * 1.0, app.tree_first, app.tree_over, app.tree_zone)
                                     }
                                 live.region_set_animated(rows, 0)
-                                ui.canvas_on_click(app.tree_canvas) callback |px: float, py: float| {
-                                    tree_press(app, vg.scene_px_to_vb_x(app.tree, px), vg.scene_px_to_vb_y(app.tree, py), ui.modifiers() % 2 == 1)
-                                    acted(app, "")
-                                }
-                                ui.canvas_on_move(app.tree_canvas) callback |_px: float, py: float| {
-                                    if app.tree_drag != 0 {
-                                        tree_move(app, vg.scene_px_to_vb_y(app.tree, py))
-                                        vg.scene_refresh(app.tree)
-                                    }
-                                }
-                                ui.canvas_on_release(app.tree_canvas) callback |_px: float, py: float| {
-                                    acted(app, tree_release(app, vg.scene_px_to_vb_y(app.tree, py)))
-                                }
+                                ui.on_drag(ui.canvas_widget(app.tree_canvas)) callback |phase: int, ox: float, oy: float| { tree_drag(app, phase, ox, oy) }
                                 ui.canvas_on_scroll(app.tree_canvas) callback |_dx: float, dy: float| {
                                     step = 1
                                     if dy < 0.0 { step = -1 }
@@ -978,7 +1136,10 @@ main() {
                 refresh(app)
             }
         }
-        ui.timer_once(1) callback { refresh(app) }
+        ui.timer_once(1) callback {
+            size_for_touch(app)
+            refresh(app)
+        }
         ui.split_set_position(split, CANVAS_W)
         if os.getenv("AETHER_UI_TEST_PORT") != null { ui.enable_test_server(9222) }
     }

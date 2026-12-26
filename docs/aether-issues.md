@@ -22,6 +22,42 @@ proxy destination under the effective sandbox. A public permission-check API
 would also remove the adapter's dependency on an internal runtime symbol.
 No upstream issue has been filed for this follow-up.
 
+## Open: a canvas's pointer hooks hear a mouse only (GTK4)
+
+Found by reading aether-ui eb17c47 while giving Draw touch support
+(2026-12-26); not yet confirmed with a finger on a screen.
+
+`canvas_on_click`, `canvas_on_release` and `canvas_on_double_click` are a
+legacy event controller that passes `GDK_BUTTON_PRESS` and
+`GDK_BUTTON_RELEASE` for button 1 (`on_canvas_button_legacy`,
+backend/aether_ui_gtk4.c). A finger arrives as `GDK_TOUCH_BEGIN`,
+`_UPDATE` and `_END`, which that test turns away, so a canvas that draws
+with these hooks would not be drawn on by touch.
+
+Draw now takes every press through `on_drag` on the canvas's widget, a
+`GtkGestureDrag`, which a finger and a button both make, and pairs double
+taps itself (pointer.ae's `tapped`). That works, but it leaves things an
+application has to do for itself:
+
+- a double tap, since `canvas_on_double_click` is mouse-only;
+- hover (`canvas_on_move` with nothing pressed), which Draw uses only to
+  name the icon under the pointer, and which a finger has none of anyway;
+- knowing when a drag was called off by a second finger: the gesture's
+  `cancel` is not passed on, so Draw infers it from the pinch that follows.
+
+Asked for: the canvas hooks hearing touch as they hear button 1, and
+`on_drag` reporting a cancelled gesture (a phase 3, say).
+
+## Open: AeVG's SVG loader draws no `<image>`
+
+Found 2026-12-26, aether-ui eb17c47. vg/svg/loader.ae has no case for an
+`<image>` element, so `vg.icon_open` of markup holding one draws nothing
+for it, embedded (`data:` href) or not. Draw keeps such elements whole and
+saves them, but shows an empty box, and has no "place an image" command
+because the image could not be seen once placed. `vg.image` with
+`image_bytes` exists for an application's own pictures; what is missing is
+the loader making one from an `<image href="data:image/png;base64,...">`.
+
 ## Resolved issues
 
 | Issue | Status and retained check |

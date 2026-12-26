@@ -19,7 +19,7 @@ import std.string
 import examples.draw.doc
 import examples.draw.geom
 
-exports(text, selection, escape, MARGIN)
+exports(text, selection, escape, gradient, MARGIN)
 
 const MARGIN: float = 8.0 // around an exported selection
 
@@ -34,7 +34,31 @@ escape(raw: string) -> string {
 n(v: float) -> string { return geom.num(v) }
 
 // The paint attributes every drawn object carries.
+// A gradient's definition: a <linearGradient> called `id`, from (x0, y0)
+// in `from` to (x1, y1) in `to`, in the units of whatever it fills.
+gradient(id: string, x0: float, y0: float, x1: float, y1: float, from: string, to: string) -> string {
+    return "<linearGradient id=\"${id}\" gradientUnits=\"userSpaceOnUse\" x1=\"${n(x0)}\" y1=\"${n(y0)}\" x2=\"${n(x1)}\" y2=\"${n(y1)}\"><stop offset=\"0\" stop-color=\"${from}\"/><stop offset=\"1\" stop-color=\"${to}\"/></linearGradient>"
+}
+
+// The definition an object's gradient needs, on a line of its own before
+// the object; nothing when it has none.
+fade(s: ptr, pad: string) -> string {
+    x0, y0, x1, y1, to = doc.gradient_line(s)
+    if to == "" { return "" }
+    return "${pad}<defs>${gradient("${doc.written_id(s)}-fill", x0, y0, x1, y1, doc.s_fill(s), to)}</defs>\n"
+}
+
+// An object's paint. One with a gradient is filled by its definition
+// (fade, above); the colour and the gradient as the drawing keeps them
+// are written beside it, which is what Draw reads back.
 paint(s: ptr) -> string {
+    _x0, _y0, _x1, _y1, to = doc.gradient_line(s)
+    if to != "" {
+        out = " fill=\"url(#${doc.written_id(s)}-fill)\" data-fill=\"${doc.s_fill(s)}\" data-gradient=\"${doc.s_gradient(s)}\" stroke=\"${doc.s_stroke(s)}\" stroke-width=\"${n(doc.s_width(s))}\""
+        if doc.s_dash(s) != "" { out = "${out} stroke-dasharray=\"${doc.s_dash(s)}\"" }
+        if doc.s_opacity(s) != 1.0 { out = "${out} opacity=\"${n(doc.s_opacity(s))}\"" }
+        return out
+    }
     out = " fill=\"${doc.s_fill(s)}\" stroke=\"${doc.s_stroke(s)}\" stroke-width=\"${n(doc.s_width(s))}\""
     if doc.s_dash(s) != "" { out = "${out} stroke-dasharray=\"${doc.s_dash(s)}\"" }
     if doc.s_opacity(s) != 1.0 { out = "${out} opacity=\"${n(doc.s_opacity(s))}\"" }
@@ -186,7 +210,7 @@ lines(d: ptr, only_selected: bool) -> string {
                 intarr.intarr_set_raw(open, depth, doc.s_id(s))
                 depth = depth + 1
             } else {
-                out = "${out}${element(d, s, spaces(depth + 1))}"
+                out = "${out}${fade(s, spaces(depth + 1))}${element(d, s, spaces(depth + 1))}"
             }
         }
     }

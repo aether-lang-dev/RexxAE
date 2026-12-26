@@ -31,7 +31,7 @@ the status line names the cell the pointer is over.
 
 | Row | Cells |
 |---|---|
-| Tools and the selection | Select; square, circle, triangle, diamond, rect, ellipse; line, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
+| Tools and the selection | Select, hand; square, circle, triangle, diamond, rect, ellipse; line, pen, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
@@ -52,6 +52,7 @@ lines in `settings.txt` in Draw's data folder (`~/.local/share/Draw`,
 | `menu-bar` | The menus are a menu bar. It switches at once. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
 | `ids` | Each object's number is shown on the canvas. |
+| `touch` | Bigger targets, for a finger: the icon strip and the Objects table are a quarter bigger, and handles are 22 pixels across and caught from as far. |
 
 **On the canvas**, with the select tool, press an object to select it and
 drag to move it; a member of a group selects the group. With shift held, a
@@ -74,12 +75,29 @@ With a shape tool, a click places a shape of the usual size and a drag
 draws one, corner to corner or from its centre as the setting says;
 pressing an existing object moves it instead. The line tool is a drag, the
 text tool a click, the connect tool a drag from one object to another.
+The pen draws a line by hand: a polyline of the points that shape it (a
+point within 1.5 of the line between its neighbours is left out), whose
+points are then moved, added and taken away like any other's. The hand
+drags the page about.
 Each gesture, and each command, is one step for undo (100 are kept).
+
+**With a finger**, on a touch screen, a press, drag and release are what
+they are with a mouse, on the canvas, the icon strip and the Objects
+table: Draw hears them through aether-ui's drag gesture, which a finger
+and a mouse button both make. A double tap is a double click. A long
+press on an object (a right click, with a mouse) selects it and opens its
+properties. Two fingers pinch to zoom about the point between them, and
+moved together they push the page; the drag the first finger had begun is
+given up, with nothing kept of it. The `touch` setting makes the targets
+bigger. Shift for adding to the selection needs a keyboard: without one,
+drag a band, or use Select all. This has been driven through aether-ui's
+test driver on GTK, which plays the same gestures; it has not been run
+under a real finger.
 
 **The properties overlay** (its cell on the strip, the View menu, or
 Ctrl+I) floats over the canvas and lists the selected object's properties
 ([props.ae](props.ae)): its number and kind, then fields for its id, label,
-centre, width and height, angle, fill, stroke, stroke width, opacity, and
+centre, width and height, angle, fill, the colour it fades to, stroke, stroke width, opacity, and
 whatever else its kind has. Type in a field and press Return to change it;
 a value the drawing refuses is said on the status line. It follows the
 selection, and shows nothing unless exactly one object is selected.
@@ -94,9 +112,11 @@ one too. Scripts take it wherever they take `shape-N`.
 a tree-table drawn with AeVG ([treeview.ae](treeview.ae)): the front-most
 first, a group's members indented under it, each row with its kind's icon,
 what it is, and its id and label. Click a row to select its object, with
-shift to add or take out; click a group's twisty to hide or show its
+shift to add or take out; double click it for its properties; click a
+group's twisty to hide or show its
 members; turn the wheel to scroll. Drag a row onto another to move its
-object in the order: onto the top third of a row to go just above that
+object in the order, and every other selected object with it, keeping
+their own order, as one step for undo: onto the top third of a row to go just above that
 object, the bottom third to go just behind it, and the middle of a group's
 row to join the group. Dropping by a group's member joins that group at
 that place, and dropping by something outside takes an object out of its
@@ -173,7 +193,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
 | `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
 | `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -257,7 +277,11 @@ turn as `transform="rotate(...)"`. What SVG has no word for rides in
 `data-` attributes (`data-kind`, `data-label`, a connector's `data-from`,
 `data-to`, `data-route`, `data-arrow`, `data-from-side`, `data-to-side`), and what Draw draws for another
 object (its label, an arrow head) is marked `data-part-of`, so the file
-reads back as the drawing it was, connectors still joined. An element's
+reads back as the drawing it was, connectors still joined. A fill that
+fades is a `<linearGradient>` written just before its shape, which is
+filled by it; the colour and the gradient as Draw keeps them ride beside
+it (`data-fill`, `data-gradient`), and those, not the definition, are what
+Draw reads back. An element's
 `id` is the object's name when it has one and `shape-N` when it has not.
 Objects are numbered afresh, in the file's order, when a file is read;
 their names stay.
@@ -296,8 +320,8 @@ A paint that is neither a colour nor a gradient (`hsl()`, a system
 colour) is painted grey, and said. Stroke
 caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
-kept whole. An image AeVG cannot draw (a file beside the SVG, say) shows
-nothing in Draw and is still saved. A text's box is estimated, since the
+kept whole. An `<image>` shows nothing in Draw, since AeVG's loader draws
+none, and is still placed, selected by its box and saved. A text's box is estimated, since the
 drawing cannot measure a font, and a text's own words come before its
 `<tspan>`s'.
 
@@ -317,15 +341,16 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: freehand drawing, dragging the page with the
-pointer (the wheel pushes it), making a
-gradient or placing an image in Draw (those in an opened SVG are kept
-whole), and layers by name (the back-to-front order and groups stand in).
+Not in this version: placing an image (AeVG's SVG loader draws no
+`<image>`; see docs/aether-issues.md), gradients of more than two colours
+or round ones (those in an opened SVG are kept whole), smoothing a
+hand-drawn line into curves, and layers by name (the back-to-front order
+and groups stand in).
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table shows
-names and labels and does not edit them (the properties overlay does),
-and a row is dragged one at a time. Connectors join the middle of a side
+names and labels and does not edit them (the properties overlay, a double
+click away, does). Connectors join the middle of a side
 or the edge facing the other shape, not any point along a side, and take
 the box of a turned object, not its outline. Moving one point of a turned
 shape puts the turn into its points: it looks the same, and its angle

@@ -112,7 +112,7 @@ kind(node: ptr, a: *At, name: string) -> bool {
 // Whether there is an icon for a command, or for a kind of object.
 known(name: string) -> bool {
     if string.starts_with(name, "fill:") == 1 || string.starts_with(name, "tool:") == 1 { return true }
-    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both dash:solid dash:dashed dash:dotted route:straight route:elbow ", " ${name} ") >= 0
+    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select pan pen connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both dash:solid dash:dashed dash:dotted route:straight route:elbow ", " ${name} ") >= 0
 }
 
 // Draw one icon with its left and top at (x, y), `size` across. `name` is
@@ -133,6 +133,16 @@ draw(node: ptr, name: string, x: float, y: float, size: float) {
         } else { shape(node, a, box(a, 4.0, 4.0, 16.0, 16.0), colour) }
     }
     else if what == "select" { shape(node, a, "M ${p(a, 6.0, 3.0)} L ${p(a, 6.0, 19.0)} L ${p(a, 10.5, 15.0)} L ${p(a, 13.5, 21.0)} L ${p(a, 16.0, 19.8)} L ${p(a, 13.0, 14.0)} L ${p(a, 18.5, 13.5)} Z", "#ffffff") }
+    else if what == "pan" {
+        // Four arrows from the middle: the page, pushed any way.
+        line(node, a, "M ${p(a, 12.0, 3.0)} L ${p(a, 12.0, 21.0)} M ${p(a, 3.0, 12.0)} L ${p(a, 21.0, 12.0)}", INK, 1.6)
+        solid(node, "M ${p(a, 12.0, 1.5)} L ${p(a, 8.5, 6.0)} L ${p(a, 15.5, 6.0)} Z M ${p(a, 12.0, 22.5)} L ${p(a, 8.5, 18.0)} L ${p(a, 15.5, 18.0)} Z M ${p(a, 1.5, 12.0)} L ${p(a, 6.0, 8.5)} L ${p(a, 6.0, 15.5)} Z M ${p(a, 22.5, 12.0)} L ${p(a, 18.0, 8.5)} L ${p(a, 18.0, 15.5)} Z", INK)
+    }
+    else if what == "pen" {
+        // A pencil over the squiggle it drew.
+        line(node, a, "M ${p(a, 3.0, 20.0)} C ${p(a, 6.0, 15.0)} ${p(a, 8.0, 22.0)} ${p(a, 11.0, 18.0)}", INK, 1.6)
+        shape(node, a, "M ${p(a, 12.0, 16.0)} L ${p(a, 19.0, 4.0)} L ${p(a, 22.0, 6.0)} L ${p(a, 15.0, 18.0)} L ${p(a, 11.5, 19.5)} Z", "#facc15")
+    }
     else if kind(node, a, what) { }
     else if what == "undo" { turn(node, a, 1.0) }
     else if what == "redo" { turn(node, a, -1.0) }

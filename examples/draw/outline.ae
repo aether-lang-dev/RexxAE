@@ -7,7 +7,7 @@ import std.intarr
 import std.string
 import examples.draw.doc
 
-exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, what, called, ROW, ABOVE, INTO, BEHIND)
+exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, drop_selected, what, called, ROW, ABOVE, INTO, BEHIND)
 
 const ROW: float = 20.0   // a row's height
 const ABOVE = 0           // the zones of a row a drop can land in
@@ -124,5 +124,47 @@ drop(d: ptr, moved: int, target: int, zone: int) -> string {
     doc.begin(d)
     why = doc.place(d, moved, how, target)
     doc.commit(d)
+    return why
+}
+
+// Drop every selected object on the row of `target`, in `zone`, as one
+// step for undo: they keep the order they have among themselves. A
+// selected object's own row is no place to drop them. Returns "" or why
+// not; when one of them cannot go there, none does.
+drop_selected(o: ptr, d: ptr, target: int, zone: int) -> string {
+    t = doc.shape(d, target)
+    if t == null { return "no ${doc.id_text(target)}" }
+    if doc.s_selected(t) { return "" }
+    how = "above"
+    if zone == BEHIND { how = "behind" }
+    if zone == INTO && doc.s_kind(t) == "group" { how = "into" }
+    // The selected, as the table lists them: front-most first.
+    all = rows(o, d)
+    n = intarr.intarr_size(all)
+    doc.begin(d)
+    why = ""
+    by = target
+    if how == "behind" {
+        // The front-most goes just behind the target, each next behind the last.
+        for (i = 0; i < n && why == ""; i++) {
+            id = intarr.intarr_get_raw(all, i)
+            if doc.has(d, id) && doc.s_selected(doc.shape(d, id)) {
+                why = doc.place(d, id, "behind", by)
+                by = id
+            }
+        }
+    } else {
+        // The back-most goes first: above the target, or into it; each next
+        // above the last, so the front-most ends in front.
+        for (i = n - 1; i >= 0 && why == ""; i--) {
+            id = intarr.intarr_get_raw(all, i)
+            if doc.has(d, id) && doc.s_selected(doc.shape(d, id)) {
+                if by == target { why = doc.place(d, id, how, target) } else { why = doc.place(d, id, "above", by) }
+                by = id
+            }
+        }
+    }
+    intarr.intarr_free(all)
+    if why != "" { doc.abandon(d) } else { doc.commit(d) }
     return why
 }

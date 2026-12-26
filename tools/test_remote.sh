@@ -23,9 +23,15 @@ HOME="$WORK"
 SHOWN="$WORK"
 if command -v cygpath >/dev/null 2>&1; then SHOWN="$(cygpath -m "$WORK")"; fi
 export HOME
+# Where an application's data folder is, and the courier file of one that
+# is not running, as the programs name them. Windows keeps application
+# data under %APPDATA%, not HOME, and writes its paths with backslashes:
+# it is pointed at the scratch folder too.
 case "$(uname -s)" in
-    Darwin) DATA="$HOME/Library/Application Support" ;;
-    *) DATA="$HOME/.local/share" ;;
+    Darwin) DATA="$HOME/Library/Application Support"; NO_COURIER="$DATA/Spraedsheet/.control-bus" ;;
+    MINGW*|MSYS*) DATA="$WORK/AppData"; APPDATA="$(cygpath -w "$WORK")\\AppData"; export APPDATA
+        NO_COURIER="$APPDATA\\Spraedsheet\\.control-bus" ;;
+    *) DATA="$HOME/.local/share"; NO_COURIER="$DATA/Spraedsheet/.control-bus" ;;
 esac
 PNAME="rexxae-remote-test-$$"
 P="$(python3 -c "
@@ -357,7 +363,7 @@ check "rexx: an application is not found by its name; the script carries on" 0 "
     "$REXX" do 'ADDRESS "Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
 check "rexx: a courier key from a path is refused" 0 "2 '../Draw' is not an application name" -- \
     "$REXX" do 'ADDRESS "port:draw" AUTH "courier:../Draw" AS E' do "'x'" do 'SAY RC ERRORTEXT'
-check "rexx: a key from a courier file that is not there" 0 "2 no courier file at $DATA/Spraedsheet/.control-bus: is Spraedsheet running with --control-bus?" -- \
+check "rexx: a key from a courier file that is not there" 0 "2 no courier file at $NO_COURIER: is Spraedsheet running with --control-bus?" -- \
     "$REXX" do 'ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS A' do "'x'" do 'SAY RC ERRORTEXT'
 check "rexx: a URL is refused" 0 "2 this host reaches applications at a port, not by URL" -- \
     "$REXX" do 'ADDRESS "http://127.0.0.1:2410/api/x" AS U' do "'x'" do 'SAY RC ERRORTEXT'

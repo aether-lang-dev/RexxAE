@@ -264,6 +264,9 @@ main() {
             spec.assert_false(courier.valid_name(".hidden"), "a leading dot")
             spec.assert_false(courier.valid_name("a/b"), "a slash")
             spec.assert_false(courier.valid_name(""), "nothing")
+            spec.assert_str_eq(courier.within("/home/me/.local/share", "Draw"), "/home/me/.local/share/Draw", "a path is joined with a slash")
+            spec.assert_str_eq(courier.within("C:\\Users\\me\\AppData\\Roaming", "Draw"), "C:\\Users\\me\\AppData\\Roaming\\Draw", "a Windows one with a backslash, as the rest of it is")
+            spec.assert_str_eq(courier.within(courier.within("C:\\data", "Draw"), ".control-bus"), "C:\\data\\Draw\\.control-bus", "all the way along")
         }
         spec.it("wraps a whole program for a sae application so none of it is read as the request") callback {
             spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")

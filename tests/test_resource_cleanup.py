@@ -1,6 +1,7 @@
 """Check that interrupted exports return all allocations to the host account."""
 import ctypes as c
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -14,6 +15,28 @@ class Limits(c.Structure):
     ]
 
 
+class Libraries:
+    """The engine's library and, where the Aether runtime is a library of
+    its own beside it (Windows: aether.dll), that one too: a name is looked
+    for in each in turn."""
+
+    def __init__(self, library):
+        path = Path(library).resolve()
+        self.loaded = [c.CDLL(str(path))]
+        if os.name == "nt":
+            for other in sorted(path.parent.glob("*aether*.dll")):
+                if other != path:
+                    self.loaded.append(c.CDLL(str(other)))
+
+    def __getattr__(self, name):
+        for lib in self.loaded:
+            try:
+                return getattr(lib, name)
+            except AttributeError:
+                continue
+        raise AttributeError(name)
+
+
 def bind(lib, name, result, *args):
     function = getattr(lib, name)
     function.restype = result
@@ -22,7 +45,7 @@ def bind(lib, name, result, *args):
 
 
 def main(library):
-    lib = c.CDLL(str(Path(library).resolve()))
+    lib = Libraries(library)
     ptr = c.c_void_p
     account_new = bind(lib, "aether_exec_account_new", ptr, c.POINTER(Limits))
     account_use = bind(lib, "aether_exec_use", c.c_int, ptr, ptr)

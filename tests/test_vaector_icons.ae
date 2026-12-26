@@ -54,6 +54,10 @@ main() {
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
         }
+        spec.it("knows which commands turn a setting over, for their check marks") callback {
+            spec.assert_str_eq("${menus.setting_of("set:centred")} ${menus.setting_of("set:touch")} ${menus.setting_of("set:menu-bar")} ${menus.setting_of("ids")}", "centred touch menu-bar ids", "the View menu's four")
+            spec.assert_str_eq("${menus.setting_of("properties")}|${menus.setting_of("zoom-in")}|${menus.setting_of("tool:select")}|${menus.setting_of("")}", "|||", "and no other")
+        }
         spec.it("names the command a key on the canvas means") callback {
             spec.assert_str_eq("${menus.for_key("Delete", false)} ${menus.for_key("BackSpace", false)}", "delete delete", "either deletes")
             spec.assert_str_eq("${menus.for_key("Left", false)} ${menus.for_key("Right", false)} ${menus.for_key("Up", false)} ${menus.for_key("Down", false)}", "nudge:-1:0 nudge:1:0 nudge:0:-1 nudge:0:1", "an arrow nudges by one")

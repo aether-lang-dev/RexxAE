@@ -272,12 +272,12 @@ do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
 check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
 
-do("set:centred", "Vaector shapes from their centre")
+do("set:centred", "Draw shapes from their centre")
 drag(500, 100, 540, 120)
 svg = file()
 check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
 check("and the setting is kept", "centred=yes" in open(settings).read(), True)
-do("set:centred", "Vaector shapes from their centre")
+do("set:centred", "Draw shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
 do("undo")
 
@@ -348,11 +348,15 @@ post("/widget/%d/secondary_click?x=%s&y=%s" % (canvas_box(MAIN)["id"], px, py))
 check("a long press or right click on an object selects it and shows its properties",
       ("1 selected" in status(), field("Centre X") is not None, "Close properties" in buttons()), (True, True, True))
 do("properties")
-do("tool:select"); click(600, 400)
-post("/canvas/%d/rightclick?x=%s&y=%s" % (MAIN, px, py))
-check("the canvas's own right click does the same (a real right click on Win32 comes this way)",
-      ("1 selected" in status(), field("Centre X") is not None), (True, True))
-do("properties")
+# On Win32 the driver can send the real message a mouse does, which is the
+# path a driven click does not take.
+if json.loads(get("/system")).get("toolkit") == "win32":
+    do("tool:select"); click(600, 400)
+    post("/canvas/%d/rightclick?real=1&x=%s&y=%s" % (MAIN, px, py))
+    time.sleep(0.3)
+    check("a real right click, as Windows sends one, selects the object and shows its properties",
+          ("1 selected" in status(), field("Centre X") is not None), (True, True))
+    do("properties")
 wide = canvas_box(STRIP)["w"]
 do("set:touch", "Bigger targets, for touch")
 # The table's height is its panel's to give (AppKit holds it; GTK and Win32
@@ -669,6 +673,9 @@ arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
 check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
+check("a setting that is on has a check mark on its item, and one that is off has none",
+      sorted(view.get("checked", [])), ["Bigger targets, for touch", "Show numbers", "Use a menu bar"],
+      seen=view)
 # kept-out.svg was saved with two objects, one of them SVG kept whole.
 check("a file with SVG kept whole opens again as it was saved", status().split(": ")[1].startswith("2 shapes."), True)
 do("tool:square"); click(600, 400)

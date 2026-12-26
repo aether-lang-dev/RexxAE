@@ -8,7 +8,7 @@
 // `arrow:both`, `set:centred`.
 import std.string
 
-exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, dash_of, CELL, GAP)
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, dash_of, CELL, GAP, setting_of)
 
 const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
@@ -84,7 +84,7 @@ label(cmd: string) -> string {
     if cmd == "zoom-out" { return "Smaller" }
     if cmd == "zoom-in" { return "Larger" }
     if cmd == "fit" { return "Fit the page" }
-    if cmd == "set:centred" { return "Vaector shapes from their centre" }
+    if cmd == "set:centred" { return "Draw shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "set:touch" { return "Bigger targets, for touch" }
     if cmd == "target:fill" { return "Colours set the fill" }
@@ -122,6 +122,14 @@ label(cmd: string) -> string {
 hint(cmd: string) -> string { return label(cmd) }
 
 strip_rows() -> int { return 2 }
+
+// The setting a command turns over, "" when it is no such command: its
+// menu item carries a check mark while the setting is on.
+setting_of(cmd: string) -> string {
+    if cmd == "ids" { return "ids" }
+    if string.starts_with(cmd, "set:") == 1 { return string.substring(cmd, 4, string.length(cmd)) }
+    return ""
+}
 
 // The icon strip's cells, a row at a time: commands, `|` for a gap.
 strip(row: int) -> string {

@@ -249,7 +249,13 @@ picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr) {
     v = view(zoom, dx, dy)
     page = vg.rect(node, dx, dy, doc.page_w(d) * zoom, doc.page_h(d) * zoom)
     vg.fill(page, "#fbfbf8")
-    vg.stroke(page, "#cbd5e1", 1.0)
+    // The page's edge, a pixel wide and wholly inside the page: drawn on
+    // the page's own boundary, half of it falls outside, and where the page
+    // fills the canvas an edge then shows or not by where the canvas
+    // happens to sit on the screen's pixels.
+    edge = vg.rect(node, dx + 0.5, dy + 0.5, doc.page_w(d) * zoom - 1.0, doc.page_h(d) * zoom - 1.0)
+    vg.fill(edge, "none")
+    vg.stroke(edge, "#cbd5e1", 1.0)
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
         if doc.s_kind(s) == "svg" { kept(node, s, v, cache) }

@@ -14,17 +14,9 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 - [ ] **A text's true box.** The drawing estimates it, having no font
   metrics without a toolkit; selection frames and connectors to text use
   the estimate.
-- [ ] **The properties overlay on Windows.** It does not paint over the
-  canvases there: only a caret shows, though the fields take typing.
-  (aether-issues: "Win32 differences found by Vaector's hand checks", as are
-  the next three.)
-- [ ] **A real right click on Windows.** It did nothing; Vaector now also
-  uses the canvas's own right-click hook, not yet run there.
-- [ ] **Smaller Win32 blemishes:** a popup's buttons not all repainted
-  after being covered, a grey line across the canvas with a menu bar, the
-  "Under Remote Control" banner on a build with no driver.
-- [ ] **The Objects table no taller for touch on macOS.** AppKit holds
-  its height; a Mac has no touch screen, so it matters little.
+- [ ] **Two Win32 reports aether-ui could not reproduce:** the properties
+  overlay not painting, and a popup's buttons not all repainting. A
+  screenshot from the collaborator's next round settles each.
 - [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
   `<image>` but not those on one.
 
@@ -35,6 +27,9 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   work"; the seven checks were not gone through one by one. Since then
   Vaector reads aether-ui 4ca103c's `drag_cancelled()`: the pinch giving up
   the first finger's drag is the one to try again.
+- [ ] **A real right click on Windows,** on aether-ui 155d688: the window
+  test sends one there (`/canvas/N/rightclick?real=1`), a check that has
+  never run, being Win32's alone.
 - [ ] **This change on macOS and Windows:** Place an image, pictures
   painted, the right-click hook, typed text kept when the overlay closes,
   aether-ui 4ca103c. Linux only so far.
@@ -122,6 +117,14 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Moved to aether-ui 155d688: a real right click on Windows through
+  the one hook (the second is gone), an overlay that keeps its size, no
+  driver banner on a plain build, a taller Objects table for touch on
+  macOS; none of it run on Windows or macOS with Vaector yet (13)
+- [x] A check mark on the menu item of a setting that is on; the page's
+  edge drawn inside the page, which was the grey line across the canvas
+  with a menu bar (13)
 
 - [x] Renamed from Draw to Vaector: it is an SVG tool, not a painter's
   (11)

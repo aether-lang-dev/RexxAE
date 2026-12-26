@@ -23,7 +23,7 @@ items(menu: string) -> string {
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
     }
-    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:touch set:menu-bar" }
+    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:touch set:menu-bar - settings" }
     return ""
 }
 
@@ -87,6 +87,7 @@ label(cmd: string) -> string {
     if cmd == "set:centred" { return "Draw shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "set:touch" { return "Bigger targets, for touch" }
+    if cmd == "settings" { return "Settings..." }
     if cmd == "target:fill" { return "Colours set the fill" }
     if cmd == "target:stroke" { return "Colours set the stroke" }
     if cmd == "thinner" { return "Thinner stroke" }

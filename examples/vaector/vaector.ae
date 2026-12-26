@@ -127,6 +127,12 @@ struct App {
     sheet_typed: ptr // and the state its text is in now
     bar: int        // the menu bar, attached while the setting says so
     bar_menus: ptr  // its menus' handles, in menus.menus()'s order
+    pop_menus: ptr  // the same menus again, for the labels that pop them up
+    label_row: ui.Widget // those labels, shown for the popups style
+    prefs: int      // the settings overlay, 0 when it is not up
+    prefs_on: bool  // whether it is wanted
+    pref_toggles: ptr // its switches, in PREF_KEYS's order
+    prefs_style: string // the menus' style it was built showing
     menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
     popup_of: string
@@ -168,6 +174,7 @@ open(app: *App) -> (string, string) {
 }
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
+const PREF_KEYS = "centred ids touch" // the settings overlay's switches
 const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
 // Open: ask for a file and make it the application's. A file that cannot
@@ -318,6 +325,7 @@ refresh(app: *App) {
     if doc.version(app.drawing) != app.painted { repaint(app) }
     if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
     show_sheet(app)
+    show_prefs(app)
     if app.trace_view != ui.NO_WIDGET {
         append_lines(app.script_view, doc.take_scripts(app.drawing))
         append_lines(app.trace_view, doc.take_journal(app.drawing))
@@ -427,11 +435,95 @@ mark_settings(app: *App) {
                 on = 0
                 if settings.get(app.settings, key) { on = 1 }
                 ui.menu_item_set_checked(intarr.intarr_get_raw(app.bar_menus, m), menus.label(cmd), on)
+                ui.menu_item_set_checked(intarr.intarr_get_raw(app.pop_menus, m), menus.label(cmd), on)
             }
         }
         string.string_array_free(parts)
     }
     string.string_array_free(names)
+    mark_prefs(app)
+}
+
+// The settings overlay's switches and style buttons, as the settings are.
+mark_prefs(app: *App) {
+    if app.prefs == 0 { return }
+    keys = string.split(PREF_KEYS, " ")
+    for (i = 0; i < string.string_array_size(keys); i++) {
+        on = 0
+        if settings.get(app.settings, string.string_array_get(keys, i)) { on = 1 }
+        ui.set_toggle(intarr.intarr_get_raw(app.pref_toggles, i) as ui.Widget, on)
+    }
+    string.string_array_free(keys)
+}
+
+// A style's button: its name, marked when it is the one in use.
+style_text(app: *App, name: string) -> string {
+    if settings.style(app.settings) == name { return "\u25cf ${settings.style_label(name)}" }
+    return settings.style_label(name)
+}
+
+// Keep the settings. Returns "" or why they could not be kept.
+keep_settings(app: *App) -> string {
+    merr = fs.mkdir_p(courier.data_dir("Vaector"))
+    werr = ""
+    if merr == "" { werr = fs.write(app.settings_file, settings.text(app.settings)) }
+    if merr != "" || werr != "" { return "The setting is changed for now, and could not be kept: ${merr}${werr}" }
+    return ""
+}
+
+// The settings overlay: a switch a setting, and the menus' three styles.
+// It is another way to the settings the View menu has, with the one that
+// has three answers.
+show_prefs(app: *App) {
+    if !app.prefs_on {
+        if app.prefs != 0 && ui.overlay_is_live(app.prefs) == 1 { ui.dismiss_overlay(app.prefs) }
+        app.prefs = 0
+        return
+    }
+    // A button's words are its own once made, so the style's mark is put
+    // on by making the overlay again when the style has changed.
+    style = settings.style(app.settings)
+    if app.prefs != 0 && app.prefs_style == style { return }
+    if app.prefs != 0 && ui.overlay_is_live(app.prefs) == 1 { ui.dismiss_overlay(app.prefs) }
+    app.prefs_style = style
+    card = ui.root_vstack(0) {
+        ui.bg_color(0.96, 0.97, 0.99, 1.0)
+        ui.corner_radius(8.0)
+        ui.vstack(6) {
+            ui.margin(8, 10, 8, 10)
+            ui.hstack(8) {
+                ui.text("Settings")
+                ui.spacer()
+                ui.btn("Close settings") callback { perform(app, "settings") }
+            }
+            keys = string.split(PREF_KEYS, " ")
+            for (i = 0; i < string.string_array_size(keys); i++) { pref_switch(app, i, string.copy(string.string_array_get(keys, i))) }
+            string.string_array_free(keys)
+            ui.text("The menus are")
+            ui.hstack(6) {
+                styles = string.split(settings.styles(), " ")
+                for (i = 0; i < string.string_array_size(styles); i++) { pref_style(app, string.copy(string.string_array_get(styles, i))) }
+                string.string_array_free(styles)
+            }
+        }
+    }
+    app.prefs = ui.overlay(0, card, "top-start", 40, 110)
+    mark_prefs(app)
+}
+
+// One switch of the settings overlay. Turning it does what the View
+// menu's item does; being set to what the setting already is does nothing.
+pref_switch(app: *App, at: int, key: string) {
+    cmd = "set:${key}"
+    if key == "ids" { cmd = "ids" }
+    made = ui.toggle(menus.label(cmd)) callback |on: int| {
+        if (on == 1) != settings.get(app.settings, key) { perform(app, cmd) }
+    }
+    intarr.intarr_set_raw(app.pref_toggles, at, made as int)
+}
+
+pref_style(app: *App, name: string) {
+    ui.btn(style_text(app, name)) callback { perform(app, "style:${name}") }
 }
 
 // Turn a setting over and keep it. Returns "" or why it was not kept.
@@ -439,12 +531,7 @@ flip_setting(app: *App, key: string) -> string {
     settings.set(app.settings, key, !settings.get(app.settings, key))
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
     mark_settings(app)
-    folder = courier.data_dir("Vaector")
-    merr = fs.mkdir_p(folder)
-    werr = ""
-    if merr == "" { werr = fs.write(app.settings_file, settings.text(app.settings)) }
-    if merr != "" || werr != "" { return "The setting is changed for now, and could not be kept: ${merr}${werr}" }
-    return ""
+    return keep_settings(app)
 }
 
 // ---- the properties overlay -------------------------------------------------
@@ -600,13 +687,29 @@ open_popup(app: *App, menu: string, anchor: ui.Widget) {
 // menu buttons hidden, or the bar off and the row shown.
 show_menus(app: *App) {
     close_popup(app)
-    if settings.get(app.settings, "menu-bar") {
+    style = settings.style(app.settings)
+    if style == "bar" {
         ui.set_hidden(app.menu_row, 1)
+        ui.set_hidden(app.label_row, 1)
         ui.attach_menu_bar(0, app.bar)
     } else {
         ui.detach_menu_bar(0)
-        ui.set_hidden(app.menu_row, 0)
+        if style == "popups" {
+            ui.set_hidden(app.menu_row, 1)
+            ui.set_hidden(app.label_row, 0)
+        } else {
+            ui.set_hidden(app.label_row, 1)
+            ui.set_hidden(app.menu_row, 0)
+        }
     }
+}
+
+// What says which style the menus now are.
+style_said(app: *App) -> string {
+    style = settings.style(app.settings)
+    if style == "bar" { return "The menus are a menu bar." }
+    if style == "popups" { return "The menus are popup menus." }
+    return "The menus are buttons."
 }
 
 // ---- every command, by name ---------------------------------------------------
@@ -687,9 +790,17 @@ perform(app: *App, cmd: string) {
     else if cmd == "set:menu-bar" {
         why = flip_setting(app, "menu-bar")
         show_menus(app)
-        if why == "" && settings.get(app.settings, "menu-bar") { why = "The menus are a menu bar." }
-        else if why == "" { why = "The menus are buttons." }
+        if why == "" { why = style_said(app) }
     }
+    else if string.starts_with(cmd, "style:") == 1 {
+        if settings.set_style(app.settings, rest_of(cmd)) {
+            mark_settings(app)
+            why = keep_settings(app)
+            show_menus(app)
+            if why == "" { why = style_said(app) }
+        }
+    }
+    else if cmd == "settings" { app.prefs_on = !app.prefs_on }
     else if string.starts_with(cmd, "dash:") == 1 { why = edit.style(d, "dash", menus.dash_of(cmd)) }
     else if string.starts_with(cmd, "target:") == 1 { app.target = rest_of(cmd) }
     else if string.starts_with(cmd, "fill:") == 1 { why = edit.style(d, app.target, rest_of(cmd)) }
@@ -958,6 +1069,28 @@ tree_release(app: *App, y: float) -> string {
     return outline.drop_selected(app.outline, app.drawing, target, outline.zone_at(y))
 }
 
+// A menu, with its commands and separators as menus.ae lists them.
+menu_of(app: *App, title: string) -> int {
+    one = ui.menu(title)
+    parts = string.split(menus.items(title), " ")
+    for (i = 0; i < string.string_array_size(parts); i++) {
+        cmd = string.copy(string.string_array_get(parts, i))
+        if cmd == "-" { ui.menu_separator(one) }
+        else if cmd != "" { menu_command(app, one, cmd) }
+    }
+    string.string_array_free(parts)
+    return one
+}
+
+// A label of the popups style: flat, and pressed it pops its menu up
+// beneath itself.
+menu_label(app: *App, title: string, at: int) {
+    held = ui.ui_state_i(0)
+    made = ui.btn(title) callback { ui.menu_popup_at(intarr.intarr_get_raw(app.pop_menus, at), ui.ui_get_i(held) as ui.Widget, 0.0, 30.0) }
+    ui.style_flat(made)
+    ui.ui_set_i(held, made as int)
+}
+
 // A menu's item: its command, by the name menus.ae gives it.
 menu_command(app: *App, menu: int, cmd: string) {
     ui.menu_item(menu, menus.label(cmd)) callback { perform(app, cmd) }
@@ -1036,6 +1169,12 @@ main() {
     app.sheet_typed = intarr.intarr_new_raw(32) // more than any kind has properties
     app.bar = 0
     app.bar_menus = intarr.intarr_new_raw(8)
+    app.pop_menus = intarr.intarr_new_raw(8)
+    app.label_row = ui.NO_WIDGET
+    app.prefs = 0
+    app.prefs_on = false
+    app.pref_toggles = intarr.intarr_new_raw(8)
+    app.prefs_style = ""
     app.menu_row = ui.NO_WIDGET
     app.popup = 0
     app.popup_of = ""
@@ -1082,7 +1221,6 @@ main() {
     doc.keep_journal(app.drawing)
     d = app.drawing
     split = ui.NO_WIDGET
-    with_bar = settings.get(app.settings, "menu-bar")
     ui.window("Vaector", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 190) {
         ui.vstack(4) {
             // What a menu classically holds: a menu bar while the setting
@@ -1100,6 +1238,12 @@ main() {
                 ui.ui_set_i(arrange_menu, ui.btn("Arrange") callback { open_popup(app, "Arrange", ui.ui_get_i(arrange_menu) as ui.Widget) } as int)
                 view_menu = ui.ui_state_i(0)
                 ui.ui_set_i(view_menu, ui.btn("View") callback { open_popup(app, "View", ui.ui_get_i(view_menu) as ui.Widget) } as int)
+            }
+            // The popups style's row: the same four names, as labels.
+            app.label_row = ui.hstack(2) {
+                titles = string.split(menus.menus(), " ")
+                for (m = 0; m < string.string_array_size(titles); m++) { menu_label(app, string.copy(string.string_array_get(titles, m)), m) }
+                string.string_array_free(titles)
             }
             // The icon strip: one AeVG scene, a cell a command.
             live.vg(vg.view_box(0.0, 0.0, STRIP_W * 1.0, menus.CELL * 2.0), STRIP_W, (menus.CELL * 2.0) as int) {
@@ -1233,16 +1377,11 @@ main() {
         names = string.split(menus.menus(), " ")
         for (m = 0; m < string.string_array_size(names); m++) {
             title = string.copy(string.string_array_get(names, m))
-            one = ui.menu(title)
-            parts = string.split(menus.items(title), " ")
-            for (i = 0; i < string.string_array_size(parts); i++) {
-                cmd = string.copy(string.string_array_get(parts, i))
-                if cmd == "-" { ui.menu_separator(one) }
-                else if cmd != "" { menu_command(app, one, cmd) }
-            }
-            string.string_array_free(parts)
+            one = menu_of(app, title)
             ui.menu_bar_add(bar, one)
             intarr.intarr_set_raw(app.bar_menus, m, one)
+            // And once more, to pop up from its label.
+            intarr.intarr_set_raw(app.pop_menus, m, menu_of(app, title))
         }
         string.string_array_free(names)
         mark_settings(app)
@@ -1252,7 +1391,9 @@ main() {
         // aether-ui's books and not on the screen, while one that was
         // there at the start comes off and goes back on as often as asked.
         ui.attach_menu_bar(0, bar)
-        if with_bar { ui.set_hidden(app.menu_row, 1) }
+        style = settings.style(app.settings)
+        if style != "buttons" { ui.set_hidden(app.menu_row, 1) }
+        if style != "popups" { ui.set_hidden(app.label_row, 1) }
 
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }

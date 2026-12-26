@@ -26,6 +26,11 @@ All in docs/aether-issues.md, Open.
 
 ## Not verified
 
+- [ ] **The popup menus as a person sees them.** The driver records a
+  popped menu and picks from it without showing it, so no check or
+  screenshot here has seen one drawn; and the settings overlay is an
+  overlay, which does not paint on Windows yet (the View menu's items are
+  the way there).
 - [ ] **RexxAE main `966067c` and after, off Linux.** aether-ui 155d688,
   check marks, the one right-click hook, the Windows-only real right click
   check, the page's edge, and this change (Escape calls a drag off, the
@@ -51,9 +56,6 @@ All in docs/aether-issues.md, Open.
 - [ ] **Set for touch, the window does not grow to fit.** On Windows the
   Objects table runs off the right edge, Copy is cut off and the status
   line is gone; on macOS Copy sits behind the status line either way.
-- [ ] **The menus as buttons do not look like menus:** four push buttons
-  and a rectangle of more. aether-ui has native popup menus
-  (`menu_popup_at`), which would also carry check marks and shortcuts.
 
 ## Drawing
 
@@ -120,6 +122,9 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] A settings overlay, and the menus in three styles: popup menus
+  from flat labels (now how it starts), a menu bar, or the buttons (15)
 
 - [x] Verified at `5615600` by the distance collaborator's round 6: on
   Windows `make test` passes whole (`number_text` included), a real right

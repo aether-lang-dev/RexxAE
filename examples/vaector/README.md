@@ -42,21 +42,29 @@ the status line names the cell the pointer is over.
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
-does: Open, Place an image, Save, Save as, Export; undo, redo, delete, duplicate, select
-all; the back-to-front order, grouping, aligning, spreading, turning;
-properties, numbers on or off, zoom, and the settings. They are a menu bar
-when the setting says so. Otherwise each is a button that opens its
-commands as a rectangle of buttons below it, which closes when one is
-pressed or the button is pressed again. Either way they are the same
-commands ([menus.ae](menus.ae)), carried out in one place.
+does: Open, Place an image, Save, Save as, Export; undo, redo, delete,
+duplicate, select all; the back-to-front order, grouping, aligning,
+spreading, turning; properties, numbers on or off, zoom, and the settings.
+They are the same commands ([menus.ae](menus.ae)), carried out in one
+place, in whichever of three styles is chosen:
 
-**Settings** are in the View menu and kept between runs, as `key=yes`
-lines in `settings.txt` in Vaector's data folder (`~/.local/share/Vaector`,
-`~/Library/Application Support/Vaector`, `%APPDATA%/Vaector`):
+| Style | What the four names are |
+|---|---|
+| Popup menus (as it starts) | Flat labels across the top; each pops up a menu of its own beneath it, with check marks on the settings that are on. |
+| Menu bar | The window's menu bar (the system's, on macOS). |
+| Buttons | Push buttons; each opens its commands as a rectangle of buttons below it, which closes when one is pressed or the button is pressed again. |
+
+**Settings** are kept between runs, as `key=yes` lines in `settings.txt`
+in Vaector's data folder (`~/.local/share/Vaector`,
+`~/Library/Application Support/Vaector`, `%APPDATA%/Vaector`). The View
+menu has each as an item, and **Settings...** there opens an overlay with
+a switch for each and the three styles of menus as three buttons, the one
+in use marked. Either changes them at once.
 
 | Setting | When it is on |
 |---|---|
-| `menu-bar` | The menus are a menu bar. It switches at once. |
+| `menu-bar` | The menus are a menu bar. |
+| `popups` | Without a menu bar, the menus are popup menus; off, they are buttons. On as it starts. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
 | `ids` | Each object's number is shown on the canvas. |
 | `touch` | Bigger targets, for a finger: the icon strip and the Objects table are a quarter bigger, and handles are 22 pixels across and caught from as far. |

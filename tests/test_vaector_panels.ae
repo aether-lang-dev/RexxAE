@@ -59,11 +59,36 @@ main() {
             spec.assert_str_eq(picture.markup(string.bytes(raw), 513, 3, "image/gif"), "<image width=\"513\" height=\"3\" href=\"data:image/gif;base64,R0lGODlhAQIDAAAAAA==\"/>", "as a data: href, padded base64")
         }
     }
+    spec.describe(fw, "the three styles of menus") {
+        spec.it("are a menu bar, popup menus or buttons, from two settings") callback {
+            s = settings.new()
+            spec.assert_str_eq(settings.style(s), "popups", "as they start: labels that open menus")
+            spec.assert_str_eq(settings.styles(), "bar popups buttons", "the three, in the order offered")
+            spec.assert_true(settings.set_style(s, "buttons"), "buttons")
+            spec.assert_str_eq("${settings.style(s)} ${settings.get(s, "menu-bar")} ${settings.get(s, "popups")}", "buttons false false", "no bar, no popups")
+            spec.assert_true(settings.set_style(s, "bar"), "a bar")
+            spec.assert_str_eq("${settings.style(s)} ${settings.get(s, "popups")}", "bar false", "a bar, and what there was without one is remembered")
+            settings.set(s, "menu-bar", false)
+            spec.assert_str_eq(settings.style(s), "buttons", "so turning the bar off alone goes back to it")
+            spec.assert_true(settings.set_style(s, "popups"), "popups")
+            spec.assert_str_eq(settings.style(s), "popups", "chosen")
+            spec.assert_false(settings.set_style(s, "ribbon"), "there is no fourth")
+            spec.assert_str_eq(settings.style(s), "popups", "and nothing changes")
+            spec.assert_str_eq("${settings.style_label("bar")}|${settings.style_label("popups")}|${settings.style_label("buttons")}|${settings.style_label("x")}", "Menu bar|Popup menus|Buttons|", "as a person reads them")
+            t = settings.new()
+            spec.assert_eq(settings.parse(t, "menu-bar=no\n"), 0, "a file from before there were popups")
+            spec.assert_str_eq(settings.style(t), "popups", "reads as popups")
+            spec.assert_eq(settings.parse(t, "popups=no\n"), 0, "the buttons, asked for")
+            spec.assert_str_eq(settings.style(t), "buttons", "are kept")
+            settings.free(s)
+            settings.free(t)
+        }
+    }
     spec.describe(fw, "settings") {
         spec.it("start as buttons, corner to corner, ids shown, and are written as text") callback {
             s = settings.new()
-            spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")} ${settings.get(s, "touch")}", "false false true false", "as they start")
-            spec.assert_str_eq(settings.text(s), "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=no\ncentred=no\nids=yes\ntouch=no\n", "as text")
+            spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")} ${settings.get(s, "touch")} ${settings.get(s, "popups")}", "false false true false true", "as they start")
+            spec.assert_str_eq(settings.text(s), "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=no\npopups=yes\ncentred=no\nids=yes\ntouch=no\n", "as text")
             spec.assert_true(settings.set(s, "menu-bar", true), "set one")
             spec.assert_false(settings.set(s, "colour", true), "not one there is not")
             spec.assert_false(settings.get(s, "colour"), "which reads as off")

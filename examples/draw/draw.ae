@@ -104,6 +104,8 @@ struct App {
     tree_from: int  // the row the drag began on
     tree_over: int  // the row it is over, and which part of it
     tree_zone: int
+    bar: int        // the menu bar, attached while the setting says so
+    menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
     popup_of: string
     sheet: int      // the open properties overlay, 0 for none
@@ -489,6 +491,19 @@ open_popup(app: *App, menu: string, anchor: ui.Widget) {
     app.popup_of = string.copy(menu)
 }
 
+// Show the menus as the setting says, now: the menu bar on and the row of
+// menu buttons hidden, or the bar off and the row shown.
+show_menus(app: *App) {
+    close_popup(app)
+    if settings.get(app.settings, "menu-bar") {
+        ui.set_hidden(app.menu_row, 1)
+        ui.attach_menu_bar(0, app.bar)
+    } else {
+        ui.detach_menu_bar(0)
+        ui.set_hidden(app.menu_row, 0)
+    }
+}
+
 // ---- every command, by name ---------------------------------------------------
 
 // Make the selected objects' strokes `by` wider.
@@ -557,9 +572,11 @@ perform(app: *App, cmd: string) {
     }
     else if cmd == "set:menu-bar" {
         why = flip_setting(app, "menu-bar")
-        if why == "" && settings.get(app.settings, "menu-bar") { why = "A menu bar from the next start." }
-        else if why == "" { why = "Buttons, not a menu bar, from the next start." }
+        show_menus(app)
+        if why == "" && settings.get(app.settings, "menu-bar") { why = "The menus are a menu bar." }
+        else if why == "" { why = "The menus are buttons." }
     }
+    else if string.starts_with(cmd, "dash:") == 1 { why = edit.style(d, "dash", menus.dash_of(cmd)) }
     else if string.starts_with(cmd, "target:") == 1 { app.target = rest_of(cmd) }
     else if string.starts_with(cmd, "fill:") == 1 { why = edit.style(d, app.target, rest_of(cmd)) }
     else if cmd == "thinner" { why = widen(app, -1.0) }
@@ -687,6 +704,8 @@ main() {
     app.tree_from = 0
     app.tree_over = -1
     app.tree_zone = 0
+    app.bar = 0
+    app.menu_row = ui.NO_WIDGET
     app.popup = 0
     app.popup_of = ""
     app.sheet = 0
@@ -735,22 +754,21 @@ main() {
     with_bar = settings.get(app.settings, "menu-bar")
     ui.window("Draw", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 190) {
         ui.vstack(4) {
-            // What a menu classically holds: a menu bar when the setting
-            // says so (attached below), otherwise a button a menu, each
-            // opening its commands as a rectangle of buttons.
-            if !with_bar {
-                ui.hstack(4) {
-                    // Each button is its popup's anchor; a state holds the
-                    // handle, since the closure is made before the button is.
-                    file_menu = ui.ui_state_i(0)
-                    ui.ui_set_i(file_menu, ui.btn("File") callback { open_popup(app, "File", ui.ui_get_i(file_menu) as ui.Widget) } as int)
-                    edit_menu = ui.ui_state_i(0)
-                    ui.ui_set_i(edit_menu, ui.btn("Edit") callback { open_popup(app, "Edit", ui.ui_get_i(edit_menu) as ui.Widget) } as int)
-                    arrange_menu = ui.ui_state_i(0)
-                    ui.ui_set_i(arrange_menu, ui.btn("Arrange") callback { open_popup(app, "Arrange", ui.ui_get_i(arrange_menu) as ui.Widget) } as int)
-                    view_menu = ui.ui_state_i(0)
-                    ui.ui_set_i(view_menu, ui.btn("View") callback { open_popup(app, "View", ui.ui_get_i(view_menu) as ui.Widget) } as int)
-                }
+            // What a menu classically holds: a menu bar while the setting
+            // says so (made below; show_menus switches at once), otherwise
+            // this row, a button a menu, each opening its commands as a
+            // rectangle of buttons.
+            app.menu_row = ui.hstack(4) {
+                // Each button is its popup's anchor; a state holds the
+                // handle, since the closure is made before the button is.
+                file_menu = ui.ui_state_i(0)
+                ui.ui_set_i(file_menu, ui.btn("File") callback { open_popup(app, "File", ui.ui_get_i(file_menu) as ui.Widget) } as int)
+                edit_menu = ui.ui_state_i(0)
+                ui.ui_set_i(edit_menu, ui.btn("Edit") callback { open_popup(app, "Edit", ui.ui_get_i(edit_menu) as ui.Widget) } as int)
+                arrange_menu = ui.ui_state_i(0)
+                ui.ui_set_i(arrange_menu, ui.btn("Arrange") callback { open_popup(app, "Arrange", ui.ui_get_i(arrange_menu) as ui.Widget) } as int)
+                view_menu = ui.ui_state_i(0)
+                ui.ui_set_i(view_menu, ui.btn("View") callback { open_popup(app, "View", ui.ui_get_i(view_menu) as ui.Widget) } as int)
             }
             // The icon strip: one AeVG scene, a cell a command.
             live.vg(vg.view_box(0.0, 0.0, STRIP_W * 1.0, menus.CELL * 2.0), STRIP_W, (menus.CELL * 2.0) as int) {
@@ -916,29 +934,26 @@ main() {
             ui.text_truncate(app.status, "tail")
         }
 
+        // The menu bar is always made, and attached while the setting says so.
+        bar = ui.menu_bar()
+        app.bar = bar
+        names = string.split(menus.menus(), " ")
+        for (m = 0; m < string.string_array_size(names); m++) {
+            title = string.copy(string.string_array_get(names, m))
+            one = ui.menu(title)
+            parts = string.split(menus.items(title), " ")
+            for (i = 0; i < string.string_array_size(parts); i++) {
+                cmd = string.copy(string.string_array_get(parts, i))
+                if cmd == "-" { ui.menu_separator(one) }
+                else if cmd != "" { menu_command(app, one, cmd) }
+            }
+            string.string_array_free(parts)
+            ui.menu_bar_add(bar, one)
+        }
+        string.string_array_free(names)
         if with_bar {
-            bar = ui.menu_bar()
-            names = string.split(menus.menus(), " ")
-            for (m = 0; m < string.string_array_size(names); m++) {
-                title = string.copy(string.string_array_get(names, m))
-                one = ui.menu(title)
-                parts = string.split(menus.items(title), " ")
-                for (i = 0; i < string.string_array_size(parts); i++) {
-                    cmd = string.copy(string.string_array_get(parts, i))
-                    if cmd == "-" { ui.menu_separator(one) }
-                    else if cmd != "" { menu_command(app, one, cmd) }
-                }
-                string.string_array_free(parts)
-                ui.menu_bar_add(bar, one)
-            }
-            string.string_array_free(names)
             ui.attach_menu_bar(0, bar)
-            // Win32 attaches to an application that exists, and inside
-            // this block none does yet: there the bar goes on the window
-            // once it is up. (GTK and AppKit take the call above.)
-            if os.platform() == "windows" {
-                ui.timer_once(1) callback { ui.attach_menu_bar_to_window(1, bar) }
-            }
+            ui.set_hidden(app.menu_row, 1)
         }
 
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }

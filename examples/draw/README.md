@@ -32,7 +32,7 @@ the status line names the cell the pointer is over.
 | Row | Cells |
 |---|---|
 | Tools and the selection | Select; square, circle, triangle, diamond, rect, ellipse; line, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
-| Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; connectors straight or right-angled. |
+| Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
 does: Open, Save, Save as, Export; undo, redo, delete, duplicate, select
@@ -49,7 +49,7 @@ lines in `settings.txt` in Draw's data folder (`~/.local/share/Draw`,
 
 | Setting | When it is on |
 |---|---|
-| `menu-bar` | The menus are a menu bar. It takes effect at the next start. |
+| `menu-bar` | The menus are a menu bar. It switches at once. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
 | `ids` | Each object's number is shown on the canvas. |
 
@@ -173,7 +173,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
 | `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
 | `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -294,7 +294,7 @@ Left out, and said on stderr and the status line: what cannot be placed
 (an `<image>` with no size, a `<use>` of nothing) and text on a path.
 A paint that is neither a colour nor a gradient (`hsl()`, a system
 colour) is painted grey, and said. Stroke
-dashes, caps and joins, fill rules and fonts are not kept on shapes that
+caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
 kept whole. An image AeVG cannot draw (a file beside the SVG, say) shows
 nothing in Draw and is still saved. A text's box is estimated, since the
@@ -317,15 +317,13 @@ triangle 300 100 50
 
 ## Limits
 
-Not in this version: freehand drawing, dashed strokes (AeVG has none
-yet; see docs/aether-issues.md), dragging the page with the pointer (the
-wheel pushes it), making a
+Not in this version: freehand drawing, dragging the page with the
+pointer (the wheel pushes it), making a
 gradient or placing an image in Draw (those in an opened SVG are kept
 whole), and layers by name (the back-to-front order and groups stand in).
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
-keyboard or a screen reader reaches: the menus and shortcuts are. The
-menu-bar setting takes effect at the next start. The Objects table shows
+keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table shows
 names and labels and does not edit them (the properties overlay does),
 and a row is dragged one at a time. Connectors join the middle of a side
 or the edge facing the other shape, not any point along a side, and take
@@ -338,7 +336,7 @@ reads 0.
 `make draw` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another). It is the only part of RexxAE
 that does. `import ui` brings aether-ui's native backend for this OS with
-it (aether-ui fa1223f9 or later, on Aether 0.1007.0 or later), so the build
+it (aether-ui eb17c47 or later, on Aether 0.1007.0 or later), so the build
 is one `ae build draw.ae --lib <aether-ui>`, with no backend files or flags.
 
 - [tests/test_draw_doc.ae](../../tests/test_draw_doc.ae): the drawing and

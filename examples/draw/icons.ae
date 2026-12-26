@@ -112,7 +112,7 @@ kind(node: ptr, a: *At, name: string) -> bool {
 // Whether there is an icon for a command, or for a kind of object.
 known(name: string) -> bool {
     if string.starts_with(name, "fill:") == 1 || string.starts_with(name, "tool:") == 1 { return true }
-    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both route:straight route:elbow ", " ${name} ") >= 0
+    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both dash:solid dash:dashed dash:dotted route:straight route:elbow ", " ${name} ") >= 0
 }
 
 // Draw one icon with its left and top at (x, y), `size` across. `name` is
@@ -167,6 +167,13 @@ draw(node: ptr, name: string, x: float, y: float, size: float) {
         line(node, a, "M ${p(a, 5.0, 12.0)} L ${p(a, 19.0, 12.0)}", INK, 1.8)
         if ends == "end" || ends == "both" { head(node, a, 22.0, 12.0, 1.0) }
         if ends == "start" || ends == "both" { head(node, a, 2.0, 12.0, -1.0) }
+    }
+    else if string.starts_with(what, "dash:") == 1 {
+        e = vg.path(node, "M ${p(a, 3.0, 12.0)} L ${p(a, 21.0, 12.0)}")
+        vg.fill(e, "none")
+        vg.stroke(e, INK, 2.4 * a.s)
+        if what == "dash:dashed" { vg.dash(e, "${5.0 * a.s} ${3.0 * a.s}") }
+        if what == "dash:dotted" { vg.dash(e, "${1.6 * a.s} ${2.6 * a.s}") }
     }
     else if what == "route:straight" { line(node, a, "M ${p(a, 4.0, 19.0)} L ${p(a, 20.0, 5.0)}", INK, 1.8) }
     else if what == "route:elbow" { line(node, a, "M ${p(a, 4.0, 19.0)} L ${p(a, 12.0, 19.0)} L ${p(a, 12.0, 5.0)} L ${p(a, 20.0, 5.0)}", INK, 1.8) }

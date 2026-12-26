@@ -8,7 +8,7 @@
 // `arrow:both`, `set:centred`.
 import std.string
 
-exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, CELL, GAP)
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, dash_of, CELL, GAP)
 
 const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
@@ -41,6 +41,13 @@ for_key(key: string, shift: bool) -> string {
     if key == "Down" { return "nudge:0:${step}" }
     if key == "Escape" { return "select-none" }
     return ""
+}
+
+// The dash pattern a dash: command sets.
+dash_of(cmd: string) -> string {
+    if cmd == "dash:dashed" { return "8 5" }
+    if cmd == "dash:dotted" { return "2 4" }
+    return "none"
 }
 
 // What a command is called, on a menu item, a button or a hint.
@@ -77,7 +84,7 @@ label(cmd: string) -> string {
     if cmd == "zoom-in" { return "Larger" }
     if cmd == "fit" { return "Fit the page" }
     if cmd == "set:centred" { return "Draw shapes from their centre" }
-    if cmd == "set:menu-bar" { return "Use a menu bar (from the next start)" }
+    if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "target:fill" { return "Colours set the fill" }
     if cmd == "target:stroke" { return "Colours set the stroke" }
     if cmd == "thinner" { return "Thinner stroke" }
@@ -86,6 +93,9 @@ label(cmd: string) -> string {
     if cmd == "arrow:end" { return "Arrow at the end -->" }
     if cmd == "arrow:start" { return "Arrow at the start <--" }
     if cmd == "arrow:both" { return "Arrows at both ends <-->" }
+    if cmd == "dash:solid" { return "Solid stroke" }
+    if cmd == "dash:dashed" { return "Dashed stroke" }
+    if cmd == "dash:dotted" { return "Dotted stroke" }
     if cmd == "route:straight" { return "Straight connectors" }
     if cmd == "route:elbow" { return "Right-angled connectors" }
     if string.starts_with(cmd, "tool:") == 1 {
@@ -115,7 +125,7 @@ strip(row: int) -> string {
         return "tool:select tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
     }
     if row == 1 {
-        return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | route:straight route:elbow"
+        return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | dash:solid dash:dashed dash:dotted | route:straight route:elbow"
     }
     return ""
 }

@@ -149,6 +149,17 @@ def tree(what, row, part=0.5, x=100.0, mods=0):
     px, py = scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
     return canvas(TREE, what, px, py, mods)
 
+def menu_buttons_shown():
+    # Whether the row of menu buttons is showing: its own visibility, which
+    # a window that is never mapped still reports.
+    ws = widgets()
+    row = [w for w in ws if w["type"] == "button" and w["text"] == "File"][0]["parent"]
+    return [w for w in ws if w["id"] == row][0]["visible"]
+
+def bar_shown():
+    # The menu bar the window shows now, as the toolkit has it: 0 for none.
+    return json.loads(get("/menubar?window=1"))["bar"]
+
 def status():
     return [w["text"] for w in widgets() if w["type"] == "text" and " shapes" in w["text"]][0]
 
@@ -188,6 +199,7 @@ def done(last=None):
         print(last)
 PY
 export DRAW_SRC="$HERE/examples/draw"
+export DRAW_SETTINGS="$SETTINGS"
 export PYTHONPATH="$WORK"
 
 start "$WORK/pic.svg"
@@ -260,6 +272,10 @@ do("arrow:none")
 check("a plain line has none", 'data-arrow="none"' in file(), True)
 do("arrow:end")
 check("--> at the end only", 'data-arrow="end"' in file(), True)
+do("dash:dashed")
+check("the dashed cell dashes its stroke", 'stroke-dasharray="8 5"' in file(), True)
+do("dash:solid")
+check("and the solid cell takes the dashes away", "stroke-dasharray" in file(), False)
 do("route:elbow")
 check("and the elbow cell turns the connector square", 'data-route="elbow"' in file(), True)
 do("route:straight")
@@ -478,8 +494,10 @@ answer("save", kept); do("save-as", "Save as...")
 out = read("kept-out.svg") or ""
 check("saved, it is a nested <svg> with its gradient, moved to where it was put",
       ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
-do("set:menu-bar", "Use a menu bar (from the next start)")
-check("the menu bar setting is kept for the next start, and says so", "A menu bar from the next start." in status(), True)
+check("before the setting, the window shows no menu bar, and the menu buttons", (bar_shown(), menu_buttons_shown()), (0, True))
+do("set:menu-bar", "Use a menu bar")
+check("the menu bar setting takes effect at once: the bar is on, the menu buttons hidden, and it is kept",
+      ("The menus are a menu bar." in status(), bar_shown() != 0, menu_buttons_shown(), "menu-bar=yes" in open(os.environ["DRAW_SETTINGS"]).read()), (True, True, False, True))
 done()
 PY
 [ $? -eq 0 ] || exit 1
@@ -492,7 +510,7 @@ import json, sys
 from drive import *
 up()
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
-check("with a menu bar there are no menu buttons", [b for b in buttons() if b in MENUS], [])
+check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
 bar = json.loads(get("/menus"))
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the four menus, each with its commands",
@@ -507,8 +525,12 @@ do("tool:square"); click(600, 400)
 check("the icon strip is there either way", "3 shapes, not saved" in status(), True)
 post("/menu/%d/activate?label=Undo" % edit["handle"])
 check("a menu item does what its button did", status().split(": ")[1].startswith("2 shapes"), True)
-post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar (from the next start)")))
-check("and the setting can be turned back from the menu", ("menu-bar=no" in open(sys.argv[1]).read(), "Buttons, not a menu bar" in status()), (True, True))
+post("/menu/%d/activate?label=%s" % (view["handle"], urllib.parse.quote("Use a menu bar")))
+check("and the setting is turned back from the menu, at once: the buttons are back",
+      ("menu-bar=no" in open(sys.argv[1]).read(), "The menus are buttons." in status(), bar_shown(), menu_buttons_shown()), (True, True, 0, True))
+press("Edit")
+check("and they open their rectangles of buttons again", "Undo" in buttons(), True)
+press("Edit")
 post("/window/key?combo=%s" % urllib.parse.quote("Primary+Shift+M"))
 check("and by a key, for a window whose menu bar does not show", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 done("all passed: Draw's window, through aether-ui's test driver")

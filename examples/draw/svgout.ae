@@ -36,6 +36,7 @@ n(v: float) -> string { return geom.num(v) }
 // The paint attributes every drawn object carries.
 paint(s: ptr) -> string {
     out = " fill=\"${doc.s_fill(s)}\" stroke=\"${doc.s_stroke(s)}\" stroke-width=\"${n(doc.s_width(s))}\""
+    if doc.s_dash(s) != "" { out = "${out} stroke-dasharray=\"${doc.s_dash(s)}\"" }
     if doc.s_opacity(s) != 1.0 { out = "${out} opacity=\"${n(doc.s_opacity(s))}\"" }
     return out
 }

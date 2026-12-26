@@ -14,7 +14,8 @@
 //   g                             a group, when it holds two objects or more
 //   transform, on any of them     moved, scaled and turned shapes stay
 //                                 shapes; a skew makes a shape a path
-//   fill stroke stroke-width opacity, as attributes or in style="..."
+//   fill stroke stroke-width stroke-dasharray opacity, as attributes or in
+//   style="..."
 //
 // What the drawing has no words for is kept whole instead, as an svg
 // object that can be moved, sized, turned and ordered but not edited
@@ -63,6 +64,7 @@ struct Ctx {
     fill_as: string   // the fill and stroke as the file wrote them: a
     stroke_as: string // gradient's url(#id), which `fill` cannot hold
     width: float
+    dash: string      // stroke-dasharray, as written: "" for none
     opacity: float
     font: float
 }
@@ -206,6 +208,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     c.fill_as = from.fill_as
     c.stroke_as = from.stroke_as
     c.width = from.width
+    c.dash = from.dash
     c.opacity = from.opacity
     c.font = from.font
     if attr(node, "fill") != "" {
@@ -217,6 +220,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
         c.stroke_as = string.copy(attr(node, "stroke"))
     }
     c.width = number(node, "stroke-width", c.width)
+    if attr(node, "stroke-dasharray") != "" { c.dash = string.copy(attr(node, "stroke-dasharray")) }
     c.opacity = c.opacity * number(node, "opacity", 1.0)
     if attr(node, "font-size") != "" { c.font = utils.parse_font_size(attr(node, "font-size")) }
     return c
@@ -243,6 +247,18 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     doc.set_prop(L.d, id, "stroke", c.stroke)
     doc.set_prop(L.d, id, "width", geom.num(width))
     doc.set_prop(L.d, id, "opacity", geom.num(opacity))
+    // Dashes are lengths on the page, so they scale as the stroke does.
+    pattern, dashed = doc.dash_ok(c.dash)
+    if dashed && pattern != "" {
+        parts = string.split(pattern, " ")
+        scaled = ""
+        for (i = 0; i < string.string_array_size(parts); i++) {
+            v, _e = string.to_float(string.string_array_get(parts, i))
+            scaled = "${scaled}${geom.num(v * scale_of(c.m))} "
+        }
+        string.string_array_free(parts)
+        doc.set_prop(L.d, id, "dash", string.trim(scaled))
+    }
     label = plain(parser.node_attr(node, "data-label"))
     if label != "" { doc.set_prop(L.d, id, "text", label) }
     arrow = parser.node_attr(node, "data-arrow")
@@ -277,16 +293,10 @@ before(a: string, b: string) -> bool {
     return la < lb
 }
 
-// An element and everything in it, written out again. A <use> with both
-// a transform and an x or y is written with the transform on a <g> around
-// it: SVG applies the transform outside the move to (x, y), and AeVG's
-// loader (25f41a2) applies them the other way round when both are on the
-// <use>. Written this way every reader agrees.
+// An element and everything in it, written out again.
 markup_of(node: ptr) -> string {
     tag = parser.node_tag(node)
     if tag == "" { return "" }
-    split = tag == "use" && parser.node_attr(node, "transform") != "" &&
-        (number(node, "x", 0.0) != 0.0 || number(node, "y", 0.0) != 0.0)
     out = "<${tag}"
     attrs = parser.node_attrs(node)
     names, kerr = map.keys(attrs)
@@ -301,16 +311,15 @@ markup_of(node: ptr) -> string {
                 name = map.keys_get(names, k)
                 if before(last, name) && (next == "" || before(name, next)) { next = name }
             }
-            if !(split && next == "transform") { out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\"" }
+            out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\""
             last = next
         }
         map.map_keys_free(names)
     }
     inner = parser.node_text(node)
     for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
-    if inner == "" { out = "${out}/>" } else { out = "${out}>${inner}</${tag}>" }
-    if split { return "<g transform=\"${quoted(parser.node_attr(node, "transform"))}\">${out}</g>" }
-    return out
+    if inner == "" { return "${out}/>" }
+    return "${out}>${inner}</${tag}>"
 }
 
 // Whether a tag defines something others refer to, and draws nothing itself.
@@ -901,6 +910,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     top.fill_as = "#000000"
     top.stroke_as = "none"
     top.width = 1.0
+    top.dash = ""
     top.opacity = 1.0
     top.font = 16.0
     top.above = null

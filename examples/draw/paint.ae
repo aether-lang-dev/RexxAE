@@ -34,11 +34,27 @@ at(v: *View, x: float, y: float) -> string {
     return "${rx * v.zoom + v.dx} ${ry * v.zoom + v.dy}"
 }
 
+// A dash pattern with every length times `zoom`: the path it goes on is
+// already in canvas units.
+zoomed(pattern: string, zoom: float) -> string {
+    parts = string.split(pattern, " ")
+    out = ""
+    for (i = 0; i < string.string_array_size(parts); i++) {
+        v, err = string.to_float(string.string_array_get(parts, i))
+        if err == "" { out = "${out}${v * zoom} " }
+    }
+    string.string_array_free(parts)
+    return string.trim(out)
+}
+
 // Fill and stroke a path as the object `s` is painted.
 ink(node: ptr, s: ptr, v: *View, d: string) {
     p = vg.path(node, d)
     if doc.s_fill(s) == "none" { vg.fill(p, "none") } else { vg.fill(p, doc.s_fill(s)) }
-    if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 { vg.stroke(p, doc.s_stroke(s), doc.s_width(s) * v.zoom) }
+    if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 {
+        vg.stroke(p, doc.s_stroke(s), doc.s_width(s) * v.zoom)
+        if doc.s_dash(s) != "" { vg.dash(p, zoomed(doc.s_dash(s), v.zoom)) }
+    }
     if doc.s_opacity(s) != 1.0 { vg.opacity(p, doc.s_opacity(s)) }
 }
 

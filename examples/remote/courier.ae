@@ -4,8 +4,8 @@
 // "key", readable by this user only, the key made fresh at each launch.
 // sae listens at the port its bus's name stands for; `rexx` reads the file
 // for the key (AUTH "courier:Spraedsheet") and checks it names that port.
-// `rexx at NAME FILE` still finds an application by its name here. Draw
-// writes none: it listens at a port it is given (--port:draw).
+// `rexx at NAME FILE` still finds an application by its name here. Vaector
+// writes none: it listens at a port it is given (--port:vaector).
 import std.fs
 import std.json
 import std.os

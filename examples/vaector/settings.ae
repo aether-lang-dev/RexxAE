@@ -1,6 +1,6 @@
-// Draw's settings: how the window is laid out and how the pointer draws,
+// Vaector's settings: how the window is laid out and how the pointer draws,
 // kept between runs as lines of text, `key=yes` or `key=no`. Nothing here
-// knows where they are kept; the application (draw.ae) reads and writes
+// knows where they are kept; the application (vaector.ae) reads and writes
 // the file.
 //
 //   menu-bar   File, Edit, Arrange and View are a menu bar; otherwise each
@@ -88,5 +88,5 @@ word(on: bool) -> string {
 // The settings as the text parse reads.
 text(settings: ptr) -> string {
     s = settings as *Settings
-    return "# Draw's settings; see examples/draw/README.md\nmenu-bar=${word(s.menu_bar)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\n"
+    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\n"
 }

@@ -1,6 +1,6 @@
 // The drawing: a diagram of shapes, lines, text, connectors and groups on a
 // page. Its state is one value the host owns and passes in; nothing here
-// knows about windows, sockets, files, SVG or Rexx. The window (draw.ae),
+// knows about windows, sockets, files, SVG or Rexx. The window (vaector.ae),
 // the command language Rexx speaks (command.ae), the SVG writer and reader
 // (svgout.ae, svgin.ae) and the painter (paint.ae) all read and change it
 // only through these functions.
@@ -23,7 +23,7 @@ import std.floatarr
 import std.intarr
 import std.list
 import std.string
-import examples.draw.geom
+import examples.vaector.geom
 
 exports(new, free, clear, version, page_w, page_h, set_page,
     count, count_kind, nth, shape, has, kind_known, kinds_text,
@@ -2343,7 +2343,7 @@ shape_json(doc: ptr, id: int) -> string {
 }
 
 // ---- the plain text file ----------------------------------------------------
-// The format Draw had before it wrote SVG, still read and written for a
+// The format Vaector had before it wrote SVG, still read and written for a
 // file not named .svg: one shape a line, back to front, KIND X Y SIZE (the
 // centre, then the size), for squares, circles, triangles and diamonds
 // only. Blank lines and lines starting with # are ignored.

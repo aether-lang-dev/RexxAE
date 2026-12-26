@@ -1,5 +1,5 @@
 // Where the page is on the canvas: how far it is zoomed and where it has
-// been pushed to. The window (draw.ae) keeps one of these, asks it where
+// been pushed to. The window (vaector.ae) keeps one of these, asks it where
 // to paint, and tells it about the wheel, a pinch and the zoom commands.
 // Nothing here knows about windows.
 //

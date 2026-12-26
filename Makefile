@@ -31,7 +31,7 @@
 # 0.985.0 (2026-12-13) is a tracking move again: no new primitive needed.
 # 0.1002.0 (2026-12-19) moves the floor: PORT_FOR lowers with std.unicode.lower
 # (utf8proc 2.12.0, Unicode 18), first shipped in this release.
-# 0.1007.0 (2026-12-20) moves the floor for Draw alone: aether-ui fa1223f9's
+# 0.1007.0 (2026-12-20) moves the floor for Vaector alone: aether-ui fa1223f9's
 # `import ui` declares its backend per `when target.platform`, first in this
 # release, and aether-ui now refuses anything older. The engine needs nothing new.
 # 0.1020.0 (2026-12-23) is a tracking move again: no new primitive needed, no source change.
@@ -241,7 +241,7 @@ memcheck: all spec build/test_containment build/test_containment_shared build/te
 clean:
 	rm -rf build
 
-# The drawing example (examples/draw): an aether-ui window that Rexx scripts,
+# The drawing example (examples/vaector): an aether-ui window that Rexx scripts,
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
@@ -249,39 +249,39 @@ clean:
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
-.PHONY: draw
+.PHONY: vaector
 UI_DIR ?= $(abspath ../aether-ui)
 UI_ROOT = $(abspath $(UI_DIR))
-DRAW_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
-DRAW_SRC := $(wildcard examples/draw/*.ae) $(wildcard examples/remote/*.ae)
-draw: build/draw/draw
+VAECTOR_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
+VAECTOR_SRC := $(wildcard examples/vaector/*.ae) $(wildcard examples/remote/*.ae)
+vaector: build/vaector/vaector
 
-build/draw:
+build/vaector:
 	mkdir -p $@
 
-build/draw/draw: $(DRAW_SRC) $(LIB) | build/draw
+build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
 	@test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
-	$(AE) build examples/draw/draw.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
-		$(DRAW_DRIVER) -o $(abspath $@)
+	$(AE) build examples/vaector/vaector.ae --lib $(abspath .) --lib $(abspath build) --lib $(UI_ROOT) \
+		$(VAECTOR_DRIVER) -o $(abspath $@)
 
 
-# The remote example: Draw (examples/draw), an aether-ui application
+# The remote example: Vaector (examples/vaector), an aether-ui application
 # embedding the compiled library, listening at a port with a key, and
-# build/rexx in other processes: `rexx send --port:draw ...` sends it Rexx
+# build/rexx in other processes: `rexx send --port:vaector ...` sends it Rexx
 # over a sealed wire, and `rexx SCRIPT` runs a script on RexxAE that names
-# what it reaches (ADDRESS "port:draw" AUTH "draw" AS DRAW). Not part of
+# what it reaches (ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR). Not part of
 # `make test`; `make remote-test`
 # runs the specs, which need no aether-ui, and then the processes
-# (tools/test_remote.sh), with Draw headless.
-.PHONY: remote remote-test remote-sheet-test draw-window-test
+# (tools/test_remote.sh), with Vaector headless.
+.PHONY: remote remote-test remote-sheet-test vaector-window-test
 # The drawing without its window: what the remote session and the specs
 # use, none of which needs aether-ui.
-DRAW_PURE := examples/draw/doc.ae examples/draw/geom.ae examples/draw/command.ae examples/draw/svgout.ae
-REMOTE_SRC := $(wildcard examples/remote/*.ae) $(DRAW_PURE)
+VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/svgout.ae
+REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-DRAW_SPECS := build/remote/test_draw_doc build/remote/test_draw_pointer build/remote/test_draw_panels build/remote/test_draw_svg build/remote/test_draw_paint build/remote/test_draw_icons
-remote: build/draw/draw build/rexx build/remote/test_remote $(DRAW_SPECS)
+VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
+remote: build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
 	mkdir -p $@
@@ -292,52 +292,52 @@ build/rexx: examples/remote/rexx.ae $(REMOTE_SRC) $(LIB)
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
 
-build/remote/test_draw_doc: tests/test_draw_doc.ae $(DRAW_PURE) | build/remote
+build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
 
-build/remote/test_draw_pointer: tests/test_draw_pointer.ae $(DRAW_PURE) examples/draw/pointer.ae examples/draw/edit.ae | build/remote
+build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/edit.ae | build/remote
 	$(AE) build $< -o $@
 
-build/remote/test_draw_svg: tests/test_draw_svg.ae $(DRAW_PURE) examples/draw/svgin.ae | build/remote
+build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) examples/vaector/svgin.ae | build/remote
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) -o $@
 
 # AeVG with no toolkit linked wants its text-metrics stub.
-build/remote/test_draw_paint: tests/test_draw_paint.ae $(DRAW_PURE) examples/draw/paint.ae | build/remote
+build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae | build/remote
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
-build/remote/test_draw_panels: tests/test_draw_panels.ae $(DRAW_PURE) examples/draw/settings.ae examples/draw/props.ae examples/draw/outline.ae examples/draw/viewport.ae examples/draw/picture.ae | build/remote
+build/remote/test_vaector_panels: tests/test_vaector_panels.ae $(VAECTOR_PURE) examples/vaector/settings.ae examples/vaector/props.ae examples/vaector/outline.ae examples/vaector/viewport.ae examples/vaector/picture.ae | build/remote
 	$(AE) build $< -o $@
 
-build/remote/test_draw_icons: tests/test_draw_icons.ae $(DRAW_PURE) examples/draw/menus.ae examples/draw/icons.ae examples/draw/outline.ae examples/draw/treeview.ae | build/remote
+build/remote/test_vaector_icons: tests/test_vaector_icons.ae $(VAECTOR_PURE) examples/vaector/menus.ae examples/vaector/icons.ae examples/vaector/outline.ae examples/vaector/treeview.ae | build/remote
 	@test -f $(UI_ROOT)/vg/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }
 	$(AE) build $< --lib $(abspath .) --lib $(UI_ROOT) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
 remote-test: remote
-	./build/remote/test_draw_doc
-	./build/remote/test_draw_pointer
-	./build/remote/test_draw_panels
-	./build/remote/test_draw_svg
-	./build/remote/test_draw_paint
-	./build/remote/test_draw_icons
+	./build/remote/test_vaector_doc
+	./build/remote/test_vaector_pointer
+	./build/remote/test_vaector_panels
+	./build/remote/test_vaector_svg
+	./build/remote/test_vaector_paint
+	./build/remote/test_vaector_icons
 	./build/remote/test_remote
-	sh tools/test_remote.sh build/rexx build/draw/draw
+	sh tools/test_remote.sh build/rexx build/vaector/vaector
 
 # The window itself, through aether-ui's test driver: buttons pressed, shapes
-# dragged, the saved SVG read back. Rebuilds Draw with the driver compiled
+# dragged, the saved SVG read back. Rebuilds Vaector with the driver compiled
 # in. On Linux it needs xvfb-run; on macOS and Windows the window shows on
 # the desktop while it runs. Needs python3; exits 3 without.
-draw-window-test: build/rexx
-	$(MAKE) -B build/draw/draw AETHER_UI_WITH_DRIVER=1
-	sh tools/test_draw_window.sh build/draw/draw
+vaector-window-test: build/rexx
+	$(MAKE) -B build/vaector/vaector AETHER_UI_WITH_DRIVER=1
+	sh tools/test_vaector_window.sh build/vaector/vaector
 
 # rexx reaching Spraedsheet, a sae application, at its port with the key
-# from its courier file, and Draw beside it at its port. Needs a built sae and a spraedsheet checkout (SAE_DIR,
+# from its courier file, and Vaector beside it at its port. Needs a built sae and a spraedsheet checkout (SAE_DIR,
 # SPRAEDSHEET_DIR; default beside this one). Exits 3, not 0, when they are
 # missing.
 remote-sheet-test: remote
-	sh tools/test_remote_sheet.sh build/rexx build/draw/draw
+	sh tools/test_remote_sheet.sh build/rexx build/vaector/vaector
 
 build/test_require: examples/require/modules.ae
 

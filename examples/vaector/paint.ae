@@ -1,6 +1,6 @@
 // Painting the drawing with AeVG (aether-ui's vector graphics): every
 // object becomes vg shapes on a scene node the caller gives. The same
-// code paints the window's canvas (draw.ae, a live vg scene) and a
+// code paints the window's canvas (vaector.ae, a live vg scene) and a
 // windowless one (vg.offscreen, which the specs read pixels back from).
 // It reads the drawing (doc.ae) and changes nothing.
 //
@@ -11,9 +11,9 @@ import std.floatarr
 import std.map
 import std.string
 import vg
-import examples.draw.doc
-import examples.draw.geom
-import examples.draw.svgout
+import examples.vaector.doc
+import examples.vaector.geom
+import examples.vaector.svgout
 
 exports(picture, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
 
@@ -65,8 +65,8 @@ ink(node: ptr, s: ptr, v: *View, d: string) {
         // the same each time it is painted, so it replaces the one before.
         ax, ay = place(v, x0, y0)
         bx, by = place(v, x1, y1)
-        vg.defs(node, svgout.gradient("draw-fill-${doc.s_id(s)}", ax, ay, bx, by, doc.s_fill(s), to))
-        vg.fill(p, "url(#draw-fill-${doc.s_id(s)})")
+        vg.defs(node, svgout.gradient("vaector-fill-${doc.s_id(s)}", ax, ay, bx, by, doc.s_fill(s), to))
+        vg.fill(p, "url(#vaector-fill-${doc.s_id(s)})")
     }
     else { vg.fill(p, doc.s_fill(s)) }
     if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 {

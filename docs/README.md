@@ -6,7 +6,7 @@ supported toolchains and validation status.
 ## Using RexxAE
 
 - [Console REPL](repl.md): submissions, persistent variables and cancellation.
-- [Draw and the remote wire](../examples/remote/README.md): a drawing
+- [Vaector and the remote wire](../examples/remote/README.md): a drawing
   application that Rexx scripts in-app and from other processes, by name or
   at a port.
 - [Routines](routines.md): CALL, arguments, PROCEDURE and EXPOSE.

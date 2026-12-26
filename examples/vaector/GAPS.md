@@ -1,9 +1,9 @@
-# Draw: gaps
+# Vaector: gaps
 
-What Draw lacks, as a vector diagramming tool that Rexx scripts, and what
+What Vaector lacks, as a vector diagramming tool that Rexx scripts, and what
 of it has not been checked where. Tick an item in the change that closes
 it, and move it to Closed with the pull request; add one when a gap is
-found. [README.md](README.md) says what Draw does; its Limits section keeps
+found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
@@ -16,9 +16,9 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   the estimate.
 - [ ] **The properties overlay on Windows.** It does not paint over the
   canvases there: only a caret shows, though the fields take typing.
-  (aether-issues: "Win32 differences found by Draw's hand checks", as are
+  (aether-issues: "Win32 differences found by Vaector's hand checks", as are
   the next three.)
-- [ ] **A real right click on Windows.** It did nothing; Draw now also
+- [ ] **A real right click on Windows.** It did nothing; Vaector now also
   uses the canvas's own right-click hook, not yet run there.
 - [ ] **Smaller Win32 blemishes:** a popup's buttons not all repainted
   after being covered, a grey line across the canvas with a menu bar, the
@@ -33,7 +33,7 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 - [ ] **Touch under a real finger, properly.** On Paul's Chromebook
   (2026-12-26, aether-ui eb17c47) finger actions "superficially appear to
   work"; the seven checks were not gone through one by one. Since then
-  Draw reads aether-ui 4ca103c's `drag_cancelled()`: the pinch giving up
+  Vaector reads aether-ui 4ca103c's `drag_cancelled()`: the pinch giving up
   the first finger's drag is the one to try again.
 - [ ] **This change on macOS and Windows:** Place an image, pictures
   painted, the right-click hook, typed text kept when the overlay closes,
@@ -42,7 +42,7 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   window there (no Accessibility or Screen Recording grant), so the system
   menu bar, canvas keyboard focus, a trackpad's pan and pinch, a Retina
   display and the nine hand checks are Paul's to do.
-- [ ] **`make draw-window-test` on macOS.** At 6d5385c it failed one
+- [ ] **`make vaector-window-test` on macOS.** At 6d5385c it failed one
   check, the Objects table's height for touch, and so ran 75 of 107 and
   never reached its second and third starts. That check now asks about the
   width; not re-run.
@@ -69,7 +69,7 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
 ## Editing
 
-- [ ] Cut, copy and paste, within Draw and through the clipboard. There is
+- [ ] Cut, copy and paste, within Vaector and through the clipboard. There is
   only duplicate.
 - [ ] Flip and mirror.
 - [ ] A handle on the canvas to turn an object; today it is the Arrange
@@ -111,10 +111,13 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   decision is visible, not as work agreed.
 - [ ] A script told of what the person does (a selection changed, an
   object moved). Scripts run when started and are not called back.
-- [ ] New engine grammar for Draw. Asked about on 2026-12-25 and not
-  answered: only Draw's command language has grown; `src/` is untouched.
+- [ ] New engine grammar for Vaector. Asked about on 2026-12-25 and not
+  answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Renamed from Draw to Vaector: it is an SVG tool, not a painter's
+  (11)
 
 - [x] Place an image; an `<image>` in an opened SVG painted; a drag told
   it was called off; a real right click heard through the canvas's hook;

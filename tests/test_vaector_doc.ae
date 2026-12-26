@@ -1,13 +1,13 @@
-// The drawing example's model (examples/draw/doc.ae) and its command
-// language (examples/draw/command.ae), without a window or Rexx: commands
+// The drawing example's model (examples/vaector/doc.ae) and its command
+// language (examples/vaector/command.ae), without a window or Rexx: commands
 // as ADDRESS sends them, the back-to-front order, groups, connectors,
 // undo, the plain text file, hit-testing. Needs no aether-ui.
 import std.spec
 import std.string
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 import std.floatarr
-import examples.draw.command
+import examples.vaector.command
 
 // What a command answers, as "rc|result|error".
 said(d: ptr, text: string) -> string {
@@ -944,9 +944,9 @@ main() {
             doc.keep_journal(d)
             spec.assert_true(doc.journaling(d), "on")
             doc.note(d, "     1 *-* say 1")
-            doc.note(d, "       <<< Draw: RC 0")
+            doc.note(d, "       <<< Vaector: RC 0")
             said(d, "add square 100 100 40")
-            spec.assert_str_eq(doc.take_journal(d), "     1 *-* say 1\n       <<< Draw: RC 0\n", "the lines, a command adds none")
+            spec.assert_str_eq(doc.take_journal(d), "     1 *-* say 1\n       <<< Vaector: RC 0\n", "the lines, a command adds none")
             spec.assert_str_eq(doc.take_journal(d), "", "taken")
             doc.free(d)
         }

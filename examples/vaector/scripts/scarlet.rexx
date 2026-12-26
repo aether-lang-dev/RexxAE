@@ -2,11 +2,11 @@
    in one pipe: the drawing's shapes, filtered, then each one painted.
 
    Near red: the fill's red channel is 192 or more and its green and blue
-   are 80 or less (out of 255; an alpha channel is ignored). So Draw's own
+   are 80 or less (out of 255; an alpha channel is ignored). So Vaector's own
    Red (#ef4444), red, #f00 and crimson are near red; tomato and coral
    (green 99 and 127: reddish oranges), pink, salmon, and the dark reds
    (darkred, maroon: red under 192) are not. A fill is #rgb, #rrggbb,
-   #rrggbbaa or one of the colour names Draw paints (any other name is
+   #rrggbbaa or one of the colour names Vaector paints (any other name is
    not red); none is no fill at all. Lines, polylines, connectors, text
    and groups are skipped: what colours them is a stroke or a text's
    colour, not a fill. */
@@ -27,7 +27,7 @@ NEAR_RED: PROCEDURE
 SCARLET: PROCEDURE
   PARSE ARG s
   IF s.fill = '#ff2400' THEN RETURN 0
-  ADDRESS DRAW 'set' s.id 'fill #ff2400'
+  ADDRESS VAECTOR 'set' s.id 'fill #ff2400'
   IF RC <> 0 THEN DO
     SAY s.id 'stays' s.fill':' ERRORTEXT
     RETURN 0
@@ -35,7 +35,7 @@ SCARLET: PROCEDURE
   RETURN 1
 
 /* A colour as 'R G B' (0..255 each), or '' when it is none or unknown.
-   The names and values are those of the painter Draw uses (AeVG). */
+   The names and values are those of the painter Vaector uses (AeVG). */
 RGB_OF: PROCEDURE
   PARSE ARG c
   IF LEFT(c, 1) = '#' THEN DO

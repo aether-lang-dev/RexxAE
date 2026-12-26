@@ -21,12 +21,12 @@
 //   text       a click places a text to be reworded
 //   connect    drag from one object to another: a connector joins them
 //
-// Positions are on the page; the window (draw.ae) converts from its canvas
+// Positions are on the page; the window (vaector.ae) converts from its canvas
 // and paints. Nothing here knows about windows.
 import std.floatarr
 import std.intarr
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 
 exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy, double,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,

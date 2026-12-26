@@ -1,13 +1,13 @@
-// The drawing example's gestures (examples/draw/pointer.ae) and its
-// buttons' actions (examples/draw/edit.ae), without a window: a press,
+// The drawing example's gestures (examples/vaector/pointer.ae) and its
+// buttons' actions (examples/vaector/edit.ae), without a window: a press,
 // moves and a release as the canvas reports them, on the page. Needs no
 // aether-ui.
 import std.floatarr
 import std.spec
-import examples.draw.doc
-import examples.draw.command
-import examples.draw.edit
-import examples.draw.pointer
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.edit
+import examples.vaector.pointer
 
 said(d: ptr, text: string) -> string {
     rc, result, error = command.run(d, text)

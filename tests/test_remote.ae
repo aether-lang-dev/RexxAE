@@ -1,5 +1,5 @@
-// The remote example's session and protocol, with Draw's drawing as the
-// application (examples/draw/doc.ae), without a
+// The remote example's session and protocol, with Vaector's drawing as the
+// application (examples/vaector/doc.ae), without a
 // socket: `emit` collects the answers a controller would be sent (the JSON
 // before sealing), and requests are sealed here with a key, as a
 // controller seals them. The live checks are tools/test_remote.sh.
@@ -16,8 +16,8 @@ import examples.remote.sealed
 import examples.remote.secrets
 import examples.remote.session
 import examples.remote.sheetbus
-import examples.draw.command
-import examples.draw.doc
+import examples.vaector.command
+import examples.vaector.doc
 
 // Answers so far, joined with "|".
 sent(log: ptr) -> string {
@@ -101,7 +101,7 @@ main() {
             log = map.map_new()
             emit = collector(log)
             s = session.open()
-            s = session.submit(drawing, s, "n = 4\nADDRESS DRAW 'add square 10 10 30'", emit)
+            s = session.submit(drawing, s, "n = 4\nADDRESS VAECTOR 'add square 10 10 30'", emit)
             session.value(drawing, s, "n * ARRAY_LENGTH(SHAPES())", emit)
             session.value(drawing, s, "SHAPES()", emit)
             session.value(drawing, s, "'text'", emit)
@@ -112,11 +112,11 @@ main() {
             map.map_free(log)
             doc.free(drawing)
         }
-        spec.it("changes the application through ADDRESS DRAW and reads it back") callback {
+        spec.it("changes the application through ADDRESS VAECTOR and reads it back") callback {
             drawing = doc.new()
             log = map.map_new()
             emit = collector(log)
-            session.fresh(drawing, "ADDRESS DRAW\n'add circle 50 60 20'\nid = RESULT\nSAY RC id\n'move shape-9 1 1'\nSAY RC ERRORTEXT\nLET s = SHAPE(id)\nSAY ARRAY_LENGTH(SHAPES()) s.kind s.x s.y", emit)
+            session.fresh(drawing, "ADDRESS VAECTOR\n'add circle 50 60 20'\nid = RESULT\nSAY RC id\n'move shape-9 1 1'\nSAY RC ERRORTEXT\nLET s = SHAPE(id)\nSAY ARRAY_LENGTH(SHAPES()) s.kind s.x s.y", emit)
             spec.assert_str_eq(sent(log), "{\"say\":\"0 shape-1\"}|{\"say\":\"4 no shape-9\"}|{\"say\":\"1 circle 50 60\"}|{\"ok\":0}", "answers")
             spec.assert_str_eq(doc.save_text(drawing), "circle 50 60 20\n", "the drawing itself")
             map.map_free(log)
@@ -126,7 +126,7 @@ main() {
             drawing = doc.new()
             log = map.map_new()
             emit = collector(log)
-            session.fresh(drawing, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS DRAW 'burn 1'\nSAY RC ERRORTEXT", emit)
+            session.fresh(drawing, "ADDRESS SYSTEM 'ls'\nSAY RC\nADDRESS VAECTOR 'burn 1'\nSAY RC ERRORTEXT", emit)
             spec.assert_str_eq(sent(log), "{\"say\":\"13\"}|{\"say\":\"8 unknown command 'burn' (${command.verbs()})\"}|{\"ok\":0}", "answers")
             map.map_free(log)
             doc.free(drawing)
@@ -205,7 +205,7 @@ main() {
             keep, why = protocol.feed(drawing, c, guard, "{\"op\":\"do\",\"text\":\"SAY 1\"}\n", emit)
             spec.assert_str_eq(why, "a frame that does not open with the application's key (malformed)", "unsealed")
             protocol.close(c)
-            once = frame(KEY, "do", "ADDRESS DRAW 'add square 1 1 10'")
+            once = frame(KEY, "do", "ADDRESS VAECTOR 'add square 1 1 10'")
             c = protocol.open()
             keep, why = protocol.feed(drawing, c, guard, once, emit)
             spec.assert_true(keep, "the first time")
@@ -258,15 +258,15 @@ main() {
     }
     spec.describe(fw, "finding an application by name") {
         spec.it("takes an application's name, never a path") callback {
-            spec.assert_true(courier.valid_name("Draw"), "a name")
+            spec.assert_true(courier.valid_name("Vaector"), "a name")
             spec.assert_true(courier.valid_name("My App 2.0"), "spaces and dots")
             spec.assert_false(courier.valid_name("../etc"), "a path")
             spec.assert_false(courier.valid_name(".hidden"), "a leading dot")
             spec.assert_false(courier.valid_name("a/b"), "a slash")
             spec.assert_false(courier.valid_name(""), "nothing")
-            spec.assert_str_eq(courier.within("/home/me/.local/share", "Draw"), "/home/me/.local/share/Draw", "a path is joined with a slash")
-            spec.assert_str_eq(courier.within("C:\\Users\\me\\AppData\\Roaming", "Draw"), "C:\\Users\\me\\AppData\\Roaming\\Draw", "a Windows one with a backslash, as the rest of it is")
-            spec.assert_str_eq(courier.within(courier.within("C:\\data", "Draw"), ".control-bus"), "C:\\data\\Draw\\.control-bus", "all the way along")
+            spec.assert_str_eq(courier.within("/home/me/.local/share", "Vaector"), "/home/me/.local/share/Vaector", "a path is joined with a slash")
+            spec.assert_str_eq(courier.within("C:\\Users\\me\\AppData\\Roaming", "Vaector"), "C:\\Users\\me\\AppData\\Roaming\\Vaector", "a Windows one with a backslash, as the rest of it is")
+            spec.assert_str_eq(courier.within(courier.within("C:\\data", "Vaector"), ".control-bus"), "C:\\data\\Vaector\\.control-bus", "all the way along")
         }
         spec.it("wraps a whole program for a sae application so none of it is read as the request") callback {
             spec.assert_str_eq(sheetbus.program_request("SAY 1\nSAY 2"), "RUN_PROGRAM('\"SAY 1\\nSAY 2\"', 'json')", "line ends")
@@ -281,13 +281,13 @@ main() {
     }
     spec.describe(fw, "reaching an application at a port, with a key reference") {
         spec.it("makes a name a port as the engine's PORT_FOR does") callback {
-            for name in ["servirtium", "Sinatra", "draw", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c", "caf\u00e9", "cafe\u0301", "CAF\u00c9", "\u65e5\u672c", "\u0130stanbul", "\u039f\u0394\u039f\u03a3", "T\u0308"] {
+            for name in ["servirtium", "Sinatra", "vaector", "spraedsheet", "aci", "rexxae-remote-test-12345", "a b.c", "caf\u00e9", "cafe\u0301", "CAF\u00c9", "\u65e5\u672c", "\u0130stanbul", "\u039f\u0394\u039f\u03a3", "T\u0308"] {
                 spec.assert_str_eq(string.from_int(portname.port_for(name)), engine_says("PORT_FOR('${name}')"), name)
             }
         }
         spec.it("takes a port number or a name after port:, and nothing else") callback {
-            port, err = portname.parse("draw")
-            spec.assert_eq(port, 40406, "a name")
+            port, err = portname.parse("vaector")
+            spec.assert_eq(port, 13728, "a name")
             port, err = portname.parse("8080")
             spec.assert_eq(port, 8080, "a number")
             port, err = portname.parse("0")
@@ -298,7 +298,7 @@ main() {
             spec.assert_str_eq(err, "port: needs a number or a name after it", "nothing")
         }
         spec.it("finds a key by its reference, never in the reference") callback {
-            spec.assert_true(secrets.valid_ref("draw"), "a reference")
+            spec.assert_true(secrets.valid_ref("vaector"), "a reference")
             spec.assert_true(secrets.valid_ref("Draw_2"), "letters, digits and _")
             spec.assert_false(secrets.valid_ref("2draw"), "a leading digit")
             spec.assert_false(secrets.valid_ref("PATH=x"), "not a variable name")

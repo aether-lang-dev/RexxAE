@@ -3,8 +3,8 @@
 // object has, what each is called, its value now, whether it can be
 // changed, and changes it. Nothing here knows about windows.
 import std.string
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 
 exports(keys, label, editable, value, apply)
 

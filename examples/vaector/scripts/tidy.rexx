@@ -1,7 +1,7 @@
 /* Lay every shape out on a grid, five to a row, in drawing order, and
    save. A command the drawing refuses sets RC and ERRORTEXT; it does not
    stop the script. */
-ADDRESS DRAW
+ADDRESS VAECTOR
 col = 0
 row = 0
 n = 0

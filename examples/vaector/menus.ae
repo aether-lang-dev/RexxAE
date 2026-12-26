@@ -1,5 +1,5 @@
-// Draw's commands by name: what each is called, which go in which menu,
-// and which sit on the icon strip. The window (draw.ae) carries each out;
+// Vaector's commands by name: what each is called, which go in which menu,
+// and which sit on the icon strip. The window (vaector.ae) carries each out;
 // this file is only the lists, so the menu bar, the popup rectangles of
 // buttons and the icon strip are all built from one place, and a spec can
 // read them without a window.
@@ -29,7 +29,7 @@ items(menu: string) -> string {
 
 // The command a key on the canvas means, "" for a key that means none:
 // Delete or BackSpace deletes, an arrow nudges the selection by 1 (by 10
-// with shift), Escape selects nothing. These reach Draw only while the
+// with shift), Escape selects nothing. These reach Vaector only while the
 // canvas has the keyboard, so typing in a field is never one of them.
 for_key(key: string, shift: bool) -> string {
     step = 1
@@ -84,7 +84,7 @@ label(cmd: string) -> string {
     if cmd == "zoom-out" { return "Smaller" }
     if cmd == "zoom-in" { return "Larger" }
     if cmd == "fit" { return "Fit the page" }
-    if cmd == "set:centred" { return "Draw shapes from their centre" }
+    if cmd == "set:centred" { return "Vaector shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "set:touch" { return "Bigger targets, for touch" }
     if cmd == "target:fill" { return "Colours set the fill" }

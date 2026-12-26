@@ -18,22 +18,22 @@ language and builtins in `.ae` files.
   `build/ae` may differ from the installed `ae`; check the executable version.
   README.md is authoritative for supported toolchain versions and validation totals.
 - Keep reference checkouts unchanged unless the user asks otherwise.
-- The worked example is Draw (`examples/draw`): an aether-ui diagramming
+- The worked example is Vaector (`examples/vaector`): an aether-ui diagramming
   application, painted with AeVG and saved as SVG, that Rexx scripts in-app
   and, over `examples/remote`'s sealed wire, from other processes. It is the
   only part of this repo that needs an aether-ui checkout (`UI_DIR`, a
   sibling by default); `make remote-test` runs its specs and the process
-  tests with Draw headless. Keep its layers apart: `doc.ae`, `geom.ae`,
+  tests with Vaector headless. Keep its layers apart: `doc.ae`, `geom.ae`,
   `command.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `edit.ae`, `menus.ae`,
   `settings.ae`, `props.ae`, `outline.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`,
   `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
-  without a display; only `draw.ae` opens a window. Every command has a
-  name in `menus.ae` and is carried out in `draw.ae`'s `perform`: add one
+  without a display; only `vaector.ae` opens a window. Every command has a
+  name in `menus.ae` and is carried out in `vaector.ae`'s `perform`: add one
   there, not a button of its own. Check
-  the window through aether-ui's test driver (`make draw-window-test`), not
-  by compiling alone. What Draw lacks, and what of it is unverified where,
-  is the checklist `examples/draw/GAPS.md`: tick and move an item in the
+  the window through aether-ui's test driver (`make vaector-window-test`), not
+  by compiling alone. What Vaector lacks, and what of it is unverified where,
+  is the checklist `examples/vaector/GAPS.md`: tick and move an item in the
   change that closes it, and add one when a gap is found; keep
   `docs/aether-issues.md` and `docs/aether-stdlib-wishes.md` current the
   same way, re-read against each new Aether or aether-ui. Spraedsheet is a compatible sibling (RexxJS), reached by

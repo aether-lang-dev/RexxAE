@@ -27,11 +27,11 @@ Tested on macOS (arm64) and Linux (x86_64); Windows is untested. MIT licensed
 ## What it looks like
 
 A script drives an application by sending it commands. This one lays out
-every shape in [Draw](examples/draw/README.md), the example application, on
-a grid and saves the drawing ([tidy.rexx](examples/draw/scripts/tidy.rexx)):
+every shape in [Vaector](examples/vaector/README.md), the example application, on
+a grid and saves the drawing ([tidy.rexx](examples/vaector/scripts/tidy.rexx)):
 
 ```rexx
-ADDRESS DRAW
+ADDRESS VAECTOR
 col = 0
 row = 0
 DO s OVER SHAPES()
@@ -48,9 +48,9 @@ END
 
 Each quoted line goes to the host as a command, and `SHAPES()` is a
 function the host mounted. The host answers with RC, RESULT and ERRORTEXT,
-and the script carries on. The engine performs no effect of its own: Draw
+and the script carries on. The engine performs no effect of its own: Vaector
 owns the drawing, its file and its window, and the same script runs inside
-Draw or is sent to it from another process.
+Vaector or is sent to it from another process.
 
 The host steps the engine and answers what it asks for. In C
 (abridged from [examples/counter.c](examples/counter.c)):
@@ -134,25 +134,25 @@ cache under `build/cache`. Static/object packaging is a follow-up.
   20
   ```
 
-- **Draw: an application that Rexx scripts.** [examples/draw](examples/draw/README.md)
+- **Vaector: an application that Rexx scripts.** [examples/vaector](examples/vaector/README.md)
   is a vector diagramming tool (shapes, lines, paths, text, connectors
   that follow what they join, groups, a back-to-front order, undo; any SVG
   opened, what it has no words for kept whole, SVG saved; an icon strip, a
   properties overlay and a tree-table of the objects), built with aether-ui and painted with its AeVG, that
   embeds the compiled library. Scripts query and change all of it.
-  `draw --port:draw flow.svg` opens it,
-  listening for Rexx at port `draw` (40406) with the key in `DRAW_KEY`;
-  `draw flow.svg flowchart.rexx` also runs a script in it. `make draw` needs an
+  `vaector --port:vaector flow.svg` opens it,
+  listening for Rexx at port `vaector` (13728) with the key in `VAECTOR_KEY`;
+  `vaector flow.svg flowchart.rexx` also runs a script in it. `make vaector` needs an
   aether-ui checkout beside this one.
 
-- **Remote: Rexx from one process to another.** While Draw runs, scripts in
+- **Remote: Rexx from one process to another.** While Vaector runs, scripts in
   other processes reach it at its port, as ARexx scripts reached an
   application's port ([examples/remote](examples/remote/README.md)), every
-  line each way sealed with a key. `rexx send --port:draw` passes commands,
+  line each way sealed with a key. `rexx send --port:vaector` passes commands,
   lines and scripts along (and `repl` is a prompt); `rexx SCRIPT` runs a
   script on RexxAE that names what it reaches
-  (`ADDRESS "port:draw" AUTH "draw" AS DRAW`). `make remote-test` runs the
-  specs and the processes, with Draw headless.
+  (`ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR`). `make remote-test` runs the
+  specs and the processes, with Vaector headless.
 
 - **C and Python hosts.** [examples/counter.c](examples/counter.c) handles
   ADDRESS commands; [examples/logging.c](examples/logging.c) handles log
@@ -164,7 +164,7 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 **See also.** [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet),
 a compatible sibling: a sae application whose interpreter is RexxJS. `rexx`
 reaches it at its port over sae's control bus, so one RexxAE script, or a
-`rexx repl` keeping its variables locally, can read Draw and write into
+`rexx repl` keeping its variables locally, can read Vaector and write into
 Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
 `make remote-sheet-test`, which needs sae and spraedsheet checkouts).
 
@@ -412,7 +412,7 @@ RexxAE extensions, not in RexxJS and not counted as parity
   code point at a time by Unicode's simple mapping, then NFC again, plus
   1024 when under 1024 (`PORT_FOR('servirtium')` is 61417; `'café'` and
   `'CAFÉ'` are both 26027, however the é was typed).
-  The remote example takes `ADDRESS "port:draw" AUTH "draw" AS DRAW`.
+  The remote example takes `ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR`.
 - `X2D(hex [, n])` and `D2X(whole [, n])`, classic Rexx's (TRL 4.4)
   conversions, with the length argument's two's complement
   (`X2D('81', 2)` is -127, `D2X(-127, 4)` is `FF81`). Whole numbers up to
@@ -476,19 +476,19 @@ surfaces protect the containment contract. On 0.1034.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run on macOS, where 0.1023.0
 passed `make test` and `make parity`.
 
-**Examples.** `make remote-test` runs Draw's 144 specs (59 for the drawing
+**Examples.** `make remote-test` runs Vaector's 144 specs (59 for the drawing
 and its commands, 22 for the pointer, 16 for pictures, settings, the view,
 properties and the Objects table's rows, 29 for SVG, 11 for the painted
 pixels, 7 for the commands, icons and tree-table as painted), 18 remote
-session and protocol specs, and 70 process checks with Draw headless;
-`make draw-window-test` drives Draw's window through aether-ui's test
+session and protocol specs, and 70 process checks with Vaector headless;
+`make vaector-window-test` drives Vaector's window through aether-ui's test
 driver, 116 checks over three starts (the icon strip and popups; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 4ca103c (2026-12-26), which Draw needs, and have run nowhere
+aether-ui 4ca103c (2026-12-26), which Vaector needs, and have run nowhere
 else.
 
 The version before (main `6d5385c`: 140 specs, 107 window checks, against
@@ -497,7 +497,7 @@ aether-ui eb17c47) was run on 0.1034.0 by the distance collaborator on
 
 | Where | Result |
 |---|---|
-| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment` and `remote-test` pass. `draw-window-test` failed one check (the Objects table grew wider for touch but not taller, which AppKit holds), stopping at 75 of 107 in its first start; that check now asks about the width and has not been re-run. Nothing by hand: no window can be driven there. |
+| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment` and `remote-test` pass. `vaector-window-test` failed one check (the Objects table grew wider for touch but not taller, which AppKit holds), stopping at 75 of 107 in its first start; that check now asks about the width and has not been re-run. Nothing by hand: no window can be driven there. |
 | CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` pass; window test 107 of 107. Valgrind cannot start on that host. |
 | Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` pass; window test 107 of 107. No node, so no parity. |
 | Windows 11 (MSYS2 MINGW64, Win32) | `make test` fails only `number_text` (MinGW's `pow(10, 300)` is a few ulps off); the resource-cleanup harness now passes. `containment` and `remote-test` pass, 70 of 70 process checks; window test 107 of 107, three runs. No node or Valgrind. |
@@ -505,14 +505,14 @@ aether-ui eb17c47) was run on 0.1034.0 by the distance collaborator on
 By hand on Win32, with real input: the menu bar switches at once, dashes,
 a gradient made and reopened, the pen, the hand, points added and removed,
 the Objects table's drags and a `<use>` with a transform and a position
-all behave. A real right click did nothing (Draw now also uses the
+all behave. A real right click did nothing (Vaector now also uses the
 canvas's own hook; not re-run), and the properties overlay does not paint
 there, though its fields take typing; both are in
 [docs/aether-issues.md](docs/aether-issues.md). Not yet checked by hand on
 macOS: anything. On a Chromebook's touch screen, finger actions
 "superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
-adds 11, last run on 0.1020.0, macOS arm64, before Draw became a
+adds 11, last run on 0.1020.0, macOS arm64, before Vaector became a
 diagramming tool.
 
 **Documents.** [design.md](docs/design.md),

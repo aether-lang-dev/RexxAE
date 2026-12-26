@@ -1,4 +1,4 @@
-// The drawing's command language: what a script sends with ADDRESS DRAW,
+// The drawing's command language: what a script sends with ADDRESS VAECTOR,
 // one command a line. This file turns the words into calls on the drawing
 // (doc.ae) and the drawing's answers into a Rexx host's reply; it draws
 // nothing and keeps nothing.
@@ -52,8 +52,8 @@
 import std.floatarr
 import std.intarr
 import std.string
-import examples.draw.doc
-import examples.draw.geom
+import examples.vaector.doc
+import examples.vaector.geom
 
 exports(run, verbs)
 

@@ -1,14 +1,14 @@
-// The drawing example's painter (examples/draw/paint.ae) on a windowless
+// The drawing example's painter (examples/vaector/paint.ae) on a windowless
 // AeVG surface (vg.offscreen): the pixels a drawing comes out as. Needs an
 // aether-ui checkout on the module path, and its text-metrics stub linked
 // in place of a toolkit; nothing here opens a window.
 import std.spec
 import vg
 import vg.offscreen
-import examples.draw.doc
-import examples.draw.command
-import examples.draw.paint
-import examples.draw.svgin
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.paint
+import examples.vaector.svgin
 
 // The colour painted at a canvas pixel, as "r g b".
 seen(off: ptr, x: int, y: int) -> string {

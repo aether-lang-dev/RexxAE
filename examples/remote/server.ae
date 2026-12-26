@@ -3,8 +3,8 @@
 // listens on 127.0.0.1 only, and every line each way is sealed with a key;
 // a frame that does not open, is stale or is replayed ends the connection.
 // It listens at a port given as a number, or as a name made a number by
-// the port-calculator formula (PORT_FOR; 40406 for "draw"), with the key
-// a reference names (secrets.ae: DRAW_KEY, in this example). Nothing is
+// the port-calculator formula (PORT_FOR; 13728 for "vaector"), with the key
+// a reference names (secrets.ae: VAECTOR_KEY, in this example). Nothing is
 // written anywhere and nothing is looked up. Port numbers are the whole
 // machine's, not this user's: if something else got there first it will
 // not start, and anything that takes the port when it is not running

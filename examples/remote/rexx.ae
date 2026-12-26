@@ -2,12 +2,12 @@
 // embeds RexxAE; a script names the applications it wants and gives each a
 // name of its own, as an ARexx script named a port:
 //
-//   ADDRESS "port:draw" AUTH "draw" AS DRAW
-//   ADDRESS "port:40406" AUTH "draw" AS DRAW
+//   ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR
+//   ADDRESS "port:13728" AUTH "vaector" AS VAECTOR
 //        at a port on 127.0.0.1, given as a number or as a name made a
 //        number by the port-calculator formula (PORT_FOR), with the key that
 //        AUTH refers to (secrets.ae). Nothing is looked up to find the
-//        application. This is how Draw is reached.
+//        application. This is how Vaector is reached.
 //   ADDRESS "port:spreadsheet" AUTH "courier:Spraedsheet" AS SHEET
 //        a sae application, at the port its control bus's name stands for
 //        (sae listens there since 2026-12-21), its key in the courier file
@@ -17,7 +17,7 @@
 //
 // RexxAE records each name, target and AUTH (rexxae_environment_target,
 // rexxae_environment_auth); this host decides what they reach. The remote
-// wire (Draw's) is kept open for as long as this program runs; sae's
+// wire (Vaector's) is kept open for as long as this program runs; sae's
 // sealed control bus is a request at a time.
 //
 // In a script run here, for any name it gave:
@@ -38,7 +38,7 @@
 //   rexx at NAME FILE       a whole script sent as it is to a sae
 //                           application by its name, and run there
 //   rexx send ...           Rexx sent to an application at a port and run
-//                           there (sender.ae): rexx send --port:draw row.rexx
+//                           there (sender.ae): rexx send --port:vaector row.rexx
 import rexxae
 import std.io
 import std.json
@@ -60,7 +60,7 @@ struct Drive {
 
 // Where a name in a script leads. Returns (destination, transport, rc,
 // error): the destination is an application's name, or "port:N AUTH ref";
-// the transport "wire" (examples/remote's, as Draw serves it) or "bus" (sae's). rc and error
+// the transport "wire" (examples/remote's, as Vaector serves it) or "bus" (sae's). rc and error
 // say why not.
 resolve(ctx: ptr, env: string) -> (string, string, int, string) {
     t = rexxae.rexxae_environment_target(ctx, env)
@@ -368,7 +368,7 @@ new_session() -> ptr {
     return session
 }
 
-const LOCAL_HELP = "Each line is Rexx, run here: variables stay here until :reset or :quit.\nAn application is reached by its name, each command one request whose RC and\nRESULT come back here:\n  ADDRESS \"port:draw\" AUTH \"draw\" AS DRAW                   Draw, its key in DRAW_KEY\n  ADDRESS \"port:spreadsheet\" AUTH \"courier:Spraedsheet\" AS SHEET\n                                                            a sae app, its key in its courier file\n  ADDRESS DRAW 'add circle 320 200 30'; SAY RC RESULT\n  n = ASK('draw', 'SHAPES()')                              a value worked out there\n  = EXPR           SAY EXPR\n  :load FILE       a whole script, run here\n  :begin ... :run  several lines as one script (:cancel drops them)\n  :reset           forget this session's variables\n  :help, :quit"
+const LOCAL_HELP = "Each line is Rexx, run here: variables stay here until :reset or :quit.\nAn application is reached by its name, each command one request whose RC and\nRESULT come back here:\n  ADDRESS \"port:vaector\" AUTH \"vaector\" AS VAECTOR                  Vaector, its key in VAECTOR_KEY\n  ADDRESS \"port:spreadsheet\" AUTH \"courier:Spraedsheet\" AS SHEET\n                                                            a sae app, its key in its courier file\n  ADDRESS VAECTOR 'add circle 320 200 30'; SAY RC RESULT\n  n = ASK('vaector', 'SHAPES()')                              a value worked out there\n  = EXPR           SAY EXPR\n  :load FILE       a whole script, run here\n  :begin ... :run  several lines as one script (:cancel drops them)\n  :reset           forget this session's variables\n  :help, :quit"
 
 // Rexx typed at a prompt (or piped in), each line or block run here, in
 // `session`, so its variables last from line to line; a command to an

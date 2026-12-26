@@ -1,4 +1,4 @@
-// The drawing example's command lists (examples/draw/menus.ae), its AeVG
+// The drawing example's command lists (examples/vaector/menus.ae), its AeVG
 // icons and icon strip (icons.ae) and its AeVG tree-table (treeview.ae),
 // on a windowless AeVG surface. Needs an aether-ui checkout on the module
 // path and its text-metrics stub; nothing here opens a window.
@@ -6,12 +6,12 @@ import std.spec
 import std.string
 import vg
 import vg.offscreen
-import examples.draw.doc
-import examples.draw.command
-import examples.draw.menus
-import examples.draw.icons
-import examples.draw.outline
-import examples.draw.treeview
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.menus
+import examples.vaector.icons
+import examples.vaector.outline
+import examples.vaector.treeview
 
 seen(off: ptr, x: int, y: int) -> string {
     r, g, b, _a = offscreen.pixel_at(off, x, y)

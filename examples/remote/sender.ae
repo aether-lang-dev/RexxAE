@@ -1,25 +1,25 @@
-// `rexx send`: a controller that finds an application (Draw, by default)
+// `rexx send`: a controller that finds an application (Vaector, by default)
 // at a port and sends it Rexx, one connection for all its operations, so
-// `do` lines share variables. It only passes text along: Draw runs it.
+// `do` lines share variables. It only passes text along: Vaector runs it.
 //
-//   rexx send --port:draw row.rexx            a script, run there on its own
-//   rexx send --port:draw do 'x = 6 * 7' do 'SAY x'    lines into one session
-//   rexx send --port:draw run -               a script from stdin
-//   rexx send --port:draw load FILE do 'SAY total'     a script into the session
-//   rexx send --port:draw value 'SHAPES()'    an expression's value, as JSON
-//   rexx send --port:draw command 'add square 50 50 40'
+//   rexx send --port:vaector row.rexx            a script, run there on its own
+//   rexx send --port:vaector do 'x = 6 * 7' do 'SAY x'    lines into one session
+//   rexx send --port:vaector run -               a script from stdin
+//   rexx send --port:vaector load FILE do 'SAY total'     a script into the session
+//   rexx send --port:vaector value 'SHAPES()'    an expression's value, as JSON
+//   rexx send --port:vaector command 'add square 50 50 40'
 //                                       one command to the application:
 //                                       RESULT printed, or ERRORTEXT on
 //                                       stderr and RC as the exit code
-//   rexx send --port:draw reset         forget the session's variables
-//   rexx send --port:draw repl          type Rexx at a prompt, line by line,
+//   rexx send --port:vaector reset         forget the session's variables
+//   rexx send --port:vaector repl          type Rexx at a prompt, line by line,
 //                                       into one session; :help lists the rest
-//   rexx send --port:draw do 'x = 1' wait 2000 do 'SAY x'
+//   rexx send --port:vaector do 'x = 1' wait 2000 do 'SAY x'
 //                                       stay connected, idle, 2 seconds
 //
 // --port:PORT is a number, or a name made a number by the port-calculator
-// formula (PORT_FOR); `draw` when not given. The key is the one --auth:REF
-// names, or without it the port's name (--port:draw reads DRAW_KEY;
+// formula (PORT_FOR); `vaector` when not given. The key is the one --auth:REF
+// names, or without it the port's name (--port:vaector reads VAECTOR_KEY;
 // secrets.ae).
 import std.io
 import std.os
@@ -130,7 +130,7 @@ op_words() -> string { return " do run load value command wait reset repl " }
 // The command line from argument `first` on. Returns the exit code.
 main_from(first: int) -> int {
     count = os.args_count()
-    port_given = "draw"
+    port_given = "vaector"
     ref = ""
     i = first
     while i < count && string.starts_with(os.args_get(i), "--") == 1 {

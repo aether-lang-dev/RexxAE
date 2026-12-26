@@ -486,13 +486,13 @@ properties and the Objects table's rows, 29 for SVG, 11 for the painted
 pixels, 8 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 117 checks over three starts (the icon strip and popups; presses,
+driver, 116 checks over three starts (one more on Windows, a real right click) (the icon strip and popups; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 4ca103c (2026-12-26), which Vaector needs, and have run nowhere
+aether-ui 155d688 (2026-12-26), which Vaector needs, and have run nowhere
 else.
 
 The version before (main `6d5385c`: 140 specs, 107 window checks, against

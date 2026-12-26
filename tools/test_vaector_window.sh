@@ -348,11 +348,15 @@ post("/widget/%d/secondary_click?x=%s&y=%s" % (canvas_box(MAIN)["id"], px, py))
 check("a long press or right click on an object selects it and shows its properties",
       ("1 selected" in status(), field("Centre X") is not None, "Close properties" in buttons()), (True, True, True))
 do("properties")
-do("tool:select"); click(600, 400)
-post("/canvas/%d/rightclick?x=%s&y=%s" % (MAIN, px, py))
-check("the canvas's own right click does the same (a real right click on Win32 comes this way)",
-      ("1 selected" in status(), field("Centre X") is not None), (True, True))
-do("properties")
+# On Win32 the driver can send the real message a mouse does, which is the
+# path a driven click does not take.
+if json.loads(get("/system")).get("toolkit") == "win32":
+    do("tool:select"); click(600, 400)
+    post("/canvas/%d/rightclick?real=1&x=%s&y=%s" % (MAIN, px, py))
+    time.sleep(0.3)
+    check("a real right click, as Windows sends one, selects the object and shows its properties",
+          ("1 selected" in status(), field("Centre X") is not None), (True, True))
+    do("properties")
 wide = canvas_box(STRIP)["w"]
 do("set:touch", "Bigger targets, for touch")
 # The table's height is its panel's to give (AppKit holds it; GTK and Win32

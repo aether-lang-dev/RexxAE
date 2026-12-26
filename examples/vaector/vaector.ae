@@ -1134,13 +1134,9 @@ main() {
                     live.region_set_animated(region, 0)
 
                     ui.on_drag(ui.canvas_widget(app.canvas)) callback |phase: int, ox: float, oy: float| { canvas_drag(app, phase, ox, oy) }
-                    // A long press, or a right click. Both hooks: the widget's
-                    // hears a long press (GTK's canvas hook is the button
-                    // alone), and the canvas's a real right click on Win32,
-                    // which the widget's does not. Hearing one twice is
-                    // nothing: it selects and shows the same.
+                    // A long press, or a right click (aether-ui 155d688 has a
+                    // real right click on Win32 reach this hook too).
                     ui.on_secondary_click(ui.canvas_widget(app.canvas)) callback |px: float, py: float| { canvas_hold(app, px, py) }
-                    ui.canvas_on_right_click(app.canvas) callback |px: float, py: float| { canvas_hold(app, px, py) }
                     // The wheel pushes the page about; a pinch, or Ctrl
                     // with the wheel, zooms about the pointer.
                     ui.canvas_on_scroll(app.canvas) callback |sx: float, sy: float| {

@@ -687,7 +687,7 @@ open_popup(app: *App, menu: string, anchor: ui.Widget) {
 // menu buttons hidden, or the bar off and the row shown.
 show_menus(app: *App) {
     close_popup(app)
-    style = shown_style(app)
+    style = settings.style(app.settings)
     if style == "bar" {
         ui.set_hidden(app.menu_row, 1)
         ui.set_hidden(app.label_row, 1)
@@ -704,23 +704,9 @@ show_menus(app: *App) {
     }
 }
 
-// Whether a popup menu's items run their commands here. On Win32 they do
-// not yet (aether-ui: the popped menu's owner is not the window that
-// dispatches menu commands), so there the popups style is shown as a bar.
-popups_work() -> bool { return os.platform() != "windows" }
-
-// The style the menus are shown in: the one chosen, but for a style this
-// toolkit cannot yet carry out.
-shown_style(app: *App) -> string {
-    style = settings.style(app.settings)
-    if style == "popups" && !popups_work() { return "bar" }
-    return style
-}
-
 // What says which style the menus now are.
 style_said(app: *App) -> string {
     style = settings.style(app.settings)
-    if style == "popups" && !popups_work() { return "Popup menus do not work on Windows yet: the menus are a menu bar." }
     if style == "bar" { return "The menus are a menu bar." }
     if style == "popups" { return "The menus are popup menus." }
     return "The menus are buttons."
@@ -1399,7 +1385,7 @@ main() {
         }
         string.string_array_free(names)
         mark_settings(app)
-        style = shown_style(app)
+        style = settings.style(app.settings)
         if style == "bar" { ui.attach_menu_bar(0, bar) }
         if style != "buttons" { ui.set_hidden(app.menu_row, 1) }
         if style != "popups" { ui.set_hidden(app.label_row, 1) }

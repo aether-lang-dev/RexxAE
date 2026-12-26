@@ -13,12 +13,6 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
 All in docs/aether-issues.md, Open.
 
-- [ ] **Popup menus on Windows.** A popped menu's items do nothing there,
-  so Vaector shows the popups style as a menu bar on Windows. Fixed in
-  aether-ui's session, not yet on its main.
-- [ ] **The window test pressing a label on macOS and Windows.** A driven
-  click that pops a menu never answers there, so the test picks the
-  menu's item instead. Fixed in aether-ui's session, not yet on its main.
 - [ ] **Overlays as they should be on Windows.** They paint now (aether-ui
   6782882), as plain windows with no dimming or fades, until Aether's
   Windows manifest names the Windows versions it supports.
@@ -30,9 +24,11 @@ All in docs/aether-issues.md, Open.
 ## Not verified
 
 - [ ] **The window test on macOS and Windows since `471f23c`.** There it
-  hung at its first popup menu after 37 checks, in three runs of three. It
-  no longer presses a label on those toolkits; not re-run, and its
-  Windows-only real right click check has still never run.
+  hung at its first popup menu after 37 checks. aether-ui 880be9e answers
+  that click, and aether-ui reports Vaector's test passing whole on
+  Windows 11 at 6782882 (117 checks); not re-run on either by the
+  collaborator, nor since a Win32 split pane lost its standing minimum:
+  the touch check of the Objects table's size is the one to watch.
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
   item chosen runs. Paul's, with the system menu bar, canvas keyboard
   focus, a trackpad's pan and pinch, a Retina display and the hand checks:
@@ -119,6 +115,11 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Moved to aether-ui 880be9e: a popped menu's items run on Windows,
+  so the popups style is popup menus there too; a driven click that pops
+  a menu answers on macOS and Windows, so the window test presses the
+  labels everywhere (17)
 
 - [x] Moved to aether-ui 6782882: overlays and the Buttons style's
   rectangles paint on Windows; a menu bar switched on in a running GTK

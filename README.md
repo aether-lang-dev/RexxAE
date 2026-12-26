@@ -492,7 +492,7 @@ pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui c717d90 (2026-12-26, with its `deps/ae2d` submodule), which
+aether-ui 880be9e (2026-12-26, with its `deps/ae2d` submodule), which
 Vaector needs, and have run nowhere else.
 
 The version before (main `471f23c`: 146 specs, 125 window checks, on
@@ -509,11 +509,10 @@ By hand, with real input. On GTK: the popup menus open under their labels
 with their check marks, the settings overlay paints, all three styles
 switch at once, and Escape calls a drag off. On Win32: a right click and
 Escape in a drag work, and the menu bar works; an item chosen from a
-popped menu did nothing, and no overlay painted (the overlays are fixed in
-aether-ui 6782882; see [docs/aether-issues.md](docs/aether-issues.md)).
-Since then Vaector shows
-its popups style as a menu bar on Windows, and the window test no longer
-presses a label where that click never answers. Neither change has run on
+popped menu did nothing, and no overlay painted. Both are fixed in
+aether-ui since (6782882 and 880be9e; see
+[docs/aether-issues.md](docs/aether-issues.md)), as is the driven click
+that hung the window test; Vaector on that aether-ui has not run on
 Windows or macOS. Not yet checked by hand on macOS: anything. On a
 Chromebook's touch screen, finger actions "superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`

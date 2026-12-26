@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-26: Aether 0.1034.0, aether-ui c717d90. Nothing
+Last gone through on 2026-12-26: Aether 0.1034.0, aether-ui 880be9e. Nothing
 here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
@@ -20,17 +20,6 @@ aether-ui 6782882 works round it with plain child windows, at the cost of
 dimming and fades. Asked of Aether in aether-ui's
 `asks/aether-manifest-supported-os.md`; not seen fixed in a release.
 
-**aether-ui, fixed in its session and not yet on its main** (155d688 and
-6782882 have them):
-
-- **Win32: an item chosen from a popped menu does nothing.** The menu's
-  owner is the label's container, not the window that dispatches menu
-  commands. Vaector shows its popups style as a menu bar on Windows until
-  this is in.
-- **AppKit and Win32: a driven click that pops a menu never answers,**
-  since the real menu's own loop holds the main thread. Vaector's window
-  test does not press a label on those two.
-
 **aether-ui, not taken up:** the driver's `/screenshot` with a menu bar
 attached is offset by the bar's height, where a capture of the screen is
 right (GTK, and it seems AppKit).
@@ -47,6 +36,7 @@ right (GTK, and it seems AppKit).
 | aether-ui: canvas hooks deaf to touch, no word that a drag was called off, no `<image>` in the SVG loader | aether-ui 4ca103c. |
 | aether-ui: a real right click on Win32 never reached `on_secondary_click`; an overlay stretched when the window was resized; "Under Remote Control" on a build with no driver; an AppKit split pane held to a canvas's height | aether-ui 155d688, which Vaector needs. Seen fixed by aether-ui on Windows; Vaector on it has run on Linux only. |
 | aether-ui: overlays and popups of buttons that never painted on Win32; a menu bar first attached to a showing window not drawn on GTK4; Win32's native file dialog not modal; a size pinned in a Win32 split pane not given room | aether-ui 6782882, which Vaector needs. The first two seen fixed by aether-ui on Windows and here on GTK; Vaector on it has run on Linux only. |
+| aether-ui: an item chosen from a popped menu did nothing on Win32; a driven click that pops a menu never answered on AppKit and Win32 | aether-ui 880be9e, which Vaector needs. Vaector's two workarounds are out: its popups style is popup menus on Windows, and its window test presses the labels everywhere. Seen fixed by aether-ui on Windows 11; Vaector on it has run on Linux only. |
 | A grey line across the canvas with a menu bar | Vaector's own: the page's edge was half off the page. Drawn inside it now. |
 | No check mark on a setting's menu item | aether-ui had `menu_item_set_checked`; Vaector now calls it. |
 

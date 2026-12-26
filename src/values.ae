@@ -43,9 +43,10 @@ type_name(value: ptr) -> string {
 // not ask `pow` to be correctly rounded, and MinGW's pow(10, 300) is a few
 // places out where glibc's and the Universal CRT's are not (and glibc's
 // own is out at 10 ** 23 and 10 ** 210). Any other power is the
-// platform's pow. RexxJS answers with V8's pow, which is out for about one
-// whole power of ten in nine (10 ** -5 is 0.000009999999999999999 there);
-// tests/known_differences.json pins one.
+// platform's pow. RexxJS answers with its node's pow, which is exact on
+// some builds and out for one whole power of ten in nine on others
+// (10 ** -5 is 0.000009999999999999999 on node 22), so its side is not
+// pinned as a known difference: docs/rexxjs-suggestions.md.
 power(x: float, y: float) -> float {
     if x == 10.0 && y == math.floor(y) && y >= -307.0 && y <= 308.0 {
         literal = "1e${string.from_int(y as int)}"

@@ -9,12 +9,33 @@ here has been filed upstream. What Vaector itself lacks is in
 
 ## Open
 
-Two reports from Windows that aether-ui could not reproduce on 4ca103c. A
-screenshot from the distance collaborator settles each (`VAECTOR_SHOTS`):
+All aether-ui's. The Windows and macOS ones are the distance collaborator's,
+from real input and screenshots on aether-ui 4ca103c (round 6, 2026-12-26),
+not re-run on 155d688; the GTK one is reproduced here on 155d688.
 
-- The properties overlay did not paint over the canvases, only a caret.
-  It may have been the overlay stretching on a resize, since fixed.
-- A popup's buttons did not all repaint after another window covered them.
+- **GTK4: a menu bar first attached to a window already showing is not
+  drawn.** `attach_menu_bar(0, bar)` after the window is up leaves no bar
+  on the screen, while `menu_bar_shown(1)` and `GET /menubar` say there is
+  one (they read what was asked, not what is drawn). A bar attached before
+  the window shows can then be detached and attached again at will.
+  Reproduced with a capture of the X display (GTK 4.14, also the
+  collaborator's 4.24 and 4.6). Vaector works around it: it attaches the
+  bar before the window shows and detaches it just after when the setting
+  is off. The driver's `/screenshot` seems to leave the menu bar out too.
+- **Win32: an overlay and a popup of buttons never paint.** Vaector's
+  properties overlay exists at its size, visible and top of the z-order,
+  and nothing of it shows; its View popup shows only the buttons the
+  pointer passes over. Likely cause, by the collaborator's reading of the
+  window styles: the overlay and the content stack are sibling children
+  without `WS_CLIPSIBLINGS`, and the top-level window has no
+  `WS_CLIPCHILDREN`, so the content paints over them. aether-ui did not
+  reproduce this on its own Windows desktop; 155d688's fix is for an
+  overlay stretching on resize, which is another thing.
+- **Win32: the native file dialog is not modal.** Clicks still land on the
+  canvas while it is open.
+- **AppKit: a tab strip's labels.** At a fresh start Vaector's three tabs
+  show a blank white pill; later the selected tab's label is white on
+  white. Vaector styles nothing there.
 
 ## Resolved
 

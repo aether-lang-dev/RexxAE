@@ -359,10 +359,11 @@ if json.loads(get("/system")).get("toolkit") == "win32":
     do("properties")
 wide = canvas_box(STRIP)["w"]
 do("set:touch", "Bigger targets, for touch")
-# The table's height is its panel's to give (AppKit holds it; GTK and Win32
-# let it grow), so it is its width that is asked about.
+# How much of the table's growth shows is its panel's to give: AppKit held
+# its height (until aether-ui 155d688) and Win32 holds its width at the
+# window's edge, so it is asked to have grown one way or the other.
 check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
-      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True),
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"]), "table was": (300, 380)})
 shot("touch-on")
 do("tool:diamond")
@@ -663,7 +664,7 @@ shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and the menu buttons are hidden", (bar_shown() != 0, menu_buttons_shown()), (True, False))
 check("and started set for touch, the icon strip and the Objects table are their bigger size",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2), (True, True),
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2), (True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])})
 bar = json.loads(get("/menus"))
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}

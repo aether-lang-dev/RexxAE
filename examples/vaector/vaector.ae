@@ -112,6 +112,7 @@ struct App {
     tree_taps: ptr  // the table's own memory of the last press, for a double tap
     press_x: float  // where the press of the gesture under way was, on its canvas
     press_y: float
+    press_edits: int // the drawing's count of changes when the gesture under way began
     held: bool      // a press on the drawing's canvas has not been let go yet
     swallow: bool   // the rest of this gesture is not the pointer's: it was a double tap or became a pinch
     panning: bool   // this gesture drags the page (the hand tool)
@@ -716,12 +717,24 @@ grip(app: *App) -> float {
     return paint.HANDLE
 }
 
+// Give up the gesture under way on the drawing's canvas: what it changed
+// is put back, the rest of it is not the pointer's, and a drawing that was
+// saved when it began is saved still.
+give_up(app: *App) {
+    was_saved = app.saved == app.press_edits
+    pointer.cancel(app.pointer, app.drawing)
+    vg.scene_set_refreshing(app.scene, 0)
+    app.swallow = true
+    if was_saved { app.saved = doc.edits(app.drawing) }
+}
+
 // A press, drag and release on the drawing's canvas.
 canvas_drag(app: *App, phase: int, ox: float, oy: float) {
     d = app.drawing
     if phase == 0 {
         app.press_x = ox
         app.press_y = oy
+        app.press_edits = doc.edits(d)
         app.held = true
         app.swallow = false
         app.fingers = false
@@ -763,10 +776,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         app.held = false
         app.fingers = true
         app.fresh = true
-        if !app.panning {
-            pointer.cancel(app.pointer, d)
-            vg.scene_set_refreshing(app.scene, 0)
-        }
+        if !app.panning { give_up(app) }
         acted(app, "")
         return
     }
@@ -801,8 +811,7 @@ canvas_pinch(app: *App, scale: float, px: float, py: float) {
     cx = vg.scene_px_to_vb_x(app.scene, px)
     cy = vg.scene_px_to_vb_y(app.scene, py)
     if app.held && !app.swallow {
-        if !app.panning { pointer.cancel(app.pointer, app.drawing) }
-        vg.scene_set_refreshing(app.scene, 0)
+        if !app.panning { give_up(app) }
         app.swallow = true
         app.fingers = true
         app.fresh = true
@@ -823,9 +832,7 @@ canvas_pinch(app: *App, scale: float, px: float, py: float) {
 // there is selected and its properties shown.
 canvas_hold(app: *App, px: float, py: float) {
     if app.held && !app.swallow {
-        pointer.cancel(app.pointer, app.drawing)
-        vg.scene_set_refreshing(app.scene, 0)
-        app.swallow = true
+        give_up(app)
     }
     x, y = on_page(app, px, py)
     hit = doc.shape_at(app.drawing, x, y)
@@ -1014,6 +1021,7 @@ main() {
     app.tree_taps = pointer.new()
     app.press_x = 0.0
     app.press_y = 0.0
+    app.press_edits = 0
     app.held = false
     app.swallow = false
     app.panning = false
@@ -1156,7 +1164,12 @@ main() {
                     // the arrows, Escape (menus.for_key).
                     ui.canvas_on_key(app.canvas) callback |key: string| {
                         cmd = menus.for_key(key, ui.modifiers() % 2 == 1)
-                        if cmd != "" { perform(app, cmd) }
+                        if key == "Escape" && app.held && !app.swallow && !app.panning {
+                            // Escape in the middle of a drag calls it off.
+                            give_up(app)
+                            acted(app, "")
+                        }
+                        else if cmd != "" { perform(app, cmd) }
                     }
                 }
                 ui.vstack(4) {
@@ -1233,10 +1246,13 @@ main() {
         }
         string.string_array_free(names)
         mark_settings(app)
-        if with_bar {
-            ui.attach_menu_bar(0, bar)
-            ui.set_hidden(app.menu_row, 1)
-        }
+        // Attached before the window is up whatever the setting says, and
+        // taken off again once it is (below) when the setting is off: on
+        // GTK4 a bar first attached to a window already showing is in
+        // aether-ui's books and not on the screen, while one that was
+        // there at the start comes off and goes back on as often as asked.
+        ui.attach_menu_bar(0, bar)
+        if with_bar { ui.set_hidden(app.menu_row, 1) }
 
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }
@@ -1261,6 +1277,7 @@ main() {
             }
         }
         ui.timer_once(1) callback {
+            if !settings.get(app.settings, "menu-bar") { ui.detach_menu_bar(0) }
             size_for_touch(app)
             refresh(app)
         }

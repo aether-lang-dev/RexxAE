@@ -11,46 +11,49 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
 
 ## Waiting on aether-ui
 
+All in docs/aether-issues.md, Open.
+
+- [ ] **The properties overlay and the menus' popups on Windows.** Neither
+  paints there, though both work: fields take typing, buttons take clicks.
+- [ ] **A menu bar switched on in a running window on GTK.** Worked around
+  (attached at start, taken off after); the workaround can go when the
+  first attach to a showing window draws.
+- [ ] **The tab labels on macOS,** blank or white on white.
 - [ ] **A text's true box.** The drawing estimates it, having no font
-  metrics without a toolkit; selection frames and connectors to text use
-  the estimate.
-- [ ] **Two Win32 reports aether-ui could not reproduce:** the properties
-  overlay not painting, and a popup's buttons not all repainting. A
-  screenshot from the collaborator's next round settles each.
+  metrics without a toolkit.
 - [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
   `<image>` but not those on one.
 
 ## Not verified
 
+- [ ] **RexxAE main `966067c` and after, off Linux.** aether-ui 155d688,
+  check marks, the one right-click hook, the Windows-only real right click
+  check, the page's edge, and this change (Escape calls a drag off, the
+  menu-bar workaround, `make asan` on macOS). Round 6 ran `5615600`.
 - [ ] **Touch under a real finger, properly.** On Paul's Chromebook
   (2026-12-26, aether-ui eb17c47) finger actions "superficially appear to
-  work"; the seven checks were not gone through one by one. Since then
-  Vaector reads aether-ui 4ca103c's `drag_cancelled()`: the pinch giving up
-  the first finger's drag is the one to try again.
-- [ ] **A real right click on Windows,** on aether-ui 155d688: the window
-  test sends one there (`/canvas/N/rightclick?real=1`), a check that has
-  never run, being Win32's alone.
-- [ ] **This change on macOS and Windows:** Place an image, pictures
-  painted, the right-click hook, typed text kept when the overlay closes,
-  aether-ui 4ca103c. Linux only so far.
-- [ ] **By hand on macOS:** everything. The collaborator cannot drive a
-  window there (no Accessibility or Screen Recording grant), so the system
-  menu bar, canvas keyboard focus, a trackpad's pan and pinch, a Retina
-  display and the nine hand checks are Paul's to do.
-- [ ] **`make vaector-window-test` on macOS.** At 6d5385c it failed one
-  check, the Objects table's height for touch, and so ran 75 of 107 and
-  never reached its second and third starts. That check now asks about the
-  width, and the test now runs every start and totals them; not re-run.
-- [ ] **How it paints on macOS and Windows.** `VAECTOR_SHOTS=FOLDER` makes
-  the window test keep ten screenshots (each start, dashes, touch,
-  properties, a gradient, SVG kept whole, a placed image, the menu bar)
-  for the distance collaborator to look at; none taken there yet.
-- [ ] **`number_text` on Windows.** A whole power of ten no longer goes
-  through the C library's `pow` (MinGW's was out); passes on Linux, not
-  re-run on Windows.
-- [ ] **`make parity` on Windows and on Ubuntu 22.04,** which have no
-  node; `make memcheck` on macOS, Windows and CachyOS, which cannot run
-  Valgrind.
+  work"; the seven checks were not gone through, and the pinch giving up
+  the first finger's drag has not been tried since `drag_cancelled()`.
+- [ ] **By hand on macOS.** The collaborator cannot drive a window there:
+  the system menu bar, canvas keyboard focus, a trackpad's pan and pinch, a
+  Retina display and the hand checks are Paul's to do.
+- [ ] **Escape calling a drag off, in a window.** The driver plays a whole
+  drag at once, so no check can press a key in the middle of one.
+- [ ] **`make parity` on Windows and Ubuntu 22.04** (no node);
+  `make memcheck` on macOS, Windows and CachyOS (no Valgrind that runs);
+  `make asan` on Windows (MinGW has no sanitizer).
+
+## Layout
+
+- [ ] **The window's layout does not follow its size.** The canvas stays
+  640 by 420 and everything beside it where it was: past about 1,020 wide a
+  window is blank (seen on macOS).
+- [ ] **Set for touch, the window does not grow to fit.** On Windows the
+  Objects table runs off the right edge, Copy is cut off and the status
+  line is gone; on macOS Copy sits behind the status line either way.
+- [ ] **The menus as buttons do not look like menus:** four push buttons
+  and a rectangle of more. aether-ui has native popup menus
+  (`menu_popup_at`), which would also carry check marks and shortcuts.
 
 ## Drawing
 
@@ -117,6 +120,17 @@ Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Verified at `5615600` by the distance collaborator's round 6: on
+  Windows `make test` passes whole (`number_text` included), a real right
+  click selects and opens properties, Place an image paints and reopens
+  for PNG, JPEG and GIF, an `<image>` in an opened SVG is painted, a drag
+  called off by another window snaps back, typed overlay text is kept;
+  on macOS the window test passes its three starts (116); `make asan` is
+  clean on CachyOS and Ubuntu 22.04
+- [x] Escape in the middle of a drag calls it off; a drawing that was
+  saved is still saved after a called-off drag; the menu bar shows when
+  switched on in a running window on GTK (14)
 
 - [x] Moved to aether-ui 155d688: a real right click on Windows through
   the one hook (the second is gone), an overlay that keeps its size, no

@@ -224,6 +224,9 @@ check-inventory:
 # would need the library itself built this way and libasan loaded first.
 ASAN_SPECS := library require session call cron port_for logging trace functions execution function_fixtures typed routines select parse
 ASAN_FLAGS := -fsanitize=address -fno-omit-frame-pointer -g
+# macOS has AddressSanitizer and no LeakSanitizer: asking for leaks there
+# stops the program before it starts. MinGW's gcc has neither.
+ASAN_LEAKS := $(if $(filter Darwin,$(shell uname -s)),0,1)
 build/asan:
 	mkdir -p $@
 build/asan/test_%: tests/test_%.ae $(wildcard src/*.ae) | build/asan
@@ -231,7 +234,7 @@ build/asan/test_%: tests/test_%.ae $(wildcard src/*.ae) | build/asan
 asan: $(addprefix build/asan/test_,$(ASAN_SPECS))
 	@for t in $(ASAN_SPECS); do \
 		echo "asan: test_$$t"; \
-		ASAN_OPTIONS=detect_leaks=1:abort_on_error=0:exitcode=99 ./build/asan/test_$$t > build/asan/test_$$t.log 2>&1 \
+		ASAN_OPTIONS=detect_leaks=$(ASAN_LEAKS):abort_on_error=0:exitcode=99 ./build/asan/test_$$t > build/asan/test_$$t.log 2>&1 \
 			|| { tail -40 build/asan/test_$$t.log; echo "asan: test_$$t failed"; exit 1; }; \
 	done; echo "asan: $(words $(ASAN_SPECS)) spec executables clean"
 

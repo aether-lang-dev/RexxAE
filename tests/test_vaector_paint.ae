@@ -134,6 +134,21 @@ main() {
             spec.assert_str_eq("${seen(off2, 200, 200)} ${mostly(off2, 400, 200)}", "${PAGE} red", "it moves as any object does")
             doc.free(d)
         }
+        spec.it("paints SVG that is masked, clipped or blurred as it is, a picture in it too") callback {
+            d = doc.new()
+            defs = "<defs><mask id='m'><rect x='100' y='100' width='50' height='100' fill='#fff'/></mask><clipPath id='c'><rect x='300' y='100' width='50' height='100'/></clipPath><filter id='f'><feGaussianBlur stdDeviation='8'/></filter></defs>"
+            pic = "<image x='300' y='100' width='100' height='100' href='data:image/x-test;base64,QUVQWAQE'/>"
+            why, _note = svgin.load(d, "<svg width='640' height='420'>${defs}<rect x='100' y='100' width='100' height='100' fill='red' mask='url(#m)'/><g clip-path='url(#c)'>${pic}</g><rect x='500' y='100' width='100' height='100' fill='red' filter='url(#f)'/></svg>")
+            spec.assert_str_eq(why, "", "opens")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq("${mostly(off, 125, 150)} ${seen(off, 175, 150)}", "red ${PAGE}", "the masked rect: its left half, and page")
+            spec.assert_str_eq("${mostly(off, 325, 150)} ${seen(off, 375, 150)}", "red ${PAGE}", "a picture in a clipped group: its left half, and page")
+            _r, g, _b, _a = offscreen.pixel_at(off, 502, 150)
+            spec.assert_true(mostly(off, 550, 150) == "red" && g > 40 && g < 200, "the blurred rect: red in the middle, fading at its edge")
+            off2 = painted(d, 0.5, 100.0, 50.0, false)
+            spec.assert_str_eq("${mostly(off2, 162, 125)} ${seen(off2, 187, 125)}", "red ${PAGE}", "and with the page zoomed and pushed")
+            doc.free(d)
+        }
         spec.it("paints a dashed stroke as dashes and gaps") callback {
             d = doc.new()
             command.run(d, "add line 100 200 500 200")

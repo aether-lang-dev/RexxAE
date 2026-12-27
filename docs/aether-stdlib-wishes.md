@@ -4,8 +4,8 @@ These requests arise from the engine and its example adapters (the HTTP and
 URL ones from the calculator example, removed on 2026-12-20). They concern
 public APIs; Rexx parsing, declarations and approval policy remain RexxAE's
 responsibility. Last checked against the stdlib of Aether 0.1035.0
-(2026-12-27), by reading each module's `exports`: the four below are still
-not there. None has been filed upstream. Requests of aether-ui are in
+(2026-12-27), by reading each module's `exports`: the first four below
+are still not there. None has been filed upstream. Requests of aether-ui are in
 [integration status](aether-issues.md).
 
 ## A public sandbox permission check
@@ -48,6 +48,18 @@ A `contrib` helper for cursor editing, completion and history would improve the
 native REPL. It should distinguish input, EOF and interruption, fall back for
 piped input, and make persistent history an explicit filesystem choice.
 This is an ergonomics request, not a blocker.
+
+## An exact power of ten
+
+`math.pow(10.0, 23.0) == 1.0e23` and `math.pow(10.0, 210.0) == 1.0e210` are
+false on glibc, and MinGW's `pow(10, 300)` is out. C allows it, so this is a
+wish for a correctly rounded `pow10(int)`. RexxAE parses `1eN` instead
+(`values.power`).
+
+## A multi-value return passed straight on
+
+With `two() -> (int, int)` and `add(a: int, b: int)`, `add(two())` is E0200,
+"expects 2 argument(s), got 1"; `a, b = two()` first works.
 
 ## Already supplied
 

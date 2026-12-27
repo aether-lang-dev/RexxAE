@@ -7,12 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
-
-## Waiting on aether-ui
-
-- [ ] **Masked SVG, and a clipped or filtered image, painted as they are.**
-  AeVG paints them whole. (docs/aether-issues.md, Open.)
+Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 1c9e006.
 
 ## Not verified
 
@@ -20,8 +15,6 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
   Linux; the window test now asks there too that Copy and the status line
   are whole in the window, and that the properties overlay is clear of the
   icon strip and the Objects table.
-- [ ] **Dimming and fades behind overlays on Windows,** which Aether
-  0.1035.0's manifest should bring back.
 - [ ] **The hover text leaving the status line on Windows,** where round 8
   saw it stay. Fixed and checked on Linux.
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
@@ -46,6 +39,7 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
 
 ## Drawing
 
+- [ ] Filters other than a blur, in SVG kept whole: AeVG paints none of them.
 - [ ] A text's true box. The drawing estimates it, so selection frames and
   connectors to text are approximate. `doc.ae` has no font metrics; the
   window could measure with AeVG and hand the size in.
@@ -113,6 +107,9 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Masked, clipped and blurred SVG painted as it is, pictures and groups
+  too (aether-ui 7c72d8c); the window test compares drags exactly again
 
 - [x] Set for touch, the window needs no more room: the Objects table's
   rows are painted a quarter taller in the box it had, and the window is

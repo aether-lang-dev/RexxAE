@@ -3,8 +3,8 @@
 These requests arise from the engine and its example adapters (the HTTP and
 URL ones from the calculator example, removed on 2026-12-20). They concern
 public APIs; Rexx parsing, declarations and approval policy remain RexxAE's
-responsibility. Last checked against the stdlib of Aether 0.1034.0
-(2026-12-26), by reading each module's `exports`: the four below are still
+responsibility. Last checked against the stdlib of Aether 0.1035.0
+(2026-12-27), by reading each module's `exports`: the four below are still
 not there. None has been filed upstream. Requests of aether-ui are in
 [integration status](aether-issues.md).
 

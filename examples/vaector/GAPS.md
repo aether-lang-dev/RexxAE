@@ -7,27 +7,17 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
+Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
 
-## Waiting on aether-ui or Aether
+## Waiting on aether-ui
 
-All in docs/aether-issues.md, Open.
-
-- [ ] **Overlays as they should be on Windows.** They paint now (aether-ui
-  6782882), as plain windows with no dimming or fades, until Aether's
-  Windows manifest names the Windows versions it supports.
-- [ ] **A text's true box.** The drawing estimates it, having no font
-  metrics without a toolkit.
-- [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
-  `<image>` but not those on one.
+- [ ] **Masked SVG, and a clipped or filtered image, painted as they are.**
+  AeVG paints them whole. (docs/aether-issues.md, Open.)
 
 ## Not verified
 
-- [ ] **The window test on Windows since `39d24c4`.** Round 8 ran it to its
-  end there, 118 passed and 8 failed: aether-ui had narrowed the canvas,
-  and the driver cuts a drag to whole pixels. The test allows for that
-  now, and aether-ui 00fae1e (not yet on its main) keeps the canvas its
-  size; not re-run by the collaborator.
+- [ ] **Dimming and fades behind overlays on Windows,** which Aether
+  0.1035.0's manifest should bring back.
 - [ ] **The hover text leaving the status line on Windows,** where round 8
   saw it stay. Fixed and checked on Linux.
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
@@ -47,14 +37,19 @@ All in docs/aether-issues.md, Open.
 - [ ] **The window's layout does not follow its size.** The canvas stays
   640 by 420 and everything beside it where it was: past about 1,020 wide a
   window is blank (seen on macOS).
-- [ ] **Set for touch, the window does not grow to fit.** On Windows Copy
-  is clipped and the status line hidden in the window as it starts, and
-  after touch is turned off the canvas stays narrower than it was, so the
-  properties overlay covers the Objects tab.
+- [ ] **Set for touch, the window does not grow to fit.** On Windows it
+  widens and keeps its height (650), so the status line is off the bottom
+  and Copy is half cut off, and the properties overlay covers the Objects
+  tab. No check looks: the window test should ask that Copy and the status
+  line are inside the window.
 - [ ] **A thin grey line at the page's top edge on Windows.** It is the
   page's edge, meant to show on all four sides; decide whether it should.
 
 ## Drawing
+
+- [ ] A text's true box. The drawing estimates it, so selection frames and
+  connectors to text are approximate. `doc.ae` has no font metrics; the
+  window could measure with AeVG and hand the size in.
 
 - [ ] Gradients of more than two colours, and round ones. (Those in an
   opened SVG are kept whole.)
@@ -119,6 +114,13 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] The window test passes whole on Windows (126, three runs of three)
+  and macOS (125) at `39d24c4` with aether-ui 79d1cde; after touch is
+  turned off the canvas is 640 wide again, and on macOS the status line no
+  longer widens the window (the collaborator's rerun, 2026-12-27)
+- [x] Overlays on Windows no longer wait on Aether: 0.1035.0's manifest
+  names the Windows versions it supports
 
 - [x] Verified at `39d24c4` by the distance collaborator's round 8: on
   Windows a popup menu's items run by mouse and keyboard, the properties

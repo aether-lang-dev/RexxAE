@@ -75,7 +75,8 @@ const CANVAS_H = 420
 const STRIP_W = 750      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
-const TREE_H = 380       // the Objects table
+const OVER_TOP = 145     // where the overlays start: below the strip, at a finger's size too
+const TREE_H = 380       // the Objects table, whose box is this for a mouse or a finger
 const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
 
 struct App {
@@ -507,7 +508,7 @@ show_prefs(app: *App) {
             }
         }
     }
-    app.prefs = ui.overlay(0, card, "top-start", 40, 110)
+    app.prefs = ui.overlay(0, card, "top-start", 40, OVER_TOP)
     mark_prefs(app)
 }
 
@@ -636,7 +637,7 @@ show_sheet(app: *App) {
         }
     }
     string.string_array_free(keys)
-    app.sheet = ui.overlay(0, card, "top-end", 0 - (CONSOLE_WIDTH + 40), 110)
+    app.sheet = ui.overlay(0, card, "top-start", 180, OVER_TOP)
     app.sheet_id = id
     app.sheet_at = doc.edits(app.drawing)
 }
@@ -974,13 +975,13 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
     if phase == 0 {
         app.press_x = ox
         app.press_y = oy
-        tree_press(app, vg.scene_px_to_vb_x(app.tree, ox), vg.scene_px_to_vb_y(app.tree, oy), ui.modifiers() % 2 == 1)
+        tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), ui.modifiers() % 2 == 1)
         // A double tap on a row shows its object's properties.
         if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 { app.sheet_on = true }
         acted(app, "")
         return
     }
-    y = vg.scene_px_to_vb_y(app.tree, app.press_y + oy)
+    y = vg.scene_px_to_vb_y(app.tree, app.press_y + oy) / touch_scale(app)
     if phase == 1 {
         if app.tree_drag != 0 {
             tree_move(app, y)
@@ -998,15 +999,23 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
     acted(app, tree_release(app, y))
 }
 
-// Size the icon strip and the Objects table for a mouse or, bigger, for a
-// finger. Their scenes keep their own units and are scaled to fit.
+// How many times their usual size things pressed with a finger are.
+touch_scale(app: *App) -> float {
+    if settings.get(app.settings, "touch") { return TOUCH }
+    return 1.0
+}
+
+// Size the icon strip for a mouse or, bigger, for a finger: its scene keeps
+// its own units and is scaled to fit. The Objects table keeps its box, in
+// which its rows are painted taller, so the window has room for either (it
+// is made with the strip's extra height to spare).
 size_for_touch(app: *App) {
-    k = 1.0
-    if settings.get(app.settings, "touch") { k = TOUCH }
+    k = touch_scale(app)
     ui.style_width(ui.canvas_widget(app.strip_canvas), (STRIP_W * k) as int)
     ui.style_height(ui.canvas_widget(app.strip_canvas), (menus.CELL * 2.0 * k) as int)
-    ui.style_width(ui.canvas_widget(app.tree_canvas), (CONSOLE_WIDTH * k) as int)
-    ui.style_height(ui.canvas_widget(app.tree_canvas), (TREE_H * k) as int)
+    ui.style_width(ui.canvas_widget(app.tree_canvas), CONSOLE_WIDTH)
+    ui.style_height(ui.canvas_widget(app.tree_canvas), TREE_H)
+    vg.scene_refresh(app.tree)
 }
 
 // ---- the Objects table ----------------------------------------------------------
@@ -1221,7 +1230,7 @@ main() {
     doc.keep_journal(app.drawing)
     d = app.drawing
     split = ui.NO_WIDGET
-    ui.window("Vaector", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 190) {
+    ui.window("Vaector", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 205) {
         ui.vstack(4) {
             // What a menu classically holds: a menu bar while the setting
             // says so (made below; show_menus switches at once), otherwise
@@ -1259,6 +1268,13 @@ main() {
                     }
                 live.region_set_animated(cells, 0)
                 ui.on_drag(ui.canvas_widget(app.strip_canvas)) callback |phase: int, ox: float, oy: float| { strip_drag(app, phase, ox, oy) }
+                // Off the strip, the status line stops naming a cell.
+                ui.on_hover(ui.canvas_widget(app.strip_canvas)) callback |inside: int| {
+                    if inside == 0 && app.hint != "" {
+                        app.hint = ""
+                        if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
+                    }
+                }
                 ui.canvas_on_move(app.strip_canvas) callback |px: float, py: float| {
                     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, px), vg.scene_px_to_vb_y(app.strip, py))
                     over = ""
@@ -1327,7 +1343,7 @@ main() {
                                 app.tree_canvas = vg.scene_canvas(app.tree)
                                 rows = live.canvas_region(tree_root, 0.0, 0.0, CONSOLE_WIDTH * 1.0, TREE_H * 1.0)
                                     callback |node: ptr, _t: float| {
-                                        treeview.paint(node, d, app.outline, CONSOLE_WIDTH * 1.0, TREE_H * 1.0, app.tree_first, app.tree_over, app.tree_zone)
+                                        treeview.paint(node, d, app.outline, CONSOLE_WIDTH * 1.0, TREE_H * 1.0, app.tree_first, app.tree_over, app.tree_zone, touch_scale(app))
                                     }
                                 live.region_set_animated(rows, 0)
                                 ui.on_drag(ui.canvas_widget(app.tree_canvas)) callback |phase: int, ox: float, oy: float| { tree_drag(app, phase, ox, oy) }

@@ -7,28 +7,23 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-26, RexxAE main `6d5385c` and the change after it.
+Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
 
-## Waiting on aether-ui or Aether
+## Waiting on aether-ui
 
-All in docs/aether-issues.md, Open.
-
-- [ ] **Overlays as they should be on Windows.** They paint now (aether-ui
-  6782882), as plain windows with no dimming or fades, until Aether's
-  Windows manifest names the Windows versions it supports.
-- [ ] **A text's true box.** The drawing estimates it, having no font
-  metrics without a toolkit.
-- [ ] **A clipped, masked or filtered image.** AeVG's loader paints an
-  `<image>` but not those on one.
+- [ ] **Masked SVG, and a clipped or filtered image, painted as they are.**
+  AeVG paints them whole. (docs/aether-issues.md, Open.)
 
 ## Not verified
 
-- [ ] **The window test on macOS and Windows since `471f23c`.** There it
-  hung at its first popup menu after 37 checks. aether-ui 880be9e answers
-  that click, and aether-ui reports Vaector's test passing whole on
-  Windows 11 at 6782882 (117 checks); not re-run on either by the
-  collaborator, nor since a Win32 split pane lost its standing minimum:
-  the touch check of the Objects table's size is the one to watch.
+- [ ] **The touch layout on Windows and macOS.** Fixed and checked on
+  Linux; the window test now asks there too that Copy and the status line
+  are whole in the window, and that the properties overlay is clear of the
+  icon strip and the Objects table.
+- [ ] **Dimming and fades behind overlays on Windows,** which Aether
+  0.1035.0's manifest should bring back.
+- [ ] **The hover text leaving the status line on Windows,** where round 8
+  saw it stay. Fixed and checked on Linux.
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
   item chosen runs. Paul's, with the system menu bar, canvas keyboard
   focus, a trackpad's pan and pinch, a Retina display and the hand checks:
@@ -46,11 +41,14 @@ All in docs/aether-issues.md, Open.
 - [ ] **The window's layout does not follow its size.** The canvas stays
   640 by 420 and everything beside it where it was: past about 1,020 wide a
   window is blank (seen on macOS).
-- [ ] **Set for touch, the window does not grow to fit.** On Windows the
-  Objects table runs off the right edge, Copy is cut off and the status
-  line is gone; on macOS Copy sits behind the status line either way.
+- [ ] **A thin grey line at the page's top edge on Windows.** It is the
+  page's edge, meant to show on all four sides; decide whether it should.
 
 ## Drawing
+
+- [ ] A text's true box. The drawing estimates it, so selection frames and
+  connectors to text are approximate. `doc.ae` has no font metrics; the
+  window could measure with AeVG and hand the size in.
 
 - [ ] Gradients of more than two colours, and round ones. (Those in an
   opened SVG are kept whole.)
@@ -115,6 +113,25 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Set for touch, the window needs no more room: the Objects table's
+  rows are painted a quarter taller in the box it had, and the window is
+  made with the icon strip's extra 15 pixels to spare. On Windows the
+  status line had gone off the bottom; on Linux the window had grown by 98
+  pixels and stayed so. The overlays start below the strip, on the canvas
+
+- [x] The window test passes whole on Windows (126, three runs of three)
+  and macOS (125) at `39d24c4` with aether-ui 79d1cde; after touch is
+  turned off the canvas is 640 wide again, and on macOS the status line no
+  longer widens the window (the collaborator's rerun, 2026-12-27)
+- [x] Overlays on Windows no longer wait on Aether: 0.1035.0's manifest
+  names the Windows versions it supports
+
+- [x] Verified at `39d24c4` by the distance collaborator's round 8: on
+  Windows a popup menu's items run by mouse and keyboard, the properties
+  and settings overlays and the Buttons style's rectangles paint, no menu
+  bar flashes, a real right click and both touch-size checks pass; the
+  window test passes whole (125) on macOS, CachyOS and Ubuntu 22.04
 
 - [x] Moved to aether-ui 880be9e: a popped menu's items run on Windows,
   so the popups style is popup menus there too; a driven click that pops

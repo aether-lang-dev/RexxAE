@@ -122,6 +122,20 @@ def choose(menu, label):
         handle = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
     return post("/menu/%d/activate?label=%s" % (handle, urllib.parse.quote(label, safe="")))
 
+def inside():
+    # Whether the bottom of the window is all there: Copy whole, above the
+    # status line, and that within the window.
+    ws = widgets()
+    root = [w for w in ws if w["id"] == 1][0]
+    copy = [w for w in ws if w["type"] == "button" and w["text"] == "Copy"][0]
+    line = [w for w in ws if w["type"] == "text" and "shapes" in w["text"]][-1]
+    fits = copy["h"] > 0 and copy["y"] + copy["h"] <= line["y"] and line["y"] + line["h"] <= root["y"] + root["h"]
+    return fits, {k: (w["y"], w["h"]) for k, w in (("window", root), ("Copy", copy), ("status", line))}
+
+def titled():
+    # Whose properties the overlay shows.
+    return [w["text"] for w in widgets() if w["text"].startswith("Properties of ")]
+
 def canvas_box(n):
     return [w for w in widgets() if w["type"] == "canvas" and w["canvas"] == n][0]
 
@@ -135,6 +149,8 @@ def gesture(n, x, y, dx=0.0, dy=0.0, mods=0):
     # A press at pixel (x, y) of canvas n, a drag by (dx, dy) and a release:
     # the drag gesture a mouse button and a finger both make, which is what
     # Vaector's canvases hear. With no drag it is a click, or a tap.
+    # The driver takes a drag in whole pixels (it cuts the rest off).
+    dx, dy = round(dx), round(dy)
     extra = "&mods=%d" % mods if mods else ""
     return post("/widget/%d/drag?x=%s&y=%s&dx=%s&dy=%s%s" % (canvas_box(n)["id"], x, y, dx, dy, extra))
 
@@ -144,6 +160,28 @@ def at(x, y):        # a point of the 640 by 420 page, on the main canvas
 def click(x, y, mods=0):
     px, py = at(x, y)
     gesture(MAIN, px, py, mods=mods)
+
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+def slack():
+    # How far a place on the page may be from the one asked for. Where the
+    # canvas shows the page pixel for unit, not at all. Where a toolkit's
+    # layout makes it another size (Win32), a drag rounded to whole pixels
+    # is part of a unit out, so one unit.
+    box = canvas_box(MAIN)
+    return 0.0 if min(box["w"] / 640.0, box["h"] / 420.0) == 1.0 else 1.0
+
+def near(got, want):
+    # The same text, with each number in it within slack() of the one wanted.
+    if NUMBER.sub("#", got) != NUMBER.sub("#", want): return False
+    room = slack() + 1e-9
+    return all(abs(float(g) - float(w)) <= room for g, w in zip(NUMBER.findall(got), NUMBER.findall(want)))
+
+def has(text, want):
+    # Whether `want`, a piece of SVG with places in it, is in `text`.
+    if slack() == 0.0: return want in text
+    shape = "".join(NUMBER.pattern if i % 2 else re.escape(part)
+                    for i, part in enumerate(re.split(r"(-?\d+(?:\.\d+)?)", want)))
+    return any(near(m.group(0), want) for m in re.finditer(shape, text))
 
 def drag(x0, y0, x1, y1):
     a, b = at(x0, y0), at(x1, y1)
@@ -336,14 +374,21 @@ svg = file()
 check("a cell of the icon strip chooses a tool, and a click places that shape", [kind for _, kind in ids(svg)], ["square", "circle"])
 check("the status line counts them and says what is selected", ("2 shapes." in status(), "1 selected" in status(), "Tool: circle" in status()), (True, True, True))
 
+strip = canvas_box(STRIP)["id"]
+px, py = scaled(STRIP, STRIP_W, CELL * len(ROWS), *cell("tool:square"))
+post("/widget/%d/hover" % strip); post("/canvas/%d/move?x=%s&y=%s" % (STRIP, px, py))
+named = "[" in status()
+post("/widget/0/hover")
+check("the status line names the cell the pointer is over, and stops when it leaves the strip", (named, "[" in status()), (True, False), seen=status())
+
 do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
-check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
+check("a drag draws a rect from corner to corner", has(svg, 'data-kind="rect" x="400" y="250" width="120" height="60"'), True)
 
 do("set:centred", "Draw shapes from their centre")
 drag(500, 100, 540, 120)
 svg = file()
-check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
+check("with the setting, a drag draws it from its centre", has(svg, 'data-kind="rect" x="460" y="80" width="80" height="40"'), True)
 check("and the setting is kept", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
@@ -351,7 +396,7 @@ do("undo")
 
 do("tool:select"); drag(100, 100, 150, 200)
 svg = file()
-check("a drag with the select tool moves what is pressed", '<rect id="shape-1" data-kind="square" x="120" y="170"' in svg, True)
+check("a drag with the select tool moves what is pressed", has(svg, '<rect id="shape-1" data-kind="square" x="120" y="170"'), True)
 
 click(300, 100)
 click(150, 200, mods=1)
@@ -359,7 +404,7 @@ check("a click with shift held adds to the selection", "2 selected" in status(),
 click(300, 100, mods=1)
 check("and on a selected object, takes it out", "1 selected" in status(), True)
 do("fill:#ef4444")
-check("so a colour cell paints only what is left selected", ('data-kind="square" x="120" y="170" width="60" height="60" fill="#ef4444"' in file(), 'data-kind="circle" cx="300" cy="100" rx="30" ry="30" fill="#f07333"' in file()), (True, True))
+check("so a colour cell paints only what is left selected", (has(file(), 'data-kind="square" x="120" y="170" width="60" height="60" fill="#ef4444"'), has(file(), 'data-kind="circle" cx="300" cy="100" rx="30" ry="30" fill="#f07333"')), (True, True))
 do("undo")
 
 do("tool:connect"); drag(150, 200, 300, 100)
@@ -394,9 +439,9 @@ do("route:straight")
 
 click(300, 300)
 do("fill:#ef4444")
-check("a colour cell paints the selection", '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"' in file(), True)
+check("a colour cell paints the selection", has(file(), '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"'), True)
 do("undo")
-check("undo takes the colour back", 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"' in file(), True)
+check("undo takes the colour back", has(file(), 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"'), True)
 do("redo")
 check("redo paints it again", 'fill="#ef4444"' in file(), True)
 do("target:stroke"); do("fill:#2ea666")
@@ -426,18 +471,34 @@ if json.loads(get("/system")).get("toolkit") == "win32":
           ("1 selected" in status(), field("Centre X") is not None), (True, True))
     do("properties")
 wide = canvas_box(STRIP)["w"]
+was = ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
 do("set:touch", "Bigger targets, for touch")
-# How much of the table's growth shows is its panel's to give: AppKit held
-# its height (until aether-ui 155d688) and Win32 holds its width at the
-# window's edge, so it is asked to have grown one way or the other.
-check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
-      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True),
-      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"]), "table was": (300, 380)})
+check("the touch setting makes the icon strip bigger, and is kept",
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, "touch=yes" in open(settings).read()), (True, True, True),
+      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60)})
+check("the Objects table and the canvas keep their size, and so does the window",
+      ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
+      seen=inside()[1])
+check("with Copy and the status line still whole in it", inside()[0], True, seen=inside()[1])
+px, py = scaled(TREE, 300.0, 380.0, 100.0, 1.9 * 25.0)    # near the foot of the second row, 25 high; of the third at 20
+gesture(TREE, px, py); do("properties"); by_finger = titled(); do("properties")
+do("properties")
+card = [w for w in widgets() if w["type"] == "button" and w["text"] == "Close properties"][0]
+tab = canvas_box(TREE); bar = canvas_box(STRIP)
+check("the properties overlay is on the canvas: clear of the icon strip and of the Objects table",
+      (card["x"] + card["w"] <= tab["x"], card["y"] >= bar["y"] + bar["h"]), (True, True),
+      seen={"its button": (card["x"], card["y"], card["w"], card["h"]), "table": tab["x"], "strip": (bar["y"], bar["h"])})
+shot("touch-properties"); do("properties")
 shot("touch-on")
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
 do("set:touch", "Bigger targets, for touch"); do("tool:select")
 check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
+time.sleep(0.6)
+gesture(TREE, px, py); do("properties"); third = titled(); time.sleep(0.6)
+tree_tap(1); second = titled(); do("properties")
+check("set for touch the table's rows were a quarter taller, and pressed where they were painted",
+      (by_finger == second, len(second), by_finger == third), (True, 1, False), seen=(by_finger, second, third))
 click(300, 300)
 
 # The properties overlay.
@@ -449,10 +510,10 @@ check("a name typed there is the object's id in the file", '<ellipse id="sun" da
 type_in("Centre X", "500")
 type_in("Label", "Sol")
 svg = file()
-check("and its position and label are changed the same way", ('id="sun" data-kind="circle" cx="500" cy="300"' in svg, 'data-label="Sol"' in svg, '<text data-part-of="sun"' in svg), (True, True, True))
+check("and its position and label are changed the same way", (has(svg, 'id="sun" data-kind="circle" cx="500" cy="300"'), 'data-label="Sol"' in svg, '<text data-part-of="sun"' in svg), (True, True, True))
 check("the connector that joins it is written by that name", 'data-to="sun"' in svg, True)
 type_in("Centre X", "9000")
-check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), 'cx="500"' in file()), (True, True))
+check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), has(file(), 'cx="500"')), (True, True))
 click(150, 200)
 check("select another object and the overlay shows that one", (field("Corner radius") is not None, "shape-1" in " ".join(w["text"] for w in widgets() if w["type"] == "text")), (True, True))
 # What is typed and not entered is kept when the overlay closes, or the
@@ -528,12 +589,12 @@ def key(name, mods=0):
 
 do("tool:line"); drag(40, 380, 140, 380)
 svg = file()
-check("the line tool draws a line", 'x1="40" y1="380" x2="140" y2="380"' in svg, True)
+check("the line tool draws a line", has(svg, 'x1="40" y1="380" x2="140" y2="380"'), True)
 do("tool:select")
 key("Right"); key("Down", mods=1)
-check("an arrow key nudges the selection by one, by ten with shift", 'x1="41" y1="390" x2="141" y2="390"' in file(), True)
+check("an arrow key nudges the selection by one, by ten with shift", has(file(), 'x1="41" y1="390" x2="141" y2="390"'), True)
 drag(141, 390, 200, 340)
-check("dragging the handle on a line's end moves that point alone", 'x1="41" y1="390" x2="200" y2="340"' in file(), True)
+check("dragging the handle on a line's end moves that point alone", has(file(), 'x1="41" y1="390" x2="200" y2="340"'), True)
 key("Escape")
 check("Escape selects nothing", "0 selected" in status(), True)
 key("Delete")
@@ -541,23 +602,24 @@ check("so Delete then deletes nothing", ("nothing is selected" in status(), 'dat
 click(41, 390)
 px, py = at(120, 365)
 gesture(MAIN, px, py); gesture(MAIN, px, py)     # two quick presses in one place: a double tap
-check("a double click between a line's points puts one in there", 'data-kind="polyline" points="41,390 120,365 200,340"' in file(), True)
+check("a double click between a line's points puts one in there", has(file(), 'data-kind="polyline" points="41,390 120,365 200,340"'), True)
 gesture(MAIN, px, py); gesture(MAIN, px, py)
-check("and on a point, takes it away", 'points="41,390 200,340"' in file(), True)
+check("and on a point, takes it away", has(file(), 'points="41,390 200,340"'), True)
 key("Delete")
 check("and with the line selected, Delete deletes it", 'data-kind="polyline"' in file(), False)
 
 # The pen draws by hand; the hand drags the page.
 do("tool:pen"); drag(40, 380, 140, 340)
 svg = file()
-check("the pen draws a line by hand", 'data-kind="polyline" points="40,380 140,340"' in svg, True)
+check("the pen draws a line by hand", has(svg, 'data-kind="polyline" points="40,380 140,340"'), True)
 do("undo")
 check("and undo takes it away", "polyline" in file(), False)
 do("tool:pan"); drag(300, 200, 340, 260)
 check("the hand drags the page, and nothing on it", ("0 selected" in status(), "polyline" in file()), (True, False))
 do("tool:triangle"); click(340, 260)
 check("so the place under the pointer is another place on the page: 40 across and 60 down from where it was",
-      re.findall(r'data-kind="triangle" points="([^"]*)"', file()), ["300,170 330,230 270,230"])
+      has(file(), 'data-kind="triangle" points="300,170 330,230 270,230"'), True,
+      seen=re.findall(r'data-kind="triangle" points="([^"]*)"', file()))
 do("undo")
 do("fit", "Fit the page")
 do("tool:select")
@@ -565,29 +627,29 @@ do("tool:select")
 # The wheel pushes the page; a pinch zooms about the pointer; Fit undoes both.
 post("/canvas/%d/scroll?dx=0&dy=2" % MAIN)
 do("tool:triangle"); click(600, 20)
-check("the wheel pushes the page: the same place on the canvas is further down it", 'data-kind="triangle" points="600,50' in file(), True)
+check("the wheel pushes the page: the same place on the canvas is further down it", has(file(), 'data-kind="triangle" points="600,50'), True)
 do("undo")
 do("fit", "Fit the page")
 post("/canvas/%d/scroll?dx=0&dy=2&mods=1" % MAIN)
 click(20, 200)
-check("with shift, the wheel pushes it sideways", 'data-kind="triangle" points="80,170' in file(), True)
+check("with shift, the wheel pushes it sideways", has(file(), 'data-kind="triangle" points="80,170'), True)
 do("undo")
 do("fit", "Fit the page")
 box = canvas_box(MAIN)
 cx, cy = at(100, 100)
 post("/widget/%d/pinch?scale=2&x=%s&y=%s" % (box["id"], cx, cy))
 click(100, 100)
-check("a pinch zooms about the pointer: the page point under it stays under it", 'data-kind="triangle" points="100,70' in file(), True)
+check("a pinch zooms about the pointer: the page point under it stays under it", has(file(), 'data-kind="triangle" points="100,70'), True)
 do("undo")
 click(600, 20)
-check("and the rest of the page is twice as far from it", 'data-kind="triangle" points="350,30' in file(), True)
+check("and the rest of the page is twice as far from it", has(file(), 'data-kind="triangle" points="350,30'), True)
 do("undo")
 do("fit", "Fit the page")
 do("tool:select")
 
 click(150, 200); drag(150, 200, 170, 220)
 svg = file()
-check("dragging a member on the canvas moves its whole group", ('x="140" y="190"' in svg, 'cx="520" cy="320"' in svg), (True, True))
+check("dragging a member on the canvas moves its whole group", (has(svg, 'x="140" y="190"'), has(svg, 'cx="520" cy="320"')), (True, True))
 do("ungroup")
 check("ungroup dissolves it and selects its members", ("<g id=" in file(), "3 selected" in status()), (False, True))
 do("delete")
@@ -731,9 +793,8 @@ up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
-check("and started set for touch, the icon strip and the Objects table are their bigger size",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2), (True, True),
-      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])})
+check("and started set for touch, the icon strip is bigger, with Copy and the status line whole in the window",
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, inside()[0]), (True, True), seen=inside()[1])
 # Every menu is made twice: for the bar, and to pop up from its label. The
 # bar's are the ones the bar holds.
 held = json.loads(get("/menubar?window=1")).get("menus")

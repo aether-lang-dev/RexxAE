@@ -32,7 +32,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     is_box, is_points, path_d, outline, route, line_points, arrow_at, label_at, bounds, extent, z_of,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
-    front, back, forward, backward, group, ungroup, duplicate, align, distribute,
+    front, back, forward, backward, group, ungroup, duplicate, absorb, align, distribute,
     select_only, select_add, select_toggle, select_none, select_all, selection, selected_count,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
@@ -1928,6 +1928,32 @@ renumber(d: *Doc, id: int, lo: int, hi: int, first: int) -> int {
     at_index = index_of(d, id)
     if id != 0 && at_index >= lo && at_index < hi { return first + (at_index - lo) }
     return id
+}
+
+// Take copies of everything in another drawing, (dx, dy) away and in front
+// of what is here, and select them. Groups stay groups and connectors stay
+// joined; an object keeps its name unless one here has it. Returns how many
+// were taken, a group and its members each counted.
+absorb(doc: ptr, other: ptr, dx: float, dy: float) -> int {
+    d = doc as *Doc
+    o = other as *Doc
+    n = list.list_size(o.shapes)
+    first = d.next_id
+    if n > 0 { select_none(doc) }
+    for (i = 0; i < n; i++) {
+        c = copy_shape(at(o, i))
+        c.id = first + i
+        c.parent = renumber(o, c.parent, 0, n, first)
+        c.from = renumber(o, c.from, 0, n, first)
+        c.to = renumber(o, c.to, 0, n, first)
+        c.selected = c.parent == 0
+        if c.name != "" && named(doc, c.name) != 0 { c.name = "" }
+        shift(c, dx, dy)
+        list.list_add(d.shapes, c)
+    }
+    d.next_id = first + n
+    if n > 0 { touch(d) }
+    return n
 }
 
 // Line objects up: left, right, top or bottom edges, or centres across

@@ -42,8 +42,8 @@ the status line names the cell the pointer is over.
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
-does: Open, Place an image, Save, Save as, Export; undo, redo, delete,
-duplicate, select all; the back-to-front order, grouping, aligning,
+does: Open, Place an image, Save, Save as, Export; undo, redo, cut,
+copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
 spreading, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
@@ -159,6 +159,16 @@ steps kept for undo are dropped, being another drawing's. **Save as**
 writes under a new name, SVG for `.svg` and the plain text format
 otherwise. **Export** writes the selection alone as SVG, a connector only
 with both the objects it joins, and leaves the application's file alone.
+**Cut, Copy and Paste** use the clipboard, as SVG, so they work between
+two Vaectors and with other programs that take SVG as text. A group, a
+label, a gradient and a connector between copied objects come along; a
+connector alone is not copied. Vaector's own goes back 20 further down and
+right at each paste (where it was, after a cut), keeping its id when no
+object has it; another program's SVG goes in the middle of the page, read
+as Open reads it. Ctrl+X, Ctrl+C and Ctrl+V (Command on macOS) do this
+while the canvas has the keyboard, which a click on it or on the Objects
+table gives it; in a text field they are the field's own.
+
 Shortcuts: Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D duplicate, Ctrl+G
 and Ctrl+Shift+G group and ungroup, Ctrl+S save, Ctrl+O open, Ctrl+I
 properties, and Ctrl+Shift+M turns the menu-bar setting over, which is the

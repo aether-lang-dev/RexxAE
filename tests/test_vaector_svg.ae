@@ -6,6 +6,7 @@ import std.spec
 import std.string
 import examples.vaector.doc
 import examples.vaector.command
+import examples.vaector.edit
 import examples.vaector.svgout
 import examples.vaector.svgin
 
@@ -129,6 +130,61 @@ main() {
             spec.assert_str_eq("${said(e, "get 4 from")} ${said(e, "get 4 to")}", "0|shape-1| 0|shape-2|", "the connector still joined")
             doc.free(d)
             doc.free(e)
+        }
+    }
+    spec.describe(fw, "a selection taken as SVG and put back") {
+        spec.it("comes back as it was: a group, a connector joined, a name where it is free") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "add text 300 300 left behind")
+            said(d, "connect 1 2")
+            said(d, "set 1 name start")
+            said(d, "set 2 gradient white 0")
+            said(d, "group 1 2")
+            said(d, "select 4 5")
+            text = svgout.selection(d)
+            x, y, ours = svgin.cut_from(text)
+            spec.assert_true(ours, "Vaector's own")
+            from = read(text)
+            spec.assert_str_eq(edit.paste(d, from, x + 20.0, y + 20.0), "", "pasted")
+            spec.assert_str_eq(said(d, "count"), "0|9|", "the group, its two members and the connector: 4 more than 5")
+            spec.assert_eq(doc.selected_count(d), 2, "the group and the connector are selected, not the members")
+            spec.assert_str_eq("${said(d, "count square")} ${said(d, "count circle")} ${said(d, "count connector")} ${said(d, "count group")} ${said(d, "count text")}", "0|2| 0|2| 0|2| 0|2| 0|1|", "two of each that was selected")
+            spec.assert_str_eq(said(d, "get start"), "0|square 100 100 40|", "the name is still the first one's")
+            id = doc.shape_at(d, 120.0, 120.0)
+            spec.assert_str_eq("${said(d, "get ${id}")} ${said(d, "get ${id} name")}", "0|square 120 120 40| 0||", "the copy is 20 down and right, with no name: it was taken")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|5|", "one step for undo")
+            doc.free(from)
+            e = doc.new()
+            again = read(text)
+            edit.paste(e, again, x, y)
+            spec.assert_str_eq("${said(e, "get start")} ${said(e, "count connector")}", "0|square 100 100 40| 0|1|", "in a drawing where the name is free it keeps it, and its place")
+            moved = doc.shape_at(e, 100.0, 100.0)
+            said(e, "move ${moved} 100 200")
+            saved = svgout.text(read(svgout.text(e)))
+            spec.assert_str_eq(svgout.text(read(saved)), saved, "and what is pasted saves and opens like anything else, once its objects are numbered afresh")
+            doc.free(again)
+            doc.free(e)
+            doc.free(d)
+        }
+        spec.it("lands on the page, in the middle when it would not") callback {
+            d = doc.new()
+            ax, ay = edit.landing(d, 10.0, 10.0, 40.0, 40.0, 20.0, 20.0)
+            spec.assert_str_eq("${ax} ${ay}", "20 20", "where it is asked to go")
+            bx, by = edit.landing(d, 0.0, 0.0, 40.0, 40.0, 900.0, 20.0)
+            spec.assert_str_eq("${bx} ${by}", "300 190", "off the page's right: the middle of 640 by 420")
+            empty = doc.new()
+            spec.assert_str_eq(edit.paste(d, empty, 0.0, 0.0), "there is nothing in it to paste", "nothing")
+            spec.assert_false(doc.can_undo(d), "and no step for undo")
+            x, y, ours = svgin.cut_from("<svg viewBox='5 5 10 10'><rect width='5' height='5'/></svg>")
+            _u = x + y
+            spec.assert_false(ours, "another program's SVG is not Vaector's")
+            _v, _w, none_of_it = svgin.cut_from("hello")
+            spec.assert_false(none_of_it, "nor is text")
+            doc.free(empty)
+            doc.free(d)
         }
     }
     spec.describe(fw, "reading what Vaector wrote") {

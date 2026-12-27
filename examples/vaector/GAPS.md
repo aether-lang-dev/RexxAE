@@ -11,6 +11,9 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **Cut, copy and paste on Windows and macOS:** the keys on the canvas
+  (Command on macOS), a text field keeping its own, and SVG text to and
+  from another program.
 - [ ] **The layout following the window, on Windows and macOS.** Built and
   checked on Linux. It rests on aether-ui's `on_layout` for a split view
   and its panes, and on `vg_px` scenes taking a new size; the window test
@@ -56,8 +59,9 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 
 ## Editing
 
-- [ ] Cut, copy and paste, within Vaector and through the clipboard. There is
-  only duplicate.
+- [ ] Cut, copy and paste from a script (a script can take
+  `SVG('selection')`, and has no way to put SVG back), and a picture or
+  plain text pasted from the clipboard: only SVG is.
 - [ ] Flip and mirror.
 - [ ] A handle on the canvas to turn an object; today it is the Arrange
   menu or the angle field.
@@ -102,6 +106,8 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Cut, copy and paste, within Vaector and through the clipboard as SVG
 
 - [x] The layout follows the window: the canvas takes what the window
   gains or loses and the page is fitted to it, on a grey surround where a

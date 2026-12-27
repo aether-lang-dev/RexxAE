@@ -800,6 +800,37 @@ check("a file that is no picture is refused", ("not a picture Vaector can place"
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 
+# Cut, copy and paste, by the menu and by the canvas's keys. Headless, the
+# clipboard is the driver's own, not this machine's.
+KEYMOD = 8 if toolkit() == "appkit" else 2
+def key(name):
+    post("/canvas/%d/key?name=%s&mods=%d" % (MAIN, name, KEYMOD)); time.sleep(0.1)
+def many():
+    return int(re.search(r"(\d+) shapes?", status()).group(1))
+def circles():
+    do("save", "Save")
+    return sorted((float(x), float(y)) for x, y in re.findall(r'data-kind="circle" cx="([^"]*)" cy="([^"]*)"', read(os.path.basename(status().split(": ")[0]))))
+do("tool:circle"); click(100, 60); do("tool:select")
+n, had = many(), circles()
+do("copy", "Copy")
+check("Copy puts the selection on the clipboard as SVG, and leaves the drawing", (get("/clipboard").decode().count("<ellipse"), many()), (1, n))
+do("paste", "Paste"); do("paste", "Paste")
+new = [c for c in circles() if c not in had]
+check("Paste puts it back 20 further down and right each time, selected", (many(), len(new) == 2 and abs(new[1][0] - new[0][0] - 20) < 0.1 and abs(new[1][1] - new[0][1] - 20) < 0.1, "1 selected" in status()), (n + 2, True, True), seen=(had, new))
+here = circles()
+key("x")
+gone = circles()
+key("v")
+check("by the keys on the canvas: cut takes it away, and paste puts it back where it was", (len(gone) == len(here) - 1, circles()), (True, here), seen=(gone, circles()))
+post("/clipboard?text=%s" % urllib.parse.quote('<svg width="40" height="20"><rect width="40" height="20" fill="lime"/></svg>', safe=""))
+do("paste", "Paste")
+do("save", "Save")
+page_w, page_h = [float(v) for v in re.search(r'<svg [^>]*width="([^"]*)" height="([^"]*)"', read(os.path.basename(status().split(": ")[0]))).groups()]
+check("another program's SVG goes in the middle of the page", 'x="%g" y="%g" width="40" height="20" fill="lime"' % (page_w / 2 - 20, page_h / 2 - 10) in read(os.path.basename(status().split(": ")[0])), True, seen=(page_w, page_h))
+post("/clipboard?text=hello"); before = many()
+do("paste", "Paste")
+check("and what is not SVG is refused, and said", (many(), "what is on the clipboard is not SVG" in status()), (before, True))
+
 check("before the setting, the menus are in the popups style", popups_style_shows(), True, seen=(toolkit(), menus_shown(), bar_shown()))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")

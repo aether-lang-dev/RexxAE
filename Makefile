@@ -42,7 +42,9 @@
 # 0.1038.0 (2026-12-27) moves the floor: values are copied with json.clone, and
 # a whole power of ten is math.pow's, exact since 0.1037.0 (which was never
 # published; 0.1038.0 is the same, with no FreeBSD archive).
-AETHER_RELEASE := 0.1038.0
+# 0.1039.0 (2026-12-27) is a tracking move: no source change. It fixes operands
+# run or released twice; the C it makes for the engine is what 0.1038.0 made.
+AETHER_RELEASE := 0.1039.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.

@@ -7,7 +7,7 @@ import std.strbuilder
 import src.state
 
 exports(wrap, kind, data, string_value, numeric, boolean, null_value,
-    clone, text, truth, from_json, to_json, type_name, number_text, power)
+    clone, text, truth, from_json, to_json, type_name, number_text)
 
 wrap(kind_: int, payload: ptr) -> ptr {
     result = json.obj()
@@ -25,9 +25,9 @@ boolean(value: bool) -> ptr {
 }
 null_value() -> ptr { return wrap(0, json.null_value()) }
 clone(value: ptr) -> ptr {
-    encoded, err = json.encode(value)
+    copy, err = json.clone(value)
     if err != "" { return null }
-    return json.json_parse_raw(encoded)
+    return copy
 }
 type_name(value: ptr) -> string {
     k = kind(value)
@@ -38,23 +38,6 @@ type_name(value: ptr) -> string {
     if k == 4 { return "array" }
     return "object"
 }
-// x to the power y. A whole power of ten is the double nearest to it,
-// read as the literal `1eN` is, and so the same on every platform: C does
-// not ask `pow` to be correctly rounded, and MinGW's pow(10, 300) is a few
-// places out where glibc's and the Universal CRT's are not (and glibc's
-// own is out at 10 ** 23 and 10 ** 210). Any other power is the
-// platform's pow. RexxJS answers with its node's pow, which is exact on
-// some builds and out for one whole power of ten in nine on others
-// (10 ** -5 is 0.000009999999999999999 on node 22), so its side is not
-// pinned as a known difference: docs/rexxjs-suggestions.md.
-power(x: float, y: float) -> float {
-    if x == 10.0 && y == math.floor(y) && y >= -307.0 && y <= 308.0 {
-        literal = "1e${string.from_int(y as int)}"
-        if string.string_try_float(literal) != 0 { return string.string_get_float(literal) }
-    }
-    return math.pow(x, y)
-}
-
 // JavaScript's Number.prototype.toString, which RexxJS prints: the shortest
 // decimal that reads back as the same double, laid out as JavaScript lays it
 // out (plain below 1e21 and from 1e-6, an exponent outside). std.string's

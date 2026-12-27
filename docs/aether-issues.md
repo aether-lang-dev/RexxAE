@@ -9,7 +9,12 @@ here has been filed upstream. What Vaector itself lacks is in
 
 ## Open
 
-Nothing, of Aether's or aether-ui's.
+**Aether, on Windows: `ae build` fails in a process with no console.** The
+distance collaborator's round 9 (2026-12-27, 0.1038.0): run detached over
+ssh (`setsid nohup`), the first compile failed twice, once with `fatal
+error: error writing to -: Invalid argument` and once with `GCC not found.
+Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
+foreground. Not reproduced here, where there is no Windows.
 
 ## Resolved
 

@@ -122,6 +122,15 @@ def choose(menu, label):
         handle = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
     return post("/menu/%d/activate?label=%s" % (handle, urllib.parse.quote(label, safe="")))
 
+def until(so, seconds=3.0):
+    # Wait for the window to be `so`. A toolkit lays out when it next gets a
+    # turn (AppKit's is after the driver's next read), so a size just asked
+    # for is waited for before anything reads or presses by it. If it never
+    # comes the check that follows says so.
+    end = time.time() + seconds
+    while not so() and time.time() < end:
+        time.sleep(0.05)
+
 def inside():
     # Whether the bottom of the window is all there: Copy whole, above the
     # status line, and that within the window.
@@ -449,6 +458,7 @@ if json.loads(get("/system")).get("toolkit") == "win32":
 wide = canvas_box(STRIP)["w"]
 was = ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
 do("set:touch", "Bigger targets, for touch")
+until(lambda: canvas_box(STRIP)["w"] > wide * 1.2 and canvas_box(STRIP)["h"] > 60 * 1.2 and inside()[0])
 check("the touch setting makes the icon strip bigger, and is kept",
       (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, "touch=yes" in open(settings).read()), (True, True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60)})
@@ -468,7 +478,9 @@ shot("touch-properties"); do("properties")
 shot("touch-on")
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
-do("set:touch", "Bigger targets, for touch"); do("tool:select")
+do("set:touch", "Bigger targets, for touch")
+until(lambda: canvas_box(STRIP)["w"] == wide)
+do("tool:select")
 check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
 time.sleep(0.6)
 gesture(TREE, px, py); do("properties"); third = titled(); time.sleep(0.6)
@@ -769,6 +781,7 @@ up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
+until(lambda: canvas_box(STRIP)["w"] > STRIP_W * 1.2 and inside()[0])
 check("and started set for touch, the icon strip is bigger, with Copy and the status line whole in the window",
       (canvas_box(STRIP)["w"] > STRIP_W * 1.2, inside()[0]), (True, True), seen=inside()[1])
 # Every menu is made twice: for the bar, and to pop up from its label. The

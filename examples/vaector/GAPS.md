@@ -11,12 +11,11 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 
 ## Not verified
 
-- [ ] **The touch layout on Windows and macOS.** Fixed and checked on
-  Linux; the window test now asks there too that Copy and the status line
-  are whole in the window, and that the properties overlay is clear of the
-  icon strip and the Objects table.
-- [ ] **The hover text leaving the status line on Windows,** where round 8
-  saw it stay. Fixed and checked on Linux.
+- [ ] **The window test on macOS, whole.** Round 9 failed one check of 130
+  there, three runs of three: it read the icon strip's size for touch
+  before AppKit had laid it out. It waits for it now; not re-run.
+- [ ] **The settings overlay by hand on Windows** since Aether 0.1035.0's
+  manifest (the properties overlay paints).
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
   item chosen runs. Paul's, with the system menu bar, canvas keyboard
   focus, a trackpad's pan and pinch, a Retina display and the hand checks:
@@ -34,8 +33,9 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 - [ ] **The window's layout does not follow its size.** The canvas stays
   640 by 420 and everything beside it where it was: past about 1,020 wide a
   window is blank (seen on macOS).
-- [ ] **A thin grey line at the page's top edge on Windows.** It is the
-  page's edge, meant to show on all four sides; decide whether it should.
+- [ ] **A blank band above the page, and the page's grey edge under it.**
+  The canvas is some 60 pixels taller than the page, which sits in its
+  middle; seen on Linux and Windows. It goes when the layout above does.
 
 ## Drawing
 
@@ -107,6 +107,14 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Verified at `ec9776c` by the distance collaborator's round 9: on
+  Windows the window test passes whole (131, three runs of three) and
+  `number_text` passes on Aether's own power of ten; by hand there, set
+  for touch, Copy and the status line are whole and the properties overlay
+  is clear of the strip and the Objects tab, the hover text goes, and a
+  masked and a clipped picture paint as they should; `json.clone` is clean
+  under Valgrind on Ubuntu 22.04
 
 - [x] Masked, clipped and blurred SVG painted as it is, pictures and groups
   too (aether-ui 7c72d8c); the window test compares drags exactly again

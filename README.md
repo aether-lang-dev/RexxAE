@@ -495,21 +495,20 @@ switched on; the menu bar, and switched off again). These pass on
 aether-ui 1c9e006 (2026-12-27, with its `deps/ae2d` submodule; Vaector
 needs 7c72d8c or later), and have run nowhere else.
 
-The version before (main `39d24c4`: 146 specs, 125 window checks, on
-aether-ui 8cfbef9) was run on 0.1034.0 by the distance collaborator on
-2026-12-27:
+The version before (main `ec9776c`: the same specs and checks, on aether-ui
+bddfdc7) was run on 0.1038.0 by the distance collaborator on 2026-12-27:
 
 | Where | Result |
 |---|---|
-| macOS (arm64, AppKit) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass; window test 125 of 125. Nothing by hand: no window can be driven there. |
-| CachyOS (GTK 4) | Everything passes, window test 125 of 125. Valgrind cannot start on that host. |
-| Ubuntu 22.04 (GTK 4.6) | Everything passes, window test 125 of 125, `memcheck` included. No node, so no parity. |
-| Windows 11 (MSYS2 MINGW64, Win32) | `make test`, `containment` and `remote-test` pass. Window test 118 passed, 8 failed, on a canvas aether-ui had narrowed; on aether-ui 79d1cde, 126 of 126, three runs of three. No node, Valgrind or sanitizer. |
+| macOS (arm64, AppKit) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass. Window test 129 of 130, three runs of three: one check read a size before AppKit had laid it out, and now waits (not re-run). Nothing by hand: no window can be driven there. |
+| CachyOS (GTK 4) | Everything passes, window test 130 of 130. Valgrind cannot start on that host. |
+| Ubuntu 22.04 (GTK 4.6) | Everything passes, window test 130 of 130, `memcheck` included. No node, so no parity. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test` (`number_text` included), `containment` and `remote-test` pass; window test 131 of 131, three runs of three. No node, Valgrind or sanitizer. |
 
-By hand on Win32, with real input: popup menu items run, the overlays
-paint, no menu bar flashes at start, and Escape calls a drag off. Set for
-touch, the window clips Copy and the status line there
-([GAPS.md](examples/vaector/GAPS.md)). Not yet checked by hand on macOS:
+By hand on Win32, with real input: set for touch, Copy and the status line
+are whole in the window and the properties overlay is clear of what is
+beside it; masked and clipped pictures in an opened SVG paint as they
+should. Not yet checked by hand on macOS:
 anything. On a
 Chromebook's touch screen, finger actions "superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`

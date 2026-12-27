@@ -69,14 +69,16 @@ import examples.remote.server
 import examples.remote.session
 
 const DEFAULT_PORT = "vaector" // 13728, by the port-calculator formula
-const CONSOLE_WIDTH = 300 // the command panel beside the canvas
-const CANVAS_W = 640      // the canvas, in the units the page is fitted to
+const PANEL_W = 400       // the panel beside the canvas as the window opens: its tabs want this on GTK
+const CONSOLE_WIDTH = 300 // the Objects table before it is laid out
+const CANVAS_W = 640      // the canvas as the window opens; it grows with the window
 const CANVAS_H = 420
+const CANVAS_LEAST = 200  // and gives way to the panel beside it down to this
 const STRIP_W = 750      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
 const OVER_TOP = 145     // where the overlays start: below the strip, at a finger's size too
-const TREE_H = 380       // the Objects table, whose box is this for a mouse or a finger
+const TREE_H = 380       // the Objects table as the window opens; it fills its tab
 const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
 
 struct App {
@@ -111,6 +113,9 @@ struct App {
     tree_over: int  // the row it is over, and which part of it
     tree_zone: int
     tree_taps: ptr  // the table's own memory of the last press, for a double tap
+    split: ui.Widget // the divider between the canvas and the panel beside it
+    split_w: int    // how wide it and both its sides were when it was last put right; 0 before it is laid out
+    panel_w: int    // how wide the panel beside the canvas is kept, the divider with it
     press_x: float  // where the press of the gesture under way was, on its canvas
     press_y: float
     press_edits: int // the drawing's count of changes when the gesture under way began
@@ -279,20 +284,33 @@ status_text(app: *App) -> string {
 
 // The view: the page fitted to the canvas, times the zoom, centred.
 // Returns (zoom, dx, dy) as paint.ae takes them.
+// The canvas's size now, in its own units, which are its pixels: what the
+// page is fitted to. The size it is made with, until it is laid out.
+wide(app: *App) -> float {
+    w = ui.canvas_width(app.canvas)
+    if w < 1 { w = CANVAS_W }
+    return w * 1.0
+}
+high(app: *App) -> float {
+    h = ui.canvas_height(app.canvas)
+    if h < 1 { h = CANVAS_H }
+    return h * 1.0
+}
+
 view(app: *App) -> (float, float, float) {
-    z, dx, dy = viewport.place(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0)
+    z, dx, dy = viewport.place(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), wide(app), high(app))
     return z, dx, dy
 }
 
 // Zoom by `factor` about the canvas point (cx, cy), in the canvas's units.
 zoom_at(app: *App, factor: float, cx: float, cy: float) {
-    viewport.zoom_about(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, factor, cx, cy)
+    viewport.zoom_about(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), wide(app), high(app), factor, cx, cy)
 }
 
 // Everything on the canvas: the picture, then what is only the window's.
 paint_all(app: *App, node: ptr) {
     z, dx, dy = view(app)
-    paint.backdrop(node, CANVAS_W * 1.0, CANVAS_H * 1.0)
+    paint.backdrop(node, wide(app), high(app))
     paint.picture(node, app.drawing, z, dx, dy, app.cache)
     if settings.get(app.settings, "ids") { paint.tags(node, app.drawing, z, dx, dy) }
     paint.selection(node, app.drawing, z, dx, dy, grip(app))
@@ -774,8 +792,8 @@ perform(app: *App, cmd: string) {
         if app.sheet_on && sheet_object(app) == 0 { why = "Select one object to see its properties." }
     }
     else if cmd == "ids" { why = flip_setting(app, "ids") }
-    else if cmd == "zoom-out" { zoom_at(app, 0.8, CANVAS_W / 2.0, CANVAS_H / 2.0) }
-    else if cmd == "zoom-in" { zoom_at(app, 1.25, CANVAS_W / 2.0, CANVAS_H / 2.0) }
+    else if cmd == "zoom-out" { zoom_at(app, 0.8, wide(app) / 2.0, high(app) / 2.0) }
+    else if cmd == "zoom-in" { zoom_at(app, 1.25, wide(app) / 2.0, high(app) / 2.0) }
     else if cmd == "fit" { viewport.fit(app.view) }
     else if cmd == "set:centred" {
         why = flip_setting(app, "centred")
@@ -896,7 +914,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         // The hand tool: the page follows the pointer.
         wx = vg.scene_px_to_vb_x(app.scene, ox) - vg.scene_px_to_vb_x(app.scene, 0.0)
         wy = vg.scene_px_to_vb_y(app.scene, oy) - vg.scene_px_to_vb_y(app.scene, 0.0)
-        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, wx - app.pan_x, wy - app.pan_y)
+        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), wx - app.pan_x, wy - app.pan_y)
         app.pan_x = wx
         app.pan_y = wy
         if phase == 2 { app.held = false }
@@ -930,7 +948,7 @@ canvas_pinch(app: *App, scale: float, px: float, py: float) {
     }
     if app.fingers {
         if !app.fresh {
-            viewport.pan_by(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), CANVAS_W * 1.0, CANVAS_H * 1.0, cx - app.pinch_x, cy - app.pinch_y)
+            viewport.pan_by(app.view, doc.page_w(app.drawing), doc.page_h(app.drawing), wide(app), high(app), cx - app.pinch_x, cy - app.pinch_y)
         }
         app.fresh = false
         app.pinch_x = cx
@@ -1005,16 +1023,32 @@ touch_scale(app: *App) -> float {
     return 1.0
 }
 
+// The window, and so the split view across it, has another width: the
+// panel beside the canvas keeps the width it had, or was dragged to, and
+// the canvas has the rest.
+split_sized(app: *App, w: int) {
+    if app.split_w == 0 { app.panel_w = w - ui.split_position(app.split) }
+    app.split_w = w
+    at = viewport.divide(w, app.panel_w, CANVAS_LEAST)
+    if at != ui.split_position(app.split) { ui.split_set_position(app.split, at) }
+}
+
+// The panel has another width. With the split view as wide as it was, the
+// divider was dragged, and that is the width to keep; otherwise it is the
+// toolkit fitting a new window, which split_sized answers.
+panel_sized(app: *App) {
+    if app.split_w == 0 || ui.get_width(app.split) != app.split_w { return }
+    app.panel_w = app.split_w - ui.split_position(app.split)
+}
+
 // Size the icon strip for a mouse or, bigger, for a finger: its scene keeps
-// its own units and is scaled to fit. The Objects table keeps its box, in
-// which its rows are painted taller, so the window has room for either (it
-// is made with the strip's extra height to spare).
+// its own units and is scaled to fit. The Objects table fills its tab either
+// way, and paints its rows taller for a finger. The window is made with the
+// bigger strip's extra height to spare, so it is one size for both.
 size_for_touch(app: *App) {
     k = touch_scale(app)
     ui.style_width(ui.canvas_widget(app.strip_canvas), (STRIP_W * k) as int)
     ui.style_height(ui.canvas_widget(app.strip_canvas), (menus.CELL * 2.0 * k) as int)
-    ui.style_width(ui.canvas_widget(app.tree_canvas), CONSOLE_WIDTH)
-    ui.style_height(ui.canvas_widget(app.tree_canvas), TREE_H)
     vg.scene_refresh(app.tree)
 }
 
@@ -1161,6 +1195,9 @@ main() {
     app.tree_over = -1
     app.tree_zone = 0
     app.tree_taps = pointer.new()
+    app.split = ui.NO_WIDGET
+    app.split_w = 0
+    app.panel_w = 0
     app.press_x = 0.0
     app.press_y = 0.0
     app.press_edits = 0
@@ -1230,7 +1267,7 @@ main() {
     doc.keep_journal(app.drawing)
     d = app.drawing
     split = ui.NO_WIDGET
-    ui.window("Vaector", CANVAS_W + CONSOLE_WIDTH + 24, CANVAS_H + 205) {
+    ui.window("Vaector", CANVAS_W + PANEL_W + 1, CANVAS_H + 205) {
         ui.vstack(4) {
             // What a menu classically holds: a menu bar while the setting
             // says so (made below; show_menus switches at once), otherwise
@@ -1286,13 +1323,11 @@ main() {
                 }
             }
             split = ui.splitview("h") {
-                live.vg(vg.view_box(0.0, 0.0, CANVAS_W * 1.0, CANVAS_H * 1.0), CANVAS_W, CANVAS_H) {
+                live.vg_px(CANVAS_W, CANVAS_H) {
                     anchor = vg.rect(0.0, 0.0, 0.0, 0.0)
                     root_node = vg.vg_root(vg.node_scene(anchor))
                     app.scene = vg.node_scene(root_node)
                     app.canvas = vg.scene_canvas(app.scene)
-                    ui.style_width(ui.canvas_widget(app.canvas), CANVAS_W)
-                    ui.style_height(ui.canvas_widget(app.canvas), CANVAS_H)
                     // The whole canvas is one region, repainted from the
                     // drawing whenever it changes: nothing is kept between.
                     region = live.canvas_region(root_node, 0.0, 0.0, CANVAS_W * 1.0, CANVAS_H * 1.0)
@@ -1316,7 +1351,7 @@ main() {
                             across = sy
                             down = 0.0
                         }
-                        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), CANVAS_W * 1.0, CANVAS_H * 1.0, 0.0 - across * WHEEL, 0.0 - down * WHEEL)
+                        viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), 0.0 - across * WHEEL, 0.0 - down * WHEEL)
                         acted(app, "")
                     }
                     ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| { canvas_pinch(app, scale, px, py) }
@@ -1332,18 +1367,23 @@ main() {
                         else if cmd != "" { perform(app, cmd) }
                     }
                 }
-                ui.vstack(4) {
+                panel = ui.vstack(4) {
                     app.tabs = ui.tabs() {
                         ui.tab("Objects") {
                             // Every object, front-most first: an AeVG scene.
-                            live.vg(vg.view_box(0.0, 0.0, CONSOLE_WIDTH * 1.0, TREE_H * 1.0), CONSOLE_WIDTH, TREE_H) {
+                            live.vg_px(CONSOLE_WIDTH, TREE_H) {
                                 anchor = vg.rect(0.0, 0.0, 0.0, 0.0)
                                 tree_root = vg.vg_root(vg.node_scene(anchor))
                                 app.tree = vg.node_scene(tree_root)
                                 app.tree_canvas = vg.scene_canvas(app.tree)
+                                ui.style_weight(ui.canvas_widget(app.tree_canvas), 1)
                                 rows = live.canvas_region(tree_root, 0.0, 0.0, CONSOLE_WIDTH * 1.0, TREE_H * 1.0)
                                     callback |node: ptr, _t: float| {
-                                        treeview.paint(node, d, app.outline, CONSOLE_WIDTH * 1.0, TREE_H * 1.0, app.tree_first, app.tree_over, app.tree_zone, touch_scale(app))
+                                        tw = ui.canvas_width(app.tree_canvas)
+                                        th = ui.canvas_height(app.tree_canvas)
+                                        if tw < 1 { tw = CONSOLE_WIDTH }
+                                        if th < 1 { th = TREE_H }
+                                        treeview.paint(node, d, app.outline, tw * 1.0, th * 1.0, app.tree_first, app.tree_over, app.tree_zone, touch_scale(app))
                                     }
                                 live.region_set_animated(rows, 0)
                                 ui.on_drag(ui.canvas_widget(app.tree_canvas)) callback |phase: int, ox: float, oy: float| { tree_drag(app, phase, ox, oy) }
@@ -1379,6 +1419,7 @@ main() {
                         ui.btn("Copy") callback { copy_panel(app) }
                     }
                 }
+                ui.on_layout(panel) callback |_w: int, _h: int| { panel_sized(app) }
             }
             app.status = ui.text("")
             // One line: a status too long for the window ends in an
@@ -1429,10 +1470,14 @@ main() {
             }
         }
         ui.timer_once(1) callback {
+            ui.window_min_size(0, 800, 540)
             size_for_touch(app)
             refresh(app)
         }
         ui.split_set_position(split, CANVAS_W)
+        app.split = split
+        ui.on_layout(split) callback |w: int, _h: int| { split_sized(app, w) }
+
         if os.getenv("AETHER_UI_TEST_PORT") != null { ui.enable_test_server(9222) }
     }
     if srv != null { server.close(srv) }

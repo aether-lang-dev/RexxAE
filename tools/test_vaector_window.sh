@@ -204,7 +204,7 @@ def do(cmd, label=None):
 
 def tree_at(row, part=0.5, x=100.0):
     # The Objects table: `part` of the way down row `row` (20 units a row).
-    return scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
+    return (x, row * 20.0 + part * 20.0)    # it is painted a pixel to a unit
 
 def tree_tap(row, x=100.0, mods=0):
     px, py = tree_at(row, 0.5, x)
@@ -456,17 +456,17 @@ if json.loads(get("/system")).get("toolkit") == "win32":
           ("1 selected" in status(), field("Centre X") is not None), (True, True))
     do("properties")
 wide = canvas_box(STRIP)["w"]
-was = ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
+was = (canvas_box(TREE)["w"], canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
 do("set:touch", "Bigger targets, for touch")
 until(lambda: canvas_box(STRIP)["w"] > wide * 1.2 and canvas_box(STRIP)["h"] > 60 * 1.2 and inside()[0])
 check("the touch setting makes the icon strip bigger, and is kept",
       (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, "touch=yes" in open(settings).read()), (True, True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60)})
-check("the Objects table and the canvas keep their size, and so does the window",
-      ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
+check("the Objects table and the canvas keep their width, and the window its size",
+      (canvas_box(TREE)["w"], canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
       seen=inside()[1])
 check("with Copy and the status line still whole in it", inside()[0], True, seen=inside()[1])
-px, py = scaled(TREE, 300.0, 380.0, 100.0, 1.9 * 25.0)    # near the foot of the second row, 25 high; of the third at 20
+px, py = 100.0, 1.9 * 25.0    # near the foot of the second row, 25 high; of the third at 20
 gesture(TREE, px, py); do("properties"); by_finger = titled(); do("properties")
 do("properties")
 card = [w for w in widgets() if w["type"] == "button" and w["text"] == "Close properties"][0]
@@ -644,6 +644,44 @@ do("delete")
 check("delete removes the selection, and the connector that joined it", [kind for _, kind in ids(file())], [])
 do("undo")
 check("and undo brings all of it back", sorted(kind for _, kind in ids(file())), ["circle", "connector", "rect", "square"])
+
+# The window made bigger, smaller and put back: the canvas has all of the
+# change, and the panel beside it keeps its width.
+def parts():
+    ws = widgets()
+    root = [w for w in ws if w["id"] == 1][0]
+    return {"window": (root["w"], root["h"]), "canvas": (canvas_box(MAIN)["w"], canvas_box(MAIN)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])}
+
+def resize(w, h):
+    post("/window/resize?w=%d&h=%d" % (w, h))
+    until(lambda: abs(parts()["window"][0] - w) <= 2 and abs(sum(parts()[k][0] for k in ("canvas", "table")) - w) <= 40)
+    time.sleep(0.3)
+    return parts()
+
+first = parts()
+W, H = first["window"]
+big = resize(W + 180, H + 90)
+check("a bigger window gives its width to the canvas and its height to both",
+      (abs(big["canvas"][0] - first["canvas"][0] - 180) <= 2, abs(big["table"][0] - first["table"][0]) <= 2, big["canvas"][1] > first["canvas"][1] + 80, big["table"][1] > first["table"][1] + 80),
+      (True, True, True, True), seen=(first, big))
+check("with Copy and the status line whole in it", inside()[0], True, seen=inside()[1])
+do("tool:circle"); click(320, 210)
+spot = re.findall(r'data-kind="circle" cx="([^"]*)" cy="([^"]*)"', file())
+check("and the page fitted to the bigger canvas: a click on its middle is on its middle",
+      any(abs(float(x) - 320) < 1 and abs(float(y) - 210) < 1 for x, y in spot), True, seen=(spot, big))
+shot("bigger-window")
+do("undo"); do("tool:select")
+small = resize(W - 100, H)
+check("a smaller one takes it from the canvas", (abs(first["canvas"][0] - small["canvas"][0] - 100) <= 2, abs(small["table"][0] - first["table"][0]) <= 2), (True, True), seen=(first, small))
+divider = [w["id"] for w in widgets() if w["type"] == "splitview"][0]
+resize(W, H)
+post("/widget/%d/split_position?px=%d" % (divider, first["canvas"][0] - 80))
+until(lambda: parts()["canvas"][0] <= first["canvas"][0] - 70); time.sleep(0.3)
+dragged = parts(); wider = resize(W + 100, H)
+check("a panel dragged wider stays as wide when the window grows",
+      (dragged["table"][0] > first["table"][0] + 60, abs(wider["table"][0] - dragged["table"][0]) <= 2), (True, True), seen=(dragged, wider))
+post("/widget/%d/split_position?px=%d" % (divider, first["canvas"][0] + 100)); time.sleep(0.3)
+check("and everything is as it was, put back", resize(W, H), first)
 
 shot = get("/screenshot")
 check("the window paints: a screenshot is a PNG of some size", (shot[:8] == b"\x89PNG\r\n\x1a\n", len(shot) > 5000), (True, True))

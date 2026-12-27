@@ -486,7 +486,7 @@ properties and the Objects table's rows, 29 for SVG, 12 for the painted
 pixels, 8 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 130 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 136 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
@@ -495,7 +495,7 @@ switched on; the menu bar, and switched off again). These pass on
 aether-ui 1c9e006 (2026-12-27, with its `deps/ae2d` submodule; Vaector
 needs 7c72d8c or later), and have run nowhere else.
 
-The version before (main `ec9776c`: the same specs and checks, on aether-ui
+The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui
 bddfdc7) was run on 0.1038.0 by the distance collaborator on 2026-12-27:
 
 | Where | Result |

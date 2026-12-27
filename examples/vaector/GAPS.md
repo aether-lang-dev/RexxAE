@@ -11,6 +11,10 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **The layout following the window, on Windows and macOS.** Built and
+  checked on Linux. It rests on aether-ui's `on_layout` for a split view
+  and its panes, and on `vg_px` scenes taking a new size; the window test
+  asks the same six things there.
 - [ ] **The window test on macOS, whole.** Round 9 failed one check of 130
   there, three runs of three: it read the icon strip's size for touch
   before AppKit had laid it out. It waits for it now; not re-run.
@@ -27,15 +31,6 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
 - [ ] **`make parity` on Windows and Ubuntu 22.04** (no node);
   `make memcheck` on macOS, Windows and CachyOS (no Valgrind that runs);
   `make asan` on Windows (MinGW has no sanitizer).
-
-## Layout
-
-- [ ] **The window's layout does not follow its size.** The canvas stays
-  640 by 420 and everything beside it where it was: past about 1,020 wide a
-  window is blank (seen on macOS).
-- [ ] **A blank band above the page, and the page's grey edge under it.**
-  The canvas is some 60 pixels taller than the page, which sits in its
-  middle; seen on Linux and Windows. It goes when the layout above does.
 
 ## Drawing
 
@@ -107,6 +102,11 @@ Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] The layout follows the window: the canvas takes what the window
+  gains or loses and the page is fitted to it, on a grey surround where a
+  blank band was; the Objects table fills its tab; the panel keeps the
+  width it has or is dragged to
 
 - [x] Verified at `ec9776c` by the distance collaborator's round 9: on
   Windows the window test passes whole (131, three runs of three) and

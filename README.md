@@ -115,10 +115,7 @@ Install and select the release with `ae version install 0.1038.0` and
 `ae version use 0.1038.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
 `build/toolchains/aether-0.1038.0` is selected automatically by Make; it sets
-`AETHER_HOME` to keep that compiler and stdlib together.
-Until 0.1038.0's archives are published (they were not on 2026-12-27), build
-it from Aether's commit `b64105b8`: `make && make install PREFIX=<this
-checkout>/build/toolchains/aether-0.1038.0`. `AE=/path/to/ae`
+`AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
 differ, so check `ae version` before testing, and use `make -B` when switching

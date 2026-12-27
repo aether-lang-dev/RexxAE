@@ -392,7 +392,7 @@ git -C ../aether-ui submodule update --init   # ae2d, aether-ui's 2D core
 ```
 
 It is the only part of RexxAE that needs one. `import ui` brings
-aether-ui's native backend for this OS with it (aether-ui 00fae1e or
+aether-ui's native backend for this OS with it (aether-ui 7c72d8c or
 later, on Aether 0.1007.0 or later), so the build is one
 `ae build vaector.ae --lib <aether-ui> --lib <aether-ui>/deps/ae2d`, with
 no backend files or flags.

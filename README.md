@@ -480,9 +480,9 @@ prebuilt runtime. On 0.1035.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run elsewhere, where 0.1034.0
 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 146 specs (59 for the drawing
+**Examples.** `make remote-test` runs Vaector's 147 specs (59 for the drawing
 and its commands, 22 for the pointer, 17 for pictures, settings, the view,
-properties and the Objects table's rows, 29 for SVG, 11 for the painted
+properties and the Objects table's rows, 29 for SVG, 12 for the painted
 pixels, 8 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
@@ -492,8 +492,8 @@ pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1035.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 79d1cde (2026-12-27, with its `deps/ae2d` submodule; Vaector
-needs 00fae1e or later), and have run nowhere else.
+aether-ui 1c9e006 (2026-12-27, with its `deps/ae2d` submodule; Vaector
+needs 7c72d8c or later), and have run nowhere else.
 
 The version before (main `39d24c4`: 146 specs, 125 window checks, on
 aether-ui 8cfbef9) was run on 0.1034.0 by the distance collaborator on

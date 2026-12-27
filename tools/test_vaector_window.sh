@@ -149,8 +149,6 @@ def gesture(n, x, y, dx=0.0, dy=0.0, mods=0):
     # A press at pixel (x, y) of canvas n, a drag by (dx, dy) and a release:
     # the drag gesture a mouse button and a finger both make, which is what
     # Vaector's canvases hear. With no drag it is a click, or a tap.
-    # The driver takes a drag in whole pixels (it cuts the rest off).
-    dx, dy = round(dx), round(dy)
     extra = "&mods=%d" % mods if mods else ""
     return post("/widget/%d/drag?x=%s&y=%s&dx=%s&dy=%s%s" % (canvas_box(n)["id"], x, y, dx, dy, extra))
 
@@ -160,28 +158,6 @@ def at(x, y):        # a point of the 640 by 420 page, on the main canvas
 def click(x, y, mods=0):
     px, py = at(x, y)
     gesture(MAIN, px, py, mods=mods)
-
-NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
-def slack():
-    # How far a place on the page may be from the one asked for. Where the
-    # canvas shows the page pixel for unit, not at all. Where a toolkit's
-    # layout makes it another size (Win32), a drag rounded to whole pixels
-    # is part of a unit out, so one unit.
-    box = canvas_box(MAIN)
-    return 0.0 if min(box["w"] / 640.0, box["h"] / 420.0) == 1.0 else 1.0
-
-def near(got, want):
-    # The same text, with each number in it within slack() of the one wanted.
-    if NUMBER.sub("#", got) != NUMBER.sub("#", want): return False
-    room = slack() + 1e-9
-    return all(abs(float(g) - float(w)) <= room for g, w in zip(NUMBER.findall(got), NUMBER.findall(want)))
-
-def has(text, want):
-    # Whether `want`, a piece of SVG with places in it, is in `text`.
-    if slack() == 0.0: return want in text
-    shape = "".join(NUMBER.pattern if i % 2 else re.escape(part)
-                    for i, part in enumerate(re.split(r"(-?\d+(?:\.\d+)?)", want)))
-    return any(near(m.group(0), want) for m in re.finditer(shape, text))
 
 def drag(x0, y0, x1, y1):
     a, b = at(x0, y0), at(x1, y1)
@@ -383,12 +359,12 @@ check("the status line names the cell the pointer is over, and stops when it lea
 
 do("tool:rect"); drag(400, 250, 520, 310)
 svg = file()
-check("a drag draws a rect from corner to corner", has(svg, 'data-kind="rect" x="400" y="250" width="120" height="60"'), True)
+check("a drag draws a rect from corner to corner", 'data-kind="rect" x="400" y="250" width="120" height="60"' in svg, True)
 
 do("set:centred", "Draw shapes from their centre")
 drag(500, 100, 540, 120)
 svg = file()
-check("with the setting, a drag draws it from its centre", has(svg, 'data-kind="rect" x="460" y="80" width="80" height="40"'), True)
+check("with the setting, a drag draws it from its centre", 'data-kind="rect" x="460" y="80" width="80" height="40"' in svg, True)
 check("and the setting is kept", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
@@ -396,7 +372,7 @@ do("undo")
 
 do("tool:select"); drag(100, 100, 150, 200)
 svg = file()
-check("a drag with the select tool moves what is pressed", has(svg, '<rect id="shape-1" data-kind="square" x="120" y="170"'), True)
+check("a drag with the select tool moves what is pressed", '<rect id="shape-1" data-kind="square" x="120" y="170"' in svg, True)
 
 click(300, 100)
 click(150, 200, mods=1)
@@ -404,7 +380,7 @@ check("a click with shift held adds to the selection", "2 selected" in status(),
 click(300, 100, mods=1)
 check("and on a selected object, takes it out", "1 selected" in status(), True)
 do("fill:#ef4444")
-check("so a colour cell paints only what is left selected", (has(file(), 'data-kind="square" x="120" y="170" width="60" height="60" fill="#ef4444"'), has(file(), 'data-kind="circle" cx="300" cy="100" rx="30" ry="30" fill="#f07333"')), (True, True))
+check("so a colour cell paints only what is left selected", ('data-kind="square" x="120" y="170" width="60" height="60" fill="#ef4444"' in file(), 'data-kind="circle" cx="300" cy="100" rx="30" ry="30" fill="#f07333"' in file()), (True, True))
 do("undo")
 
 do("tool:connect"); drag(150, 200, 300, 100)
@@ -439,9 +415,9 @@ do("route:straight")
 
 click(300, 300)
 do("fill:#ef4444")
-check("a colour cell paints the selection", has(file(), '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"'), True)
+check("a colour cell paints the selection", '<ellipse id="shape-2" data-kind="circle" cx="300" cy="300" rx="30" ry="30" fill="#ef4444"' in file(), True)
 do("undo")
-check("undo takes the colour back", has(file(), 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"'), True)
+check("undo takes the colour back", 'cx="300" cy="300" rx="30" ry="30" fill="#f07333"' in file(), True)
 do("redo")
 check("redo paints it again", 'fill="#ef4444"' in file(), True)
 do("target:stroke"); do("fill:#2ea666")
@@ -510,10 +486,10 @@ check("a name typed there is the object's id in the file", '<ellipse id="sun" da
 type_in("Centre X", "500")
 type_in("Label", "Sol")
 svg = file()
-check("and its position and label are changed the same way", (has(svg, 'id="sun" data-kind="circle" cx="500" cy="300"'), 'data-label="Sol"' in svg, '<text data-part-of="sun"' in svg), (True, True, True))
+check("and its position and label are changed the same way", ('id="sun" data-kind="circle" cx="500" cy="300"' in svg, 'data-label="Sol"' in svg, '<text data-part-of="sun"' in svg), (True, True, True))
 check("the connector that joins it is written by that name", 'data-to="sun"' in svg, True)
 type_in("Centre X", "9000")
-check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), has(file(), 'cx="500"')), (True, True))
+check("a value the drawing refuses is said, and nothing changes", ("the centre must be on the canvas" in status(), 'cx="500"' in file()), (True, True))
 click(150, 200)
 check("select another object and the overlay shows that one", (field("Corner radius") is not None, "shape-1" in " ".join(w["text"] for w in widgets() if w["type"] == "text")), (True, True))
 # What is typed and not entered is kept when the overlay closes, or the
@@ -589,12 +565,12 @@ def key(name, mods=0):
 
 do("tool:line"); drag(40, 380, 140, 380)
 svg = file()
-check("the line tool draws a line", has(svg, 'x1="40" y1="380" x2="140" y2="380"'), True)
+check("the line tool draws a line", 'x1="40" y1="380" x2="140" y2="380"' in svg, True)
 do("tool:select")
 key("Right"); key("Down", mods=1)
-check("an arrow key nudges the selection by one, by ten with shift", has(file(), 'x1="41" y1="390" x2="141" y2="390"'), True)
+check("an arrow key nudges the selection by one, by ten with shift", 'x1="41" y1="390" x2="141" y2="390"' in file(), True)
 drag(141, 390, 200, 340)
-check("dragging the handle on a line's end moves that point alone", has(file(), 'x1="41" y1="390" x2="200" y2="340"'), True)
+check("dragging the handle on a line's end moves that point alone", 'x1="41" y1="390" x2="200" y2="340"' in file(), True)
 key("Escape")
 check("Escape selects nothing", "0 selected" in status(), True)
 key("Delete")
@@ -602,23 +578,23 @@ check("so Delete then deletes nothing", ("nothing is selected" in status(), 'dat
 click(41, 390)
 px, py = at(120, 365)
 gesture(MAIN, px, py); gesture(MAIN, px, py)     # two quick presses in one place: a double tap
-check("a double click between a line's points puts one in there", has(file(), 'data-kind="polyline" points="41,390 120,365 200,340"'), True)
+check("a double click between a line's points puts one in there", 'data-kind="polyline" points="41,390 120,365 200,340"' in file(), True)
 gesture(MAIN, px, py); gesture(MAIN, px, py)
-check("and on a point, takes it away", has(file(), 'points="41,390 200,340"'), True)
+check("and on a point, takes it away", 'points="41,390 200,340"' in file(), True)
 key("Delete")
 check("and with the line selected, Delete deletes it", 'data-kind="polyline"' in file(), False)
 
 # The pen draws by hand; the hand drags the page.
 do("tool:pen"); drag(40, 380, 140, 340)
 svg = file()
-check("the pen draws a line by hand", has(svg, 'data-kind="polyline" points="40,380 140,340"'), True)
+check("the pen draws a line by hand", 'data-kind="polyline" points="40,380 140,340"' in svg, True)
 do("undo")
 check("and undo takes it away", "polyline" in file(), False)
 do("tool:pan"); drag(300, 200, 340, 260)
 check("the hand drags the page, and nothing on it", ("0 selected" in status(), "polyline" in file()), (True, False))
 do("tool:triangle"); click(340, 260)
 check("so the place under the pointer is another place on the page: 40 across and 60 down from where it was",
-      has(file(), 'data-kind="triangle" points="300,170 330,230 270,230"'), True,
+      'data-kind="triangle" points="300,170 330,230 270,230"' in file(), True,
       seen=re.findall(r'data-kind="triangle" points="([^"]*)"', file()))
 do("undo")
 do("fit", "Fit the page")
@@ -627,29 +603,29 @@ do("tool:select")
 # The wheel pushes the page; a pinch zooms about the pointer; Fit undoes both.
 post("/canvas/%d/scroll?dx=0&dy=2" % MAIN)
 do("tool:triangle"); click(600, 20)
-check("the wheel pushes the page: the same place on the canvas is further down it", has(file(), 'data-kind="triangle" points="600,50'), True)
+check("the wheel pushes the page: the same place on the canvas is further down it", 'data-kind="triangle" points="600,50' in file(), True)
 do("undo")
 do("fit", "Fit the page")
 post("/canvas/%d/scroll?dx=0&dy=2&mods=1" % MAIN)
 click(20, 200)
-check("with shift, the wheel pushes it sideways", has(file(), 'data-kind="triangle" points="80,170'), True)
+check("with shift, the wheel pushes it sideways", 'data-kind="triangle" points="80,170' in file(), True)
 do("undo")
 do("fit", "Fit the page")
 box = canvas_box(MAIN)
 cx, cy = at(100, 100)
 post("/widget/%d/pinch?scale=2&x=%s&y=%s" % (box["id"], cx, cy))
 click(100, 100)
-check("a pinch zooms about the pointer: the page point under it stays under it", has(file(), 'data-kind="triangle" points="100,70'), True)
+check("a pinch zooms about the pointer: the page point under it stays under it", 'data-kind="triangle" points="100,70' in file(), True)
 do("undo")
 click(600, 20)
-check("and the rest of the page is twice as far from it", has(file(), 'data-kind="triangle" points="350,30'), True)
+check("and the rest of the page is twice as far from it", 'data-kind="triangle" points="350,30' in file(), True)
 do("undo")
 do("fit", "Fit the page")
 do("tool:select")
 
 click(150, 200); drag(150, 200, 170, 220)
 svg = file()
-check("dragging a member on the canvas moves its whole group", (has(svg, 'x="140" y="190"'), has(svg, 'cx="520" cy="320"')), (True, True))
+check("dragging a member on the canvas moves its whole group", ('x="140" y="190"' in svg, 'cx="520" cy="320"' in svg), (True, True))
 do("ungroup")
 check("ungroup dissolves it and selects its members", ("<g id=" in file(), "3 selected" in status()), (False, True))
 do("delete")

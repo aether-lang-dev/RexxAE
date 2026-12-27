@@ -2,33 +2,14 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-27: Aether 0.1035.0, aether-ui 79d1cde. Nothing
+Last gone through on 2026-12-27: Aether 0.1035.0, aether-ui 1c9e006. Nothing
 here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
 
 ## Open
 
-Nothing of Aether's own. These are aether-ui's, each reproduced here on
-Linux on 79d1cde:
-
-- **AeVG's SVG loader ignores `mask` on every element, and `clip-path`
-  and `filter` on an `<image>`** (a clipped `<g>` around an image too).
-  By pixels, offscreen: a rect clips and blurs as it should, a masked rect
-  is painted whole, and an image is painted whole with any of the three.
-  Vaector keeps such SVG whole and saves it as it came, so it only looks
-  wrong in the window.
-- **The driver cuts a drag to whole pixels:** `/widget/N/drag` reads `dx`
-  and `dy` with `atoi` and `x` and `y` with `atof`
-  (backend/aether_ui_test_server.c:1446). It shows only on a canvas that is
-  not one pixel to a unit. Vaector's window test sends whole pixels.
-- **A driven Escape goes to an overlay under a popped menu (GTK4).** With
-  Vaector's settings overlay up and a menu popped over it,
-  `/window/key?combo=Escape` closes the overlay. Not tried with a real key.
-- **The driver's `/screenshot` of a window never presented**
-  (`AETHER_UI_HEADLESS=1`, GTK4) has a blank strip where its menu bar is.
-  In a window that is showing it is right, whether the bar was there at
-  the start or came later.
+Nothing, of Aether's or aether-ui's.
 
 ## Resolved
 
@@ -43,8 +24,9 @@ Linux on 79d1cde:
 | aether-ui: a real right click on Win32 never reached `on_secondary_click`; an overlay stretched when the window was resized; "Under Remote Control" on a build with no driver; an AppKit split pane held to a canvas's height | aether-ui 155d688, which Vaector needs. Seen fixed in Vaector on Windows (round 8). |
 | aether-ui: overlays and popups of buttons that never painted on Win32; a menu bar first attached to a showing window not drawn on GTK4; Win32's native file dialog not modal; a size pinned in a Win32 split pane not given room | aether-ui 6782882, which Vaector needs. Seen fixed in Vaector on Windows and GTK (round 8). |
 | aether-ui: an item chosen from a popped menu did nothing on Win32; a driven click that pops a menu never answered on AppKit and Win32 | aether-ui 880be9e, which Vaector needs. Vaector's two workarounds are out: its popups style is popup menus on Windows, and its window test presses the labels everywhere. Seen fixed in Vaector on Windows and macOS (round 8). |
-| Aether's Windows manifest named no Windows version, so aether-ui's overlays, being layered child windows, never showed | Aether 0.1035.0 (#4234), which RexxAE is pinned to. aether-ui had worked round it without dimming or fades; that they are back is not yet seen on Windows. |
+| Aether's Windows manifest named no Windows version, so aether-ui's overlays, being layered child windows, never showed | Aether 0.1035.0 (#4234), which RexxAE is pinned to. aether-ui had worked round it without dimming or fades; it has seen its own dialog dim again on Windows 11. |
 | aether-ui: a Win32 split pane took room from the canvas beside it and kept it; an AppKit truncated label widened the window | aether-ui 00fae1e, which Vaector needs. Vaector's window test passes whole on Windows (126, three runs) and macOS (125) with it. |
+| aether-ui: the SVG loader ignored `mask`, and clips and filters on an image or a group; the driver cut a drag to whole pixels, sent Escape past an open menu to the overlay under it (GTK4), and left the menu bar out of a headless screenshot | aether-ui 7c72d8c, which Vaector needs. All four retested here on Linux; masked, clipped and blurred SVG opened in Vaector is a pixel spec. Filters other than a blur are still not painted. |
 | A grey line across the canvas with a menu bar | Vaector's own: the page's edge was half off the page. Drawn inside it now. |
 | No check mark on a setting's menu item | aether-ui had `menu_item_set_checked`; Vaector now calls it. |
 

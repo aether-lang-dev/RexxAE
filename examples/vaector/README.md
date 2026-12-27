@@ -67,7 +67,7 @@ in use marked. Either changes them at once.
 | `popups` | Without a menu bar, the menus are popup menus; off, they are buttons. On as it starts. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
 | `ids` | Each object's number is shown on the canvas. |
-| `touch` | Bigger targets, for a finger: the icon strip and the Objects table are a quarter bigger, and handles are 22 pixels across and caught from as far. |
+| `touch` | Bigger targets, for a finger: the icon strip and the Objects table's rows are a quarter bigger, and handles are 22 pixels across and caught from as far. The table keeps its box, showing fewer rows, and the window its size. |
 
 **On the canvas**, with the select tool, press an object to select it and
 drag to move it; a member of a group selects the group. With shift held, a

@@ -16,6 +16,10 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
 
 ## Not verified
 
+- [ ] **The touch layout on Windows and macOS.** Fixed and checked on
+  Linux; the window test now asks there too that Copy and the status line
+  are whole in the window, and that the properties overlay is clear of the
+  icon strip and the Objects table.
 - [ ] **Dimming and fades behind overlays on Windows,** which Aether
   0.1035.0's manifest should bring back.
 - [ ] **The hover text leaving the status line on Windows,** where round 8
@@ -37,11 +41,6 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
 - [ ] **The window's layout does not follow its size.** The canvas stays
   640 by 420 and everything beside it where it was: past about 1,020 wide a
   window is blank (seen on macOS).
-- [ ] **Set for touch, the window does not grow to fit.** On Windows it
-  widens and keeps its height (650), so the status line is off the bottom
-  and Copy is half cut off, and the properties overlay covers the Objects
-  tab. No check looks: the window test should ask that Copy and the status
-  line are inside the window.
 - [ ] **A thin grey line at the page's top edge on Windows.** It is the
   page's edge, meant to show on all four sides; decide whether it should.
 
@@ -114,6 +113,12 @@ Last gone through: 2026-12-27, Aether 0.1035.0 and aether-ui 79d1cde.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Set for touch, the window needs no more room: the Objects table's
+  rows are painted a quarter taller in the box it had, and the window is
+  made with the icon strip's extra 15 pixels to spare. On Windows the
+  status line had gone off the bottom; on Linux the window had grown by 98
+  pixels and stayed so. The overlays start below the strip, on the canvas
 
 - [x] The window test passes whole on Windows (126, three runs of three)
   and macOS (125) at `39d24c4` with aether-ui 79d1cde; after touch is

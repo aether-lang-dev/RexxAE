@@ -122,6 +122,20 @@ def choose(menu, label):
         handle = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
     return post("/menu/%d/activate?label=%s" % (handle, urllib.parse.quote(label, safe="")))
 
+def inside():
+    # Whether the bottom of the window is all there: Copy whole, above the
+    # status line, and that within the window.
+    ws = widgets()
+    root = [w for w in ws if w["id"] == 1][0]
+    copy = [w for w in ws if w["type"] == "button" and w["text"] == "Copy"][0]
+    line = [w for w in ws if w["type"] == "text" and "shapes" in w["text"]][-1]
+    fits = copy["h"] > 0 and copy["y"] + copy["h"] <= line["y"] and line["y"] + line["h"] <= root["y"] + root["h"]
+    return fits, {k: (w["y"], w["h"]) for k, w in (("window", root), ("Copy", copy), ("status", line))}
+
+def titled():
+    # Whose properties the overlay shows.
+    return [w["text"] for w in widgets() if w["text"].startswith("Properties of ")]
+
 def canvas_box(n):
     return [w for w in widgets() if w["type"] == "canvas" and w["canvas"] == n][0]
 
@@ -457,18 +471,34 @@ if json.loads(get("/system")).get("toolkit") == "win32":
           ("1 selected" in status(), field("Centre X") is not None), (True, True))
     do("properties")
 wide = canvas_box(STRIP)["w"]
+was = ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
 do("set:touch", "Bigger targets, for touch")
-# How much of the table's growth shows is its panel's to give: AppKit held
-# its height (until aether-ui 155d688) and Win32 holds its width at the
-# window's edge, so it is asked to have grown one way or the other.
-check("the touch setting makes the icon strip and the Objects table bigger, and is kept",
-      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2, "touch=yes" in open(settings).read()), (True, True, True, True),
-      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"]), "table was": (300, 380)})
+check("the touch setting makes the icon strip bigger, and is kept",
+      (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, "touch=yes" in open(settings).read()), (True, True, True),
+      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60)})
+check("the Objects table and the canvas keep their size, and so does the window",
+      ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
+      seen=inside()[1])
+check("with Copy and the status line still whole in it", inside()[0], True, seen=inside()[1])
+px, py = scaled(TREE, 300.0, 380.0, 100.0, 1.9 * 25.0)    # near the foot of the second row, 25 high; of the third at 20
+gesture(TREE, px, py); do("properties"); by_finger = titled(); do("properties")
+do("properties")
+card = [w for w in widgets() if w["type"] == "button" and w["text"] == "Close properties"][0]
+tab = canvas_box(TREE); bar = canvas_box(STRIP)
+check("the properties overlay is on the canvas: clear of the icon strip and of the Objects table",
+      (card["x"] + card["w"] <= tab["x"], card["y"] >= bar["y"] + bar["h"]), (True, True),
+      seen={"its button": (card["x"], card["y"], card["w"], card["h"]), "table": tab["x"], "strip": (bar["y"], bar["h"])})
+shot("touch-properties"); do("properties")
 shot("touch-on")
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
 do("set:touch", "Bigger targets, for touch"); do("tool:select")
 check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
+time.sleep(0.6)
+gesture(TREE, px, py); do("properties"); third = titled(); time.sleep(0.6)
+tree_tap(1); second = titled(); do("properties")
+check("set for touch the table's rows were a quarter taller, and pressed where they were painted",
+      (by_finger == second, len(second), by_finger == third), (True, 1, False), seen=(by_finger, second, third))
 click(300, 300)
 
 # The properties overlay.
@@ -763,9 +793,8 @@ up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
-check("and started set for touch, the icon strip and the Objects table are their bigger size",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, canvas_box(TREE)["w"] > 300 * 1.2 or canvas_box(TREE)["h"] > 380 * 1.2), (True, True),
-      seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])})
+check("and started set for touch, the icon strip is bigger, with Copy and the status line whole in the window",
+      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, inside()[0]), (True, True), seen=inside()[1])
 # Every menu is made twice: for the bar, and to pop up from its label. The
 # bar's are the ones the bar holds.
 held = json.loads(get("/menubar?window=1")).get("menus")

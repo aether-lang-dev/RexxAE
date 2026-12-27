@@ -23,12 +23,13 @@ All in docs/aether-issues.md, Open.
 
 ## Not verified
 
-- [ ] **The window test on macOS and Windows since `471f23c`.** There it
-  hung at its first popup menu after 37 checks. aether-ui 880be9e answers
-  that click, and aether-ui reports Vaector's test passing whole on
-  Windows 11 at 6782882 (117 checks); not re-run on either by the
-  collaborator, nor since a Win32 split pane lost its standing minimum:
-  the touch check of the Objects table's size is the one to watch.
+- [ ] **The window test on Windows since `39d24c4`.** Round 8 ran it to its
+  end there, 118 passed and 8 failed: aether-ui had narrowed the canvas,
+  and the driver cuts a drag to whole pixels. The test allows for that
+  now, and aether-ui 00fae1e (not yet on its main) keeps the canvas its
+  size; not re-run by the collaborator.
+- [ ] **The hover text leaving the status line on Windows,** where round 8
+  saw it stay. Fixed and checked on Linux.
 - [ ] **Popup menus on macOS, by hand:** drawn under their labels, and an
   item chosen runs. Paul's, with the system menu bar, canvas keyboard
   focus, a trackpad's pan and pinch, a Retina display and the hand checks:
@@ -46,9 +47,12 @@ All in docs/aether-issues.md, Open.
 - [ ] **The window's layout does not follow its size.** The canvas stays
   640 by 420 and everything beside it where it was: past about 1,020 wide a
   window is blank (seen on macOS).
-- [ ] **Set for touch, the window does not grow to fit.** On Windows the
-  Objects table runs off the right edge, Copy is cut off and the status
-  line is gone; on macOS Copy sits behind the status line either way.
+- [ ] **Set for touch, the window does not grow to fit.** On Windows Copy
+  is clipped and the status line hidden in the window as it starts, and
+  after touch is turned off the canvas stays narrower than it was, so the
+  properties overlay covers the Objects tab.
+- [ ] **A thin grey line at the page's top edge on Windows.** It is the
+  page's edge, meant to show on all four sides; decide whether it should.
 
 ## Drawing
 
@@ -115,6 +119,12 @@ All in docs/aether-issues.md, Open.
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
+
+- [x] Verified at `39d24c4` by the distance collaborator's round 8: on
+  Windows a popup menu's items run by mouse and keyboard, the properties
+  and settings overlays and the Buttons style's rectangles paint, no menu
+  bar flashes, a real right click and both touch-size checks pass; the
+  window test passes whole (125) on macOS, CachyOS and Ubuntu 22.04
 
 - [x] Moved to aether-ui 880be9e: a popped menu's items run on Windows,
   so the popups style is popup menus there too; a driven click that pops

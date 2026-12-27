@@ -1259,6 +1259,13 @@ main() {
                     }
                 live.region_set_animated(cells, 0)
                 ui.on_drag(ui.canvas_widget(app.strip_canvas)) callback |phase: int, ox: float, oy: float| { strip_drag(app, phase, ox, oy) }
+                // Off the strip, the status line stops naming a cell.
+                ui.on_hover(ui.canvas_widget(app.strip_canvas)) callback |inside: int| {
+                    if inside == 0 && app.hint != "" {
+                        app.hint = ""
+                        if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
+                    }
+                }
                 ui.canvas_on_move(app.strip_canvas) callback |px: float, py: float| {
                     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, px), vg.scene_px_to_vb_y(app.strip, py))
                     over = ""

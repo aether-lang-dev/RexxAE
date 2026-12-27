@@ -486,34 +486,31 @@ properties and the Objects table's rows, 29 for SVG, 11 for the painted
 pixels, 8 for the commands, icons and tree-table as painted), 18 remote
 session and protocol specs, and 70 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 125 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 126 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1034.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 880be9e (2026-12-26, with its `deps/ae2d` submodule), which
-Vaector needs, and have run nowhere else.
+aether-ui 8cfbef9 (2026-12-27, with its `deps/ae2d` submodule; Vaector
+needs 880be9e or later), and have run nowhere else.
 
-The version before (main `471f23c`: 146 specs, 125 window checks, on
-aether-ui 155d688) was run on 0.1034.0 by the distance collaborator on 2026-12-26:
+The version before (main `39d24c4`: 146 specs, 125 window checks, on
+aether-ui 8cfbef9) was run on 0.1034.0 by the distance collaborator on
+2026-12-27:
 
 | Where | Result |
 |---|---|
-| macOS 27.4 arm64 (AppKit) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass. The window test hung at its first popup menu, 37 checks in: a driven click that pops a menu never answers there. Nothing by hand: no window can be driven there. |
-| CachyOS (GTK 4.24) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass; window test 125 of 125. Valgrind cannot start on that host. |
-| Ubuntu 22.04 (GTK 4.6) | `make test`, `containment`, `remote-test`, `memcheck` and `asan` pass; window test 125 of 125. No node, so no parity. |
-| Windows 11 (MSYS2 MINGW64, Win32) | `make test` (whole), `containment` and `remote-test` pass. The window test hung as on macOS, three runs of three. No node, Valgrind or sanitizer. |
+| macOS (arm64, AppKit) | `make test`, `parity`, `containment`, `remote-test` and `asan` pass; window test 125 of 125. Nothing by hand: no window can be driven there. |
+| CachyOS (GTK 4) | Everything passes, window test 125 of 125. Valgrind cannot start on that host. |
+| Ubuntu 22.04 (GTK 4.6) | Everything passes, window test 125 of 125, `memcheck` included. No node, so no parity. |
+| Windows 11 (MSYS2 MINGW64, Win32) | `make test`, `containment` and `remote-test` pass. Window test 118 passed, 8 failed, three runs of three: driven drags on a canvas aether-ui had narrowed, which the test now allows for (not re-run). No node, Valgrind or sanitizer. |
 
-By hand, with real input. On GTK: the popup menus open under their labels
-with their check marks, the settings overlay paints, all three styles
-switch at once, and Escape calls a drag off. On Win32: a right click and
-Escape in a drag work, and the menu bar works; an item chosen from a
-popped menu did nothing, and no overlay painted. Both are fixed in
-aether-ui since (6782882 and 880be9e; see
-[docs/aether-issues.md](docs/aether-issues.md)), as is the driven click
-that hung the window test; Vaector on that aether-ui has not run on
-Windows or macOS. Not yet checked by hand on macOS: anything. On a
+By hand on Win32, with real input: popup menu items run, the overlays
+paint, no menu bar flashes at start, and Escape calls a drag off. Set for
+touch, the window clips Copy and the status line there
+([GAPS.md](examples/vaector/GAPS.md)). Not yet checked by hand on macOS:
+anything. On a
 Chromebook's touch screen, finger actions "superficially appear to work". With
 sae and spraedsheet built beside this checkout, `make remote-sheet-test`
 adds 11, last run on 0.1020.0, macOS arm64, before Vaector became a

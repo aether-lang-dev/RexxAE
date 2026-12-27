@@ -5,7 +5,7 @@
 import std.intarr
 import examples.vaector.doc
 
-exports(delete, duplicate, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(delete, duplicate, paste, landing, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
@@ -39,6 +39,28 @@ duplicate(d: ptr) -> string {
     intarr.intarr_free(ids)
     if n == 0 { return nothing_selected() }
     return why
+}
+
+// How far to move what is pasted, given the box it has in its own drawing
+// (x, y, w, h) and how far it is asked to go: that far, unless its middle
+// would be off this page; then so that its middle is the page's.
+landing(d: ptr, x: float, y: float, w: float, h: float, dx: float, dy: float) -> (float, float) {
+    cx = x + w / 2.0 + dx
+    cy = y + h / 2.0 + dy
+    if cx >= 0.0 && cx <= doc.page_w(d) && cy >= 0.0 && cy <= doc.page_h(d) { return dx, dy }
+    return doc.page_w(d) / 2.0 - x - w / 2.0, doc.page_h(d) / 2.0 - y - h / 2.0
+}
+
+// Put everything in the drawing `from` into this one, (dx, dy) away, in
+// front and selected.
+paste(d: ptr, from: ptr, dx: float, dy: float) -> string {
+    if doc.count(from) == 0 { return "there is nothing in it to paste" }
+    x, y, w, h = doc.extent(from)
+    ax, ay = landing(d, x, y, w, h, dx, dy)
+    doc.begin(d)
+    doc.absorb(d, from, ax, ay)
+    doc.commit(d)
+    return ""
 }
 
 // front, back, forward or backward, for each selected object. To the

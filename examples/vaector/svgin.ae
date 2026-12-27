@@ -40,7 +40,7 @@ import vg.geom.transform
 import vg.grammar.utils
 import vg.geom.bbox
 
-exports(load, is_svg)
+exports(load, is_svg, cut_from)
 
 extern free(p: ptr)
 
@@ -864,6 +864,17 @@ view_box(root: ptr) -> (float, float, float, float, bool) {
     h = floatarr.floatarr_get_raw(p, 3)
     floatarr.floatarr_free(p)
     return x, y, w, h, true
+}
+
+// Where on its page a selection Vaector wrote was: its left and top, which
+// load brings to 0, 0. `ours` is false for any other SVG.
+cut_from(svg: string) -> (float, float, bool) {
+    if !is_svg(svg) { return 0.0, 0.0, false }
+    root = parser.parse_svg(svg)
+    ours = parser.node_attr(root, "data-draw") == "1"
+    x, y, _w, _h, boxed = view_box(root)
+    parser.node_free(root)
+    return x, y, ours && boxed
 }
 
 // Replace the drawing with what `svg` holds. Returns (error, note): on an

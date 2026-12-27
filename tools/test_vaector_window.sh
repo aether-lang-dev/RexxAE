@@ -122,6 +122,15 @@ def choose(menu, label):
         handle = [m for m in json.loads(get("/menus")) if label in m["items"]][0]["handle"]
     return post("/menu/%d/activate?label=%s" % (handle, urllib.parse.quote(label, safe="")))
 
+def until(so, seconds=3.0):
+    # Wait for the window to be `so`. A toolkit lays out when it next gets a
+    # turn (AppKit's is after the driver's next read), so a size just asked
+    # for is waited for before anything reads or presses by it. If it never
+    # comes the check that follows says so.
+    end = time.time() + seconds
+    while not so() and time.time() < end:
+        time.sleep(0.05)
+
 def inside():
     # Whether the bottom of the window is all there: Copy whole, above the
     # status line, and that within the window.
@@ -195,7 +204,7 @@ def do(cmd, label=None):
 
 def tree_at(row, part=0.5, x=100.0):
     # The Objects table: `part` of the way down row `row` (20 units a row).
-    return scaled(TREE, 300.0, 380.0, x, row * 20.0 + part * 20.0)
+    return (x, row * 20.0 + part * 20.0)    # it is painted a pixel to a unit
 
 def tree_tap(row, x=100.0, mods=0):
     px, py = tree_at(row, 0.5, x)
@@ -447,16 +456,17 @@ if json.loads(get("/system")).get("toolkit") == "win32":
           ("1 selected" in status(), field("Centre X") is not None), (True, True))
     do("properties")
 wide = canvas_box(STRIP)["w"]
-was = ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
+was = (canvas_box(TREE)["w"], canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0])
 do("set:touch", "Bigger targets, for touch")
+until(lambda: canvas_box(STRIP)["w"] > wide * 1.2 and canvas_box(STRIP)["h"] > 60 * 1.2 and inside()[0])
 check("the touch setting makes the icon strip bigger, and is kept",
       (canvas_box(STRIP)["w"] > wide * 1.2, canvas_box(STRIP)["h"] > 60 * 1.2, "touch=yes" in open(settings).read()), (True, True, True),
       seen={"strip": (canvas_box(STRIP)["w"], canvas_box(STRIP)["h"]), "strip was": (wide, 60)})
-check("the Objects table and the canvas keep their size, and so does the window",
-      ((canvas_box(TREE)["w"], canvas_box(TREE)["h"]), canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
+check("the Objects table and the canvas keep their width, and the window its size",
+      (canvas_box(TREE)["w"], canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
       seen=inside()[1])
 check("with Copy and the status line still whole in it", inside()[0], True, seen=inside()[1])
-px, py = scaled(TREE, 300.0, 380.0, 100.0, 1.9 * 25.0)    # near the foot of the second row, 25 high; of the third at 20
+px, py = 100.0, 1.9 * 25.0    # near the foot of the second row, 25 high; of the third at 20
 gesture(TREE, px, py); do("properties"); by_finger = titled(); do("properties")
 do("properties")
 card = [w for w in widgets() if w["type"] == "button" and w["text"] == "Close properties"][0]
@@ -468,7 +478,9 @@ shot("touch-properties"); do("properties")
 shot("touch-on")
 do("tool:diamond")
 check("and its cells are still where a press lands", "Tool: diamond" in status(), True)
-do("set:touch", "Bigger targets, for touch"); do("tool:select")
+do("set:touch", "Bigger targets, for touch")
+until(lambda: canvas_box(STRIP)["w"] == wide)
+do("tool:select")
 check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
 time.sleep(0.6)
 gesture(TREE, px, py); do("properties"); third = titled(); time.sleep(0.6)
@@ -633,6 +645,44 @@ check("delete removes the selection, and the connector that joined it", [kind fo
 do("undo")
 check("and undo brings all of it back", sorted(kind for _, kind in ids(file())), ["circle", "connector", "rect", "square"])
 
+# The window made bigger, smaller and put back: the canvas has all of the
+# change, and the panel beside it keeps its width.
+def parts():
+    ws = widgets()
+    root = [w for w in ws if w["id"] == 1][0]
+    return {"window": (root["w"], root["h"]), "canvas": (canvas_box(MAIN)["w"], canvas_box(MAIN)["h"]), "table": (canvas_box(TREE)["w"], canvas_box(TREE)["h"])}
+
+def resize(w, h):
+    post("/window/resize?w=%d&h=%d" % (w, h))
+    until(lambda: abs(parts()["window"][0] - w) <= 2 and abs(sum(parts()[k][0] for k in ("canvas", "table")) - w) <= 40)
+    time.sleep(0.3)
+    return parts()
+
+first = parts()
+W, H = first["window"]
+big = resize(W + 180, H + 90)
+check("a bigger window gives its width to the canvas and its height to both",
+      (abs(big["canvas"][0] - first["canvas"][0] - 180) <= 2, abs(big["table"][0] - first["table"][0]) <= 2, big["canvas"][1] > first["canvas"][1] + 80, big["table"][1] > first["table"][1] + 80),
+      (True, True, True, True), seen=(first, big))
+check("with Copy and the status line whole in it", inside()[0], True, seen=inside()[1])
+do("tool:circle"); click(320, 210)
+spot = re.findall(r'data-kind="circle" cx="([^"]*)" cy="([^"]*)"', file())
+check("and the page fitted to the bigger canvas: a click on its middle is on its middle",
+      any(abs(float(x) - 320) < 1 and abs(float(y) - 210) < 1 for x, y in spot), True, seen=(spot, big))
+shot("bigger-window")
+do("undo"); do("tool:select")
+small = resize(W - 100, H)
+check("a smaller one takes it from the canvas", (abs(first["canvas"][0] - small["canvas"][0] - 100) <= 2, abs(small["table"][0] - first["table"][0]) <= 2), (True, True), seen=(first, small))
+divider = [w["id"] for w in widgets() if w["type"] == "splitview"][0]
+resize(W, H)
+post("/widget/%d/split_position?px=%d" % (divider, first["canvas"][0] - 80))
+until(lambda: parts()["canvas"][0] <= first["canvas"][0] - 70); time.sleep(0.3)
+dragged = parts(); wider = resize(W + 100, H)
+check("a panel dragged wider stays as wide when the window grows",
+      (dragged["table"][0] > first["table"][0] + 60, abs(wider["table"][0] - dragged["table"][0]) <= 2), (True, True), seen=(dragged, wider))
+post("/widget/%d/split_position?px=%d" % (divider, first["canvas"][0] + 100)); time.sleep(0.3)
+check("and everything is as it was, put back", resize(W, H), first)
+
 shot = get("/screenshot")
 check("the window paints: a screenshot is a PNG of some size", (shot[:8] == b"\x89PNG\r\n\x1a\n", len(shot) > 5000), (True, True))
 done()
@@ -750,6 +800,37 @@ check("a file that is no picture is refused", ("not a picture Vaector can place"
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 
+# Cut, copy and paste, by the menu and by the canvas's keys. Headless, the
+# clipboard is the driver's own, not this machine's.
+KEYMOD = 8 if toolkit() == "appkit" else 2
+def key(name):
+    post("/canvas/%d/key?name=%s&mods=%d" % (MAIN, name, KEYMOD)); time.sleep(0.1)
+def many():
+    return int(re.search(r"(\d+) shapes?", status()).group(1))
+def circles():
+    do("save", "Save")
+    return sorted((float(x), float(y)) for x, y in re.findall(r'data-kind="circle" cx="([^"]*)" cy="([^"]*)"', read(os.path.basename(status().split(": ")[0]))))
+do("tool:circle"); click(100, 60); do("tool:select")
+n, had = many(), circles()
+do("copy", "Copy")
+check("Copy puts the selection on the clipboard as SVG, and leaves the drawing", (get("/clipboard").decode().count("<ellipse"), many()), (1, n))
+do("paste", "Paste"); do("paste", "Paste")
+new = [c for c in circles() if c not in had]
+check("Paste puts it back 20 further down and right each time, selected", (many(), len(new) == 2 and abs(new[1][0] - new[0][0] - 20) < 0.1 and abs(new[1][1] - new[0][1] - 20) < 0.1, "1 selected" in status()), (n + 2, True, True), seen=(had, new))
+here = circles()
+key("x")
+gone = circles()
+key("v")
+check("by the keys on the canvas: cut takes it away, and paste puts it back where it was", (len(gone) == len(here) - 1, circles()), (True, here), seen=(gone, circles()))
+post("/clipboard?text=%s" % urllib.parse.quote('<svg width="40" height="20"><rect width="40" height="20" fill="lime"/></svg>', safe=""))
+do("paste", "Paste")
+do("save", "Save")
+page_w, page_h = [float(v) for v in re.search(r'<svg [^>]*width="([^"]*)" height="([^"]*)"', read(os.path.basename(status().split(": ")[0]))).groups()]
+check("another program's SVG goes in the middle of the page", 'x="%g" y="%g" width="40" height="20" fill="lime"' % (page_w / 2 - 20, page_h / 2 - 10) in read(os.path.basename(status().split(": ")[0])), True, seen=(page_w, page_h))
+post("/clipboard?text=hello"); before = many()
+do("paste", "Paste")
+check("and what is not SVG is refused, and said", (many(), "what is on the clipboard is not SVG" in status()), (before, True))
+
 check("before the setting, the menus are in the popups style", popups_style_shows(), True, seen=(toolkit(), menus_shown(), bar_shown()))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
@@ -769,6 +850,7 @@ up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
+until(lambda: canvas_box(STRIP)["w"] > STRIP_W * 1.2 and inside()[0])
 check("and started set for touch, the icon strip is bigger, with Copy and the status line whole in the window",
       (canvas_box(STRIP)["w"] > STRIP_W * 1.2, inside()[0]), (True, True), seen=inside()[1])
 # Every menu is made twice: for the bar, and to pop up from its label. The

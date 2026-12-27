@@ -111,6 +111,8 @@ main() {
     }
     spec.describe(fw, "the view of the page") {
         spec.it("fits the page to the canvas, in the middle") callback {
+            spec.assert_str_eq("${viewport.divide(1041, 401, 200)} ${viewport.divide(1500, 401, 200)} ${viewport.divide(900, 401, 200)}", "640 1099 499", "the canvas has what the panel beside it leaves of the window")
+            spec.assert_eq(viewport.divide(500, 401, 200), 200, "down to the least it is given, when the panel gives way")
             v = viewport.new()
             z, dx, dy = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
             spec.assert_str_eq("${z} ${dx} ${dy}", "1 0 0", "a page the size of the canvas is as it is")

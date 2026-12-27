@@ -8,7 +8,7 @@
 // `arrow:both`, `set:centred`.
 import std.string
 
-exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, dash_of, CELL, GAP, setting_of)
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, for_primary, dash_of, CELL, GAP, setting_of)
 
 const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
@@ -19,11 +19,22 @@ menus() -> string { return "File Edit Arrange View" }
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
     if menu == "File" { return "open place save save-as export" }
-    if menu == "Edit" { return "undo redo - delete duplicate - select-all" }
+    if menu == "Edit" { return "undo redo - cut copy paste - delete duplicate - select-all" }
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
     }
     if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:touch set:menu-bar - settings" }
+    return ""
+}
+
+// The command a key means on the canvas with the platform's command key
+// held (Ctrl, or Command on macOS). These are the canvas's and not the
+// window's shortcuts, which would take them from a text field too.
+for_primary(key: string) -> string {
+    k = string.to_lower(key)
+    if k == "c" { return "copy" }
+    if k == "x" { return "cut" }
+    if k == "v" { return "paste" }
     return ""
 }
 
@@ -60,6 +71,9 @@ label(cmd: string) -> string {
     if cmd == "undo" { return "Undo" }
     if cmd == "redo" { return "Redo" }
     if cmd == "delete" { return "Delete" }
+    if cmd == "cut" { return "Cut" }
+    if cmd == "copy" { return "Copy" }
+    if cmd == "paste" { return "Paste" }
     if cmd == "duplicate" { return "Duplicate" }
     if cmd == "select-all" { return "Select all" }
     if cmd == "select-none" { return "Select nothing" }

@@ -77,8 +77,17 @@ Objects table shows as many rows as its tab has room for.
 **On the canvas**, with the select tool, press an object to select it and
 drag to move it; a member of a group selects the group. With shift held, a
 press adds an object to the selection, or takes it out. Drag on empty
-canvas for a band that selects what it touches (with shift, adds it). One
-selected object shows a handle at its bottom right: drag it to resize. A
+canvas for a band that selects what it touches (with shift, adds it). What
+is selected has eight handles about it, on the corners and the sides: drag
+one to size it, the corner or side across staying where it is. The round
+one above (below, when above is off the page) turns it about its middle, by
+whole degrees. Shift held during the drag keeps the proportions, or turns
+by steps of 15. Several objects have one set about them all, which sizes
+the space between them too; a turned object has its handles turned with
+it. A square, a circle and a text always keep their proportions, a line is
+sized by its ends, and a side too short for a handle has none. The middle
+of an object is never a handle's, however small it is, and a click on a
+handle selects what is under it. A
 selected line, polyline, polygon or path also shows a round handle on each
 of its points: drag one to move that point alone. A double click on the
 stretch between two points of a line, polyline or polygon puts a point in
@@ -446,6 +455,7 @@ no backend files or flags.
 | [vaector.ae](vaector.ae) | The application: the window, every command carried out, the file, the settings file, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
+| [handles.ae](handles.ae) | Where the selection's handles are, which one a press is on, and what dragging one does to its size. |
 | [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |
 | [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |

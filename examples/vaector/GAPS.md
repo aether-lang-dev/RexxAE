@@ -11,6 +11,9 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **The handles under a real finger:** 22 pixels across for touch, and
+  turning and sizing with one. Proportions and steps need shift, so not by
+  touch.
 - [ ] **Cut, copy and paste on Windows and macOS:** the keys on the canvas
   (Command on macOS), a text field keeping its own, and SVG text to and
   from another program.
@@ -63,10 +66,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   `SVG('selection')`, and has no way to put SVG back), and a picture or
   plain text pasted from the clipboard: only SVG is.
 - [ ] Flip and mirror.
-- [ ] A handle on the canvas to turn an object; today it is the Arrange
-  menu or the angle field.
-- [ ] Resize from any corner or side, and of several objects at once;
-  today one handle, bottom right, on one object.
+- [ ] A pointer that shows what a handle does, and the size or angle said
+  while one is dragged.
+- [ ] A turned object sized with others, by a different amount each way, is
+  sized in its own directions; a true fit would shear it.
 - [ ] Snapping, a grid, guides and rulers.
 - [ ] Locking and hiding objects.
 - [ ] Layers by name. The back-to-front order and groups stand in.
@@ -107,6 +110,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Handles on every corner and side and one to turn by, for one object or several
 - [x] Cut, copy and paste, within Vaector and through the clipboard as SVG
 
 - [x] The layout follows the window: the canvas takes what the window

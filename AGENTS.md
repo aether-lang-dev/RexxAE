@@ -25,7 +25,7 @@ language and builtins in `.ae` files.
   sibling by default); `make remote-test` runs its specs and the process
   tests with Vaector headless. Keep its layers apart: `doc.ae`, `geom.ae`,
   `command.ae` and `svgout.ae` import no aether-ui (the remote session and
-  `build/rexx` use them), nor do `pointer.ae`, `edit.ae`, `menus.ae`,
+  `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `edit.ae`, `menus.ae`,
   `settings.ae`, `props.ae`, `outline.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`,
   `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
   without a display; only `vaector.ae` opens a window. Every command has a

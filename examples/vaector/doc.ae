@@ -33,7 +33,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, absorb, align, distribute,
-    select_only, select_add, select_toggle, select_none, select_all, selection, selected_count,
+    select_only, select_add, select_toggle, select_none, select_all, selection, selected_count, movable, slide, stretch, swing,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
@@ -42,7 +42,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
-    WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE)
+    WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE, MAX_SPAN)
 
 const WIDTH = 640
 const HEIGHT = 420
@@ -1114,6 +1114,86 @@ resize_square(doc: ptr, id: int, size: float) -> string {
     return resize(d, id, size, size)
 }
 
+// Turn the object at place i, and a group's members, `by` degrees about
+// (cx, cy).
+swing_block(d: *Doc, i: int, cx: float, cy: float, by: float) {
+    hi = block_end(d, i)
+    for (j = i; j < hi; j++) {
+        m = at(d, j)
+        if m.kind != "connector" {
+            if m.kind != "group" {
+                mx, my = geom.rot(m.x + m.w / 2.0, m.y + m.h / 2.0, cx, cy, by)
+                shift(m, mx - (m.x + m.w / 2.0), my - (m.y + m.h / 2.0))
+            }
+            m.angle = geom.norm_angle(m.angle + by)
+        }
+    }
+}
+
+// What a gesture on the whole selection moves, sizes and turns: the
+// selected objects, without connectors, which follow, and without a member
+// of a selected group, which goes with it.
+movable(doc: ptr) -> ptr {
+    d = doc as *Doc
+    out = intarr.intarr_new_raw(selected_count(d))
+    n = 0
+    for (i = 0; i < list.list_size(d.shapes); i++) {
+        s = at(d, i)
+        if s.selected && s.kind != "connector" && !under_selected(d, s) {
+            intarr.intarr_set_raw(out, n, s.id)
+            n = n + 1
+        }
+    }
+    some = intarr.intarr_new_raw(n)
+    for (i = 0; i < n; i++) { intarr.intarr_set_raw(some, i, intarr.intarr_get_raw(out, i)) }
+    intarr.intarr_free(out)
+    return some
+}
+
+under_selected(d: *Doc, s: *Shape) -> bool {
+    up = s.parent
+    while up != 0 {
+        g = find(d, up)
+        if g == null { return false }
+        if g.selected { return true }
+        up = g.parent
+    }
+    return false
+}
+
+// Move these objects together, wherever that takes them.
+slide(doc: ptr, ids: ptr, dx: float, dy: float) {
+    d = doc as *Doc
+    if dx == 0.0 && dy == 0.0 { return }
+    for (k = 0; k < intarr.intarr_size(ids); k++) {
+        i = index_of(d, intarr.intarr_get_raw(ids, k))
+        hi = block_end(d, i)
+        for (j = i; j < hi; j++) { shift(at(d, j), dx, dy) }
+    }
+    touch(d)
+}
+
+// Size these objects, and the space between them, sx and sy times about
+// (cx, cy). One that is turned is sized in its own directions.
+stretch(doc: ptr, ids: ptr, cx: float, cy: float, sx: float, sy: float) {
+    d = doc as *Doc
+    if sx == 1.0 && sy == 1.0 { return }
+    for (k = 0; k < intarr.intarr_size(ids); k++) {
+        i = index_of(d, intarr.intarr_get_raw(ids, k))
+        hi = block_end(d, i)
+        for (j = i; j < hi; j++) { scale(at(d, j), cx, cy, sx, sy) }
+    }
+    touch(d)
+}
+
+// Turn these objects together, `by` degrees about (cx, cy).
+swing(doc: ptr, ids: ptr, cx: float, cy: float, by: float) {
+    d = doc as *Doc
+    if by == 0.0 { return }
+    for (k = 0; k < intarr.intarr_size(ids); k++) { swing_block(d, index_of(d, intarr.intarr_get_raw(ids, k)), cx, cy, by) }
+    touch(d)
+}
+
 // Turn an object to `deg` degrees clockwise about its centre. A group's
 // members turn about the group's centre.
 rotate(doc: ptr, id: int, deg: float) -> string {
@@ -1126,20 +1206,7 @@ rotate(doc: ptr, id: int, deg: float) -> string {
     to = geom.norm_angle(deg)
     if s.kind == "group" {
         x, y, w, h = bounds(d, id)
-        cx = x + w / 2.0
-        cy = y + h / 2.0
-        by = to - s.angle
-        hi = block_end(d, i)
-        for (j = i + 1; j < hi; j++) {
-            m = at(d, j)
-            if m.kind != "connector" {
-                if m.kind != "group" {
-                    mx, my = geom.rot(m.x + m.w / 2.0, m.y + m.h / 2.0, cx, cy, by)
-                    shift(m, mx - (m.x + m.w / 2.0), my - (m.y + m.h / 2.0))
-                }
-                m.angle = geom.norm_angle(m.angle + by)
-            }
-        }
+        swing_block(d, i, x + w / 2.0, y + h / 2.0, to - s.angle)
     }
     s.angle = to
     touch(d)

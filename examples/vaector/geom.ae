@@ -5,7 +5,12 @@ import std.math
 import std.string
 
 exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
-    pts_text, colour_ok, norm_angle)
+    pts_text, colour_ok, norm_angle, bearing)
+
+// Which way (x, y) is from (cx, cy), in degrees clockwise from the right.
+bearing(cx: float, cy: float, x: float, y: float) -> float {
+    return math.math_atan2(y - cy, x - cx) * 180.0 / 3.14159265358979
+}
 
 // A number as the drawing writes it: whole when it is whole, otherwise at
 // most two decimal places, with no trailing zeros.

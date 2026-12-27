@@ -13,6 +13,7 @@ import std.string
 import vg
 import examples.vaector.doc
 import examples.vaector.geom
+import examples.vaector.handles
 import examples.vaector.svgout
 
 exports(picture, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
@@ -264,21 +265,47 @@ picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr) {
     heap.free(v)
 }
 
-// A thin frame around a page box, and with `grip` the handle that
-// resizes it, at its bottom right.
-frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, grip: bool) {
-    pad = 3.0
-    left = x * v.zoom + v.dx - pad
-    top = y * v.zoom + v.dy - pad
-    wide = w * v.zoom + pad * 2.0
-    high = h * v.zoom + pad * 2.0
-    edge = vg.rect(node, left, top, wide, high)
+// A thin frame around a page box, turned with it.
+frame(node: ptr, v: *View, x: float, y: float, w: float, h: float, angle: float) {
+    pad = v.grip * handles.PAD / v.zoom
+    v.cx = x + w / 2.0
+    v.cy = y + h / 2.0
+    v.angle = angle
+    edge = vg.path(node, box_path(v, x - pad, y - pad, w + pad * 2.0, h + pad * 2.0, 0.0))
+    v.angle = 0.0
     vg.fill(edge, "none")
     vg.stroke(edge, "#2563eb", 1.0)
-    if grip {
-        knob = vg.rect(node, left + wide - v.grip / 2.0, top + high - v.grip / 2.0, v.grip, v.grip)
-        vg.fill(knob, "#ffffff")
-        vg.stroke(knob, "#2563eb", 1.5)
+}
+
+// The selection's handles: squares to size it by, turned with its frame,
+// and a round one on a stalk to turn it by.
+grips(node: ptr, d: ptr, v: *View) {
+    side = v.grip / v.zoom
+    _x, _y, _w, _h, angle, _some = handles.frame(d)
+    if handles.shown(d, handles.TURN, side) {
+        tx, ty = handles.spot(d, handles.TURN, side)
+        // The stalk is from the side it stands off: the top's or the bottom's.
+        sx, sy = handles.spot(d, 1, side)
+        bx, by = handles.spot(d, 5, side)
+        if (bx - tx) * (bx - tx) + (by - ty) * (by - ty) < (sx - tx) * (sx - tx) + (sy - ty) * (sy - ty) {
+            sx = bx
+            sy = by
+        }
+        stalk = vg.line(node, sx * v.zoom + v.dx, sy * v.zoom + v.dy, tx * v.zoom + v.dx, ty * v.zoom + v.dy)
+        vg.stroke(stalk, "#2563eb", 1.0)
+        knob(node, v, tx, ty)
+    }
+    for (i = 0; i < handles.SIDES; i++) {
+        if handles.shown(d, i, side) {
+            hx, hy = handles.spot(d, i, side)
+            v.cx = hx
+            v.cy = hy
+            v.angle = angle
+            k = vg.path(node, box_path(v, hx - side / 2.0, hy - side / 2.0, side, side, 0.0))
+            v.angle = 0.0
+            vg.fill(k, "#ffffff")
+            vg.stroke(k, "#2563eb", 1.5)
+        }
     }
 }
 
@@ -308,20 +335,28 @@ knobs(node: ptr, d: ptr, s: ptr, v: *View) {
     }
 }
 
-// A frame around each selected object; when just one is, the handle that
-// resizes it and a handle on each of its points, each `grip` canvas pixels
-// across (HANDLE for a mouse, more for a finger).
+// A frame around each selected object, and one about them all when there
+// are several, with the handles that size and turn it; when just one is
+// selected, a handle on each of its points too. Handles are `grip` canvas
+// pixels across (HANDLE for a mouse, more for a finger).
 selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float, grip: float) {
     v = view(zoom, dx, dy)
     v.grip = grip
     alone = doc.selected_count(d) == 1
+    x, y, w, h, angle, some = handles.frame(d)
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
-        if doc.s_selected(s) {
-            x, y, w, h = doc.bounds(d, doc.s_id(s))
-            frame(node, v, x, y, w, h, alone && doc.s_kind(s) != "connector")
-            if alone { knobs(node, d, s, v) }
+        if doc.s_selected(s) && !(alone && some) {
+            bx, by, bw, bh = doc.bounds(d, doc.s_id(s))
+            frame(node, v, bx, by, bw, bh, 0.0)
         }
+    }
+    if some {
+        frame(node, v, x, y, w, h, angle)
+        grips(node, d, v)
+    }
+    for (i = 0; alone && i < doc.count(d); i++) {
+        if doc.s_selected(doc.nth(d, i)) { knobs(node, d, doc.nth(d, i), v) }
     }
     heap.free(v)
 }

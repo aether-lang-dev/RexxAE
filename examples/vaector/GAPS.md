@@ -7,7 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-27, Aether 0.1038.0 and aether-ui 1c9e006.
+Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 

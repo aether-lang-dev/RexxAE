@@ -157,6 +157,9 @@ struct App {
     sheet_ids: ptr  // the objects it shows, null for none
     sheet_at: int   // the drawing's edit count when it was built
     sheet_on: bool  // whether the overlay is wanted
+    several: bool   // the strip's button for shift is on
+    tree_adds: bool // the press on a row adds to the selection,
+    tree_leaves: bool // or takes the row out, if it is let go there
 }
 
 usage() -> int {
@@ -340,7 +343,9 @@ paint_all(app: *App, node: ptr) {
 // The commands whose cells on the strip are lit: the tool, what colours
 // set, the route new connectors take.
 lit(app: *App) -> string {
-    return " tool:${pointer.tool(app.pointer)} target:${app.target} route:${pointer.route(app.pointer)} "
+    several = ""
+    if app.several { several = "several" }
+    return " tool:${pointer.tool(app.pointer)} target:${app.target} route:${pointer.route(app.pointer)} ${several} "
 }
 
 repaint(app: *App) {
@@ -376,6 +381,10 @@ acted(app: *App, why: string) {
 }
 
 const CONSOLE_LINES = 500
+
+// Whether a press adds to the selection, and a drag keeps proportions or
+// turns by steps: shift is held, or the strip's button for it is on.
+extending(app: *App) -> bool { return app.several || ui.modifiers() % 2 == 1 }
 
 // Whether the platform's command key is held: Command on macOS, else Ctrl.
 primary_held() -> bool {
@@ -957,7 +966,18 @@ rest_of(cmd: string) -> string {
 perform(app: *App, cmd: string) {
     d = app.drawing
     why = ""
-    if string.starts_with(cmd, "tool:") == 1 { pointer.set_tool(app.pointer, rest_of(cmd)) }
+    if string.starts_with(cmd, "tool:") == 1 {
+        pointer.set_tool(app.pointer, rest_of(cmd))
+        app.several = false
+    }
+    else if cmd == "several" {
+        app.several = !app.several
+        why = "Presses select one object again."
+        if app.several {
+            pointer.set_tool(app.pointer, "select")
+            why = "Press objects to add them, or again to take them out; drags keep proportions."
+        }
+    }
     else if cmd == "undo" {
         if !doc.undo(d) { why = "Nothing to undo." }
     }
@@ -1105,7 +1125,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         // When it does neither (the place has no point to take or stretch
         // to add one to), it is a press like any other: a click on a shape
         // and then a drag from the same spot still drags.
-        if pointer.tapped(app.pointer, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) {
+        if pointer.tapped(app.pointer, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && !extending(app) {
             before = doc.edits(d)
             why = pointer.double(app.pointer, d, x, y, grip(app) / z)
             if why != "" || doc.edits(d) != before {
@@ -1116,7 +1136,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         }
         snapping(app)
         // Shift held adds to the selection, or takes from it.
-        pointer.press(app.pointer, d, x, y, grip(app) / z, ui.modifiers() % 2 == 1)
+        pointer.press(app.pointer, d, x, y, grip(app) / z, extending(app))
         // A drag is painted by the scene's frame loop, not once per event.
         vg.scene_set_refreshing(app.scene, 1)
         refresh(app)
@@ -1149,7 +1169,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         return
     }
     x, y = on_page(app, app.press_x + ox, app.press_y + oy)
-    pointer.set_even(app.pointer, ui.modifiers() % 2 == 1)
+    pointer.set_even(app.pointer, extending(app))
     snapping(app)
     if phase == 1 {
         if pointer.busy(app.pointer) { pointer.move(app.pointer, d, x, y) }
@@ -1199,7 +1219,9 @@ canvas_hold(app: *App, px: float, py: float) {
         acted(app, "")
         return
     }
-    doc.select_only(app.drawing, doc.top_of(app.drawing, hit))
+    // One of several selected keeps them all: the properties are of them all.
+    top = doc.top_of(app.drawing, hit)
+    if !doc.s_selected(doc.shape(app.drawing, top)) { doc.select_only(app.drawing, top) }
     app.sheet_on = true
     acted(app, "")
 }
@@ -1223,9 +1245,9 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
         close_aid(app)
         app.press_x = ox
         app.press_y = oy
-        tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), ui.modifiers() % 2 == 1)
+        tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), extending(app))
         // A double tap on a row shows its object's properties.
-        if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 { app.sheet_on = true }
+        if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 && !extending(app) { app.sheet_on = true }
         // The keys that act on the selection are the canvas's.
         ui.focus(ui.canvas_widget(app.canvas))
         acted(app, "")
@@ -1310,13 +1332,14 @@ tree_press(app: *App, x: float, y: float, shift: bool) {
         outline.toggle(app.outline, id)
         return
     }
-    if shift { doc.select_toggle(app.drawing, id) } else {
-        // A press on a row that is one of several selected keeps them all,
-        // so the drag that may follow takes them all.
-        if !doc.s_selected(doc.shape(app.drawing, id)) { doc.select_only(app.drawing, id) }
-        app.tree_drag = id
-        app.tree_from = at
-    }
+    // A press on a row that is one of several selected keeps them all, so
+    // the drag that may follow takes them all.
+    app.tree_adds = shift
+    app.tree_leaves = shift && doc.s_selected(doc.shape(app.drawing, id))
+    if shift { doc.select_add(app.drawing, id) }
+    else if !doc.s_selected(doc.shape(app.drawing, id)) { doc.select_only(app.drawing, id) }
+    app.tree_drag = id
+    app.tree_from = at
 }
 
 // A drag over the table: where the row would land.
@@ -1336,8 +1359,10 @@ tree_release(app: *App, y: float) -> string {
     if moved == 0 { return "" }
     target, at = tree_row(app, y)
     if at == app.tree_from {
-        // No drag: a click on one of several selected rows selects just it.
-        if moved != 0 { doc.select_only(app.drawing, moved) }
+        // No drag: a click on one of several selected rows selects just it,
+        // or with shift takes it out.
+        if app.tree_leaves { doc.select_toggle(app.drawing, moved) }
+        else if !app.tree_adds { doc.select_only(app.drawing, moved) }
         return ""
     }
     if target == 0 || target == moved { return "" }
@@ -1473,6 +1498,9 @@ main() {
     app.sheet_ids = null
     app.sheet_at = 0
     app.sheet_on = false
+    app.several = false
+    app.tree_adds = false
+    app.tree_leaves = false
     read_settings(app)
     oerr, note = open(app)
     if oerr != "" { io.stderr_write("vaector: ${oerr}\n"); return 1 }

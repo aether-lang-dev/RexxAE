@@ -65,7 +65,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 - [ ] A picture or plain text pasted from the clipboard: only SVG is.
 - [ ] Flip and mirror.
-- [ ] Proportions kept, and turning by steps, with a finger: both need shift.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
 - [ ] A turned object sized with others, by a different amount each way, is
@@ -78,8 +77,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] Layers by name. The back-to-front order and groups stand in.
 - [ ] Moving one point of a turned shape keeps its angle; today the turn
   goes into the points and the angle reads 0.
-- [ ] Adding to the selection by touch with no keyboard (shift is the only
-  way; a band or Select all stand in).
 
 ## The window
 
@@ -115,6 +112,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Selecting several, keeping proportions and turning by steps with no shift key: the strip's Select several
 - [x] Properties of several objects at once
 - [x] Buttons beside a properties field: less and more, choices, colours
 - [x] A command run while something is dragged leaves the drag its undo step

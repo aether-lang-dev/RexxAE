@@ -39,7 +39,7 @@ the status line names the cell the pointer is over.
 | Row | Cells |
 |---|---|
 | Tools and the selection | Select, hand; square, circle, triangle, diamond, rect, ellipse; line, pen, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
-| Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. |
+| Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. Last, Select several (below). |
 
 **The menus**, File, Edit, Arrange and View, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export; undo, redo, cut,
@@ -78,7 +78,11 @@ Objects table shows as many rows as its tab has room for.
 
 **On the canvas**, with the select tool, press an object to select it and
 drag to move it; a member of a group selects the group. With shift held, a
-press adds an object to the selection, or takes it out. Drag on empty
+press adds an object to the selection, and a drag from there moves them all;
+one that is selected is taken out if it is let go where it was pressed. The
+strip's last cell, **Select several**, does what shift does there, in the
+Objects table and on the handles, for as long as it is on, which is for a
+finger; choosing a tool turns it off. Drag on empty
 canvas for a band that selects what it touches (with shift, adds it). What
 is selected has eight handles about it, on the corners and the sides: drag
 one to size it, the corner or side across staying where it is. The round

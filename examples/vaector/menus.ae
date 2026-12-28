@@ -88,6 +88,7 @@ label(cmd: string) -> string {
     if cmd == "paste" { return "Paste" }
     if cmd == "duplicate" { return "Duplicate" }
     if cmd == "select-all" { return "Select all" }
+    if cmd == "several" { return "Select several, one at a time; keep proportions" }
     if cmd == "select-none" { return "Select nothing" }
     if string.starts_with(cmd, "nudge:") == 1 { return "Nudge" }
     if cmd == "front" { return "Bring to front" }
@@ -166,7 +167,7 @@ strip(row: int) -> string {
         return "tool:select tool:pan tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:pen tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
     }
     if row == 1 {
-        return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | dash:solid dash:dashed dash:dotted | route:straight route:elbow"
+        return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | dash:solid dash:dashed dash:dotted | route:straight route:elbow | several"
     }
     return ""
 }

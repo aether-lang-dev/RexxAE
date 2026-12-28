@@ -5,7 +5,7 @@ import std.math
 import std.string
 
 exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
-    pts_text, colour_ok, norm_angle, bearing, rgb)
+    pts_text, colour_ok, norm_angle, bearing, rgb, step)
 
 // A #rrggbb colour as its red, green and blue, each 0..1; black for
 // anything else.
@@ -21,6 +21,15 @@ rgb(colour: string) -> (float, float, float) {
         parts[i] = (hi * 16 + lo) / 255.0
     }
     return parts[0], parts[1], parts[2]
+}
+
+// A number made `by` more, or less below zero. A step of `fine` goes to the
+// next whole one of its size, so 43.27 and 1 is 44 and not 44.27.
+step(v: float, by: float, fine: float) -> float {
+    // A hair either way, for a number that is a whole step but for rounding.
+    if by == fine { return (math.floor(v / fine + 0.001) + 1.0) * fine }
+    if by == 0.0 - fine { return (math.ceil(v / fine - 0.001) - 1.0) * fine }
+    return v + by
 }
 
 // Which way (x, y) is from (cx, cy), in degrees clockwise from the right.

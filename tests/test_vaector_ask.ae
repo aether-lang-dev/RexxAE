@@ -1,0 +1,111 @@
+// What a script asks for before it runs (examples/vaector/ask.ae): read
+// from its comments, checked, and put back in place of its values. The
+// answers are run on the engine, for what matters is what Rexx makes of
+// them. Needs no aether-ui.
+import rexxae
+import std.list
+import std.spec
+import std.string
+import examples.vaector.ask
+
+// What a script SAYs, each on a line of its own, or its error.
+says(source: string) -> string {
+    ctx = rexxae.rexxae_create(source)
+    out = ""
+    while true {
+        status = rexxae.rexxae_step(ctx, 1000)
+        if status == 1 { out = "${out}${string.from_cstr(rexxae.rexxae_text(ctx))}\n" }
+        else {
+            if status == -1 { out = "${out}error: ${string.from_cstr(rexxae.rexxae_error(ctx))}" }
+            break
+        }
+    }
+    rexxae.rexxae_destroy(ctx)
+    return out
+}
+
+// A one-ask script's fault, or "" when it is taken.
+fault_of(line: string) -> string {
+    f = ask.read(line)
+    why = string.copy(ask.fault(f))
+    if why == "" && ask.count(f) != 1 { why = "${ask.count(f)} asks" }
+    ask.free(f)
+    return why
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a script's asks") {
+        spec.it("are read from the comments beside its values, in order") callback {
+            f = ask.read("/* A script. */\nsteps = 5   /* ask whole 1 to 24: How many */\nLET size = 1.5 /* ask number */\nc='#e7e8e9' /* ask colour: Shade */\n  t = \"it's\" /* ask text: Words: all of them */\nway = 'left' /* ask left or right or up: Which way */\nSAY steps")
+            spec.assert_str_eq(ask.fault(f), "", "nothing wrong")
+            seen = ""
+            for (i = 0; i < ask.count(f); i++) { seen = "${seen}${ask.name(f, i)}|${ask.kind(f, i)}|${ask.label(f, i)}|${ask.value(f, i)}|${ask.choices(f, i)}\n" }
+            spec.assert_str_eq(seen, "steps|${ask.WHOLE}|How many|5|\nsize|${ask.NUMBER}|size|1.5|\nc|${ask.COLOUR}|Shade|#e7e8e9|\nt|${ask.TEXT}|Words: all of them|it's|\nway|${ask.CHOICE}|Which way|left|left right up\n", "name, kind, label, value and choices")
+            ask.free(f)
+        }
+        spec.it("are comments that start with ask, and nothing that looks like one") callback {
+            f = ask.read("SAY '/* ask text: no */'\n/* a comment\n   x = 1 /* ask is not here\n*/\n-- y = 2 /* ask text: nor here */\n// z = 3 /* ask text: nor here */\nw = 4 /* asking for nothing */\nv = 5 /* what to ask */")
+            spec.assert_str_eq("${ask.count(f)}|${ask.fault(f)}", "0|", "none")
+            ask.free(f)
+            none_at_all = ask.read("")
+            spec.assert_eq(ask.count(none_at_all), 0, "nor in nothing")
+            ask.free(none_at_all)
+        }
+        spec.it("that cannot be used are said, with their line") callback {
+            not_set = "ask goes after a name set to a number or a quoted text"
+            sorts = "ask takes whole, number, colour, text, or words with or between them"
+            f = ask.read("a = 1 /* ask number: Fine */\n\nb = a + 1 /* ask number: Not plain */\nc = d /* ask text */")
+            spec.assert_str_eq("${ask.fault(f)}", "line 3: ${not_set}", "the first of them")
+            ask.free(f)
+            spec.assert_str_eq(fault_of("/* ask text: Alone */"), "line 1: ${not_set}", "beside nothing")
+            spec.assert_str_eq(fault_of("a = 1; b = 2 /* ask number */"), "line 1: ${not_set}", "two clauses")
+            spec.assert_str_eq(fault_of("a = 'x' 'y' /* ask text */"), "line 1: ${not_set}", "two strings")
+            spec.assert_str_eq(fault_of("a = 1 /* ask thing: What */"), "line 1: ${sorts}", "a kind there is not")
+            spec.assert_str_eq(fault_of("a = 'x' /* ask x or: Which */"), "line 1: ${sorts}", "an or too many")
+            spec.assert_str_eq(fault_of("a = 5 /* ask whole 9 to 1: Which */"), "line 1: whole takes a least and a most, such as 1 to 24", "limits the wrong way round")
+            spec.assert_str_eq(fault_of("a = 50 /* ask whole 1 to 24: Which */"), "line 1: its own value will not do: a whole number, 1 to 24", "a value its own ask refuses")
+            spec.assert_str_eq(fault_of("a = 'red' /* ask colour: Which */"), "line 1: its own value will not do: a colour, such as #3b82f6", "a colour by name")
+        }
+    }
+    spec.describe(fw, "answers") {
+        spec.it("are checked by what was asked for") callback {
+            f = ask.read("n = 5 /* ask whole 1 to 24: How many */\nm = 1.5 /* ask number: Size */\nc = '#000000' /* ask color: Shade */\nw = 'a' /* ask a or b: Way */\nt = '' /* ask text: Words */")
+            spec.assert_str_eq("${ask.check(f, 0, " 24 ")}${ask.check(f, 1, "-0.25")}${ask.check(f, 2, "#ABCDEF")}${ask.check(f, 3, "b")}${ask.check(f, 4, "any; thing' at all")}", "", "all of these will do")
+            spec.assert_str_eq("${ask.check(f, 0, "25")}|${ask.check(f, 0, "2.5")}|${ask.check(f, 0, "")}|${ask.check(f, 1, "1e3")}", "How many: a whole number, 1 to 24|How many: a whole number, 1 to 24|How many: a whole number, 1 to 24|Size: a number", "numbers that will not")
+            spec.assert_str_eq("${ask.check(f, 2, "none")}|${ask.check(f, 3, "c")}|${ask.check(f, 3, "a b")}|${ask.check(f, 4, "x\ny")}", "Shade: a colour, such as #3b82f6|Way: one of a b|Way: one of a b|Words: one line", "nor these")
+            spec.assert_str_eq("${ask.stepped(f, 0, "23", 5.0)} ${ask.stepped(f, 0, "3", -5.0)} ${ask.stepped(f, 1, "1.5", 1.0)} ${ask.stepped(f, 0, "lots", 1.0)}", "24 1 2 6", "a number stepped keeps within its limits, and starts from the script's when none is typed")
+            spec.assert_str_eq("${ask.offers(f, 0)} ${ask.offers(f, 1)}", "-5=-5|-1=-1|+1=1|+5=5 -10=-10|-1=-1|+1=1|+10=10", "less and more")
+            spec.assert_str_eq("${ask.offers(f, 3)}, ${ask.offers(f, 4)}", "a=a|b=b, ", "the choices; words are typed")
+            spec.assert_true(string.starts_with(ask.offers(f, 2), "#3b82f6=#3b82f6|") == 1 && string.index_of(ask.offers(f, 2), "none") < 0, "the strip's colours, and not none")
+            ask.free(f)
+        }
+        spec.it("take the place of the script's values, and of nothing else") callback {
+            source = "/* ask me nothing */\nn = 5  /* ask whole: How many */\nLET t = \"a\"\"b\" /* ask text: Words */\nw = 'x' /* ask x or y: Way */\nSAY n t w"
+            f = ask.read(string.replace(source, "/* ask me nothing */", "/* ask-me */"))
+            answers = list.list_new()
+            list.list_add(answers, " +7 ")
+            list.list_add(answers, "Paul's")
+            list.list_add(answers, "y ")
+            spec.assert_str_eq(ask.filled(f, answers), "/* ask-me */\nn = 7  /* ask whole: How many */\nLET t = 'Paul''s' /* ask text: Words */\nw = 'y' /* ask x or y: Way */\nSAY n t w", "line for line")
+            spec.assert_str_eq(says(ask.filled(f, answers)), "7 Paul's y\n", "and Rexx reads them back")
+            again = ask.read(ask.filled(f, answers))
+            spec.assert_str_eq("${ask.value(again, 0)} ${ask.value(again, 1)} ${ask.value(again, 2)}", "7 Paul's y", "as the next form does")
+            ask.free(again)
+            list.list_free(answers)
+            ask.free(f)
+        }
+        spec.it("are never run as Rexx, whatever is typed") callback {
+            f = ask.read("t = '' /* ask text: Words */\nSAY t")
+            nasty = ["'; SAY 'run'; x = '", "\"; SAY 1", "*/ SAY 1 /*", "'' || SAY", "{t} \\n \${t}", "' /* ask text", "-- all"]
+            for (i = 0; i < 7; i++) {
+                answers = list.list_new()
+                list.list_add(answers, nasty[i])
+                spec.assert_str_eq(says(ask.filled(f, answers)), "${nasty[i]}\n", "said back as it was typed")
+                list.list_free(answers)
+            }
+            ask.free(f)
+        }
+    }
+    return spec.run_summary(fw)
+}

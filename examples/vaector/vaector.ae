@@ -23,7 +23,8 @@
 // code (examples/remote/session.ae), with ADDRESS VAECTOR (command.ae) and the
 // functions SHAPES(), SHAPE(id), SELECTION() and SVG():
 //
-//   - SCRIPT.rexx, if given, runs here once the window is up; what it SAYs
+//   - SCRIPT.rexx, if given, runs here once the window is up (after a form,
+//     when it asks for anything: ask.ae); what it SAYs
 //     goes to stdout and the status line.
 //   - Scripts in other processes, over the remote wire (examples/remote):
 //     Vaector listens on 127.0.0.1 at --port:PORT, a number or a name made a
@@ -47,6 +48,7 @@ import std.io
 import std.json
 import std.os
 import std.string
+import examples.vaector.ask
 import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
@@ -78,6 +80,8 @@ const STRIP_W = 750      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
 const SNAP_REACH: float = 0.75 // how near something a drag lines up with it, in handles' sides
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
+const FORM_MOST = 12      // the most a script may ask for
+const FORM_FIELD = 170    // how wide its fields are
 const SHEET_W: float = 425.0 // as wide as the properties overlay gets
 const AID_W: float = 48.0  // a button beside a field, for a mouse; TOUCH times that for a finger
 const AID_H: float = 34.0
@@ -140,6 +144,12 @@ struct App {
     sheet_fixed: ptr // the rows that are only read: each one's property,
     sheet_reads: ptr // and the text it is shown in
     sheet_rows: string // every property shown, as props.keys had them
+    form: int       // what a script asks for, shown before it runs; 0 for none
+    form_asks: ptr  // ask.ae's reading of it, null for none
+    form_typed: ptr // the state each field's text is in
+    form_said: ui.Widget // why it is not run yet
+    ran: string     // the script last run, or asked about: its name
+    ran_source: string // and its text, with the answers it was given
     aid: int        // the buttons beside the field being edited, 0 for none
     aid_key: string // and the property they are for
     bar: int        // the menu bar, attached while the setting says so
@@ -195,6 +205,7 @@ open(app: *App) -> (string, string) {
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
 const PREF_KEYS = "snap grid centred ids touch" // the settings overlay's switches
+const SCRIPT_TYPES = "Rexx: rexx, rex, cmd | All files: *"
 const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
 // Open: ask for a file and make it the application's. A file that cannot
@@ -488,14 +499,72 @@ script_output(app: *App) -> fn {
     }
 }
 
-run_script(app: *App, path: string) {
+// Run a script's text on the drawing. Returns what it last said, or that
+// it ran.
+run_source(app: *App, name: string, source: string) -> string {
+    app.said = ""
+    app.ran = string.copy(name)
+    app.ran_source = string.copy(source)
+    session.fresh(app.drawing, source, script_output(app))
+    if app.said == "" { return "Ran ${name}." }
+    return app.said
+}
+
+// Run a script, or with a window (`asking`) show first what it asks for,
+// when it asks for anything (ask.ae). Returns what to say.
+start_script(app: *App, name: string, source: string, asking: bool) -> string {
+    asks = ask.read(source)
+    n = ask.count(asks)
+    why = ask.fault(asks)
+    if n > FORM_MOST { why = "asks for more than ${FORM_MOST} things" }
+    if !asking || (n == 0 && why == "") {
+        ask.free(asks)
+        return run_source(app, name, source)
+    }
+    if why != "" {
+        why = "${name} is not run: ${why}"
+        ask.free(asks)
+        return why
+    }
+    app.ran = string.copy(name)
+    app.ran_source = string.copy(source)
+    show_form(app, name, asks)
+    return "${name} asks for ${n} things: Run when they are right."
+}
+
+run_script(app: *App, path: string, asking: bool) -> string {
     source, err = fs.read(path)
     if err != "" {
         io.stderr_write("vaector: cannot read ${path}: ${err}\n")
-        app.said = "cannot read ${path}"
-        return
+        return "cannot read ${path}"
     }
-    session.fresh(app.drawing, source, script_output(app))
+    return start_script(app, file_name(path), source, asking)
+}
+
+// The last part of a path, with either slash.
+file_name(path: string) -> string {
+    at = 0
+    for (i = 0; i < string.length(path); i++) {
+        c = string.char_at(path, i)
+        if c == 47 || c == 92 { at = i + 1 }
+    }
+    return string.substring(path, at, string.length(path))
+}
+
+// Where a sample script is: in Vaector's own folder, beside the program, or
+// where the sources have it. "" when it is in none of them.
+sample_path(name: string) -> string {
+    file = "${name}.rexx"
+    own = courier.within(courier.within(courier.data_dir("Vaector"), "scripts"), file)
+    if fs.exists(own) == 1 { return own }
+    program = os.argv0()
+    folder = string.substring(program, 0, string.length(program) - string.length(file_name(program)))
+    if folder == "" { return "" }
+    beside = "${folder}scripts/${file}"
+    if fs.exists(beside) == 1 { return beside }
+    source = "${folder}../../examples/vaector/scripts/${file}"
+    if fs.exists(source) == 1 { return source }
+    return ""
 }
 
 // A pointer position on the canvas as a point on the page.
@@ -808,12 +877,25 @@ close_aid(app: *App) {
 }
 
 show_aid(app: *App, at: int, key: string, field: ui.Widget) {
+    kind = props.aid(key)
+    show_buttons(app, key, props.label(key), kind, props.offers(key), field) callback |value: string| {
+        if kind == props.STEP {
+            by, _ok = geom.parse_num(value)
+            typed = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, at))
+            row_done(app, at, props.step_all(app.drawing, app.sheet_ids, key, typed, by))
+        } else { set_row(app, at, value) }
+    }
+}
+
+// Buttons beside a field: `offers` is LABEL=VALUE with a | between them,
+// and take(value) does what the one pressed is for. `key` tells whose they
+// are, `title` what they are for.
+show_buttons(app: *App, key: string, title: string, kind: int, offers: string, field: ui.Widget, take: @keep fn) {
     if app.aid != 0 && app.aid_key == key { return }
     close_aid(app)
-    kind = props.aid(key)
     if kind == props.NO_AID { return }
-    offers = string.split(props.offers(key), "|")
-    n = string.string_array_size(offers)
+    each = string.split(offers, "|")
+    n = string.string_array_size(each)
     across = n
     if kind == props.STEP { across = n + 1 }
     if kind == props.COLOUR { across = 3 }
@@ -824,9 +906,9 @@ show_aid(app: *App, at: int, key: string, field: ui.Widget) {
         ui.grid(across, 6, 6) {
             ui.margin(6, 6, 6, 6)
             for (i = 0; i < n; i++) {
-                offer = string.string_array_get(offers, i)
+                offer = string.string_array_get(each, i)
                 eq = string.index_of(offer, "=")
-                aid_button(app, at, key, string.substring(offer, 0, eq), string.substring(offer, eq + 1, string.length(offer)))
+                aid_button(app, title, kind, string.substring(offer, 0, eq), string.substring(offer, eq + 1, string.length(offer)), take)
             }
             if kind == props.STEP {
                 done = ui.btn("Done") callback {
@@ -837,29 +919,24 @@ show_aid(app: *App, at: int, key: string, field: ui.Widget) {
             }
         }
     }
-    string.string_array_free(offers)
+    string.string_array_free(each)
     app.aid = ui.overlay_beside(0, card, field, "bottom", "start")
     app.aid_key = string.copy(key)
 }
 
-aid_button(app: *App, at: int, key: string, label: string, value: string) {
-    kind = props.aid(key)
+aid_button(app: *App, title: string, kind: int, label: string, value: string, take: @keep fn) {
     face = label
     if kind == props.COLOUR && value != "none" { face = "" }
     if kind == props.COLOUR && value == "none" { face = "None" }
     made = ui.btn(face) callback {
-        if kind == props.STEP {
-            by, _ok = geom.parse_num(value)
-            typed = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, at))
-            row_done(app, at, props.step_all(app.drawing, app.sheet_ids, key, typed, by))
-        } else {
+        if kind != props.STEP {
             // The field no longer has the keyboard: the canvas does.
             ui.focus(ui.canvas_widget(app.canvas))
             close_aid(app)
-            set_row(app, at, value)
         }
+        call(take, value)
     }
-    ui.a11y_label(made, "${props.label(key)}: ${label}")
+    ui.a11y_label(made, "${title}: ${label}")
     if kind != props.CHOICE {
         ui.style_width(made, (AID_W * touch_scale(app)) as int)
         ui.style_height(made, (AID_H * touch_scale(app)) as int)
@@ -868,6 +945,98 @@ aid_button(app: *App, at: int, key: string, label: string, value: string) {
         r, g, b = geom.rgb(value)
         ui.style_bg_color(made, r, g, b, 1.0)
     }
+}
+
+// ---- what a script asks for ----------------------------------------------------
+// A script whose comments ask for something (ask.ae) is run from a form
+// over the canvas: a field an ask, with the same buttons beside it as the
+// properties have, then Run and Cancel. The window goes on working behind it.
+
+close_form(app: *App) {
+    if string.starts_with(app.aid_key, "ask:") == 1 { close_aid(app) }
+    if app.form != 0 && ui.overlay_is_live(app.form) == 1 { ui.dismiss_overlay(app.form) }
+    app.form = 0
+    app.form_said = ui.NO_WIDGET
+    if app.form_asks != null { ask.free(app.form_asks) }
+    app.form_asks = null
+}
+
+show_form(app: *App, name: string, asks: @keep ptr) {
+    close_form(app)
+    app.sheet_on = false
+    app.form_asks = asks
+    card = ui.root_vstack(0) {
+        ui.bg_color(0.96, 0.97, 0.99, 1.0)
+        ui.corner_radius(8.0)
+        ui.vstack(6) {
+            ui.margin(10, 12, 10, 12)
+            ui.text(name)
+            ui.grid(2, 4, 10) {
+                for (i = 0; i < ask.count(asks); i++) { form_row(app, i) }
+            }
+            app.form_said = ui.text("")
+            ui.hstack(8) {
+                ui.btn("Run") callback { run_form(app) }
+                ui.btn("Cancel") callback {
+                    close_form(app)
+                    acted(app, "")
+                }
+            }
+        }
+    }
+    app.form = ui.overlay(0, card, "top-start", 8, OVER_TOP)
+}
+
+form_row(app: *App, i: int) {
+    asks = app.form_asks
+    title = string.copy(ask.label(asks, i))
+    ui.text(title)
+    typed = ui.ui_state_s(ask.value(asks, i))
+    intarr.intarr_set_raw(app.form_typed, i, typed)
+    field = ui.textfield_bound(title, typed) { ui.width(FORM_FIELD) }
+    sort = ask.kind(asks, i)
+    kind = props.NO_AID
+    if sort == ask.WHOLE || sort == ask.NUMBER { kind = props.STEP }
+    if sort == ask.COLOUR { kind = props.COLOUR }
+    if sort == ask.CHOICE { kind = props.CHOICE }
+    offers = string.copy(ask.offers(asks, i))
+    ui.on_focus_change(field) callback |inside: int| {
+        if inside == 1 {
+            show_buttons(app, "ask:${i}", title, kind, offers, field) callback |value: string| {
+                if app.form_asks == null { return }
+                to = value
+                if kind == props.STEP {
+                    by, _ok = geom.parse_num(value)
+                    to = ask.stepped(app.form_asks, i, ui.ui_get_s(typed), by)
+                }
+                ui.ui_set_s(typed, to)
+            }
+        }
+    }
+}
+
+// Run the script with what the form holds, or say what will not do and
+// leave the form up.
+run_form(app: *App) {
+    asks = app.form_asks
+    if asks == null { return }
+    answers = list.list_new()
+    why = ""
+    for (i = 0; i < ask.count(asks); i++) {
+        typed = ui.ui_get_s(intarr.intarr_get_raw(app.form_typed, i))
+        if why == "" { why = ask.check(asks, i, typed) }
+        list.list_add(answers, string.copy(typed))
+    }
+    if why != "" {
+        ui.set_text(app.form_said, why)
+        list.list_free(answers)
+        return
+    }
+    source = ask.filled(asks, answers)
+    list.list_free(answers)
+    name = string.copy(app.ran)
+    close_form(app)
+    acted(app, run_source(app, name, source))
 }
 
 // ---- the popup rectangles of buttons ------------------------------------------
@@ -977,6 +1146,19 @@ perform(app: *App, cmd: string) {
             pointer.set_tool(app.pointer, "select")
             why = "Press objects to add them, or again to take them out; drags keep proportions."
         }
+    }
+    else if cmd == "run-script" {
+        path = ui.open_file_types("Run a script", "", SCRIPT_TYPES)
+        if path != "" { why = run_script(app, path, true) }
+    }
+    else if cmd == "run-again" {
+        why = "No script has been run."
+        if app.ran != "" { why = start_script(app, string.copy(app.ran), string.copy(app.ran_source), true) }
+    }
+    else if string.starts_with(cmd, "script:") == 1 {
+        path = sample_path(rest_of(cmd))
+        why = "Cannot find ${rest_of(cmd)}.rexx: Run a script... takes any."
+        if path != "" { why = run_script(app, path, true) }
     }
     else if cmd == "undo" {
         if !doc.undo(d) { why = "Nothing to undo." }
@@ -1481,6 +1663,12 @@ main() {
     app.sheet_fixed = list.list_new()
     app.sheet_reads = intarr.intarr_new_raw(32)
     app.sheet_rows = ""
+    app.form = 0
+    app.form_asks = null
+    app.form_typed = intarr.intarr_new_raw(FORM_MOST)
+    app.form_said = ui.NO_WIDGET
+    app.ran = ""
+    app.ran_source = ""
     app.aid = 0
     app.aid_key = ""
     app.bar = 0
@@ -1524,7 +1712,7 @@ main() {
     }
 
     if headless {
-        if script != "" { run_script(app, script) }
+        if script != "" { run_script(app, script, false) }
         server.run(srv, app.drawing, || {
             if doc.take_save(app.drawing) {
                 err = save(app)
@@ -1557,8 +1745,10 @@ main() {
                 ui.ui_set_i(arrange_menu, ui.btn("Arrange") callback { open_popup(app, "Arrange", ui.ui_get_i(arrange_menu) as ui.Widget) } as int)
                 view_menu = ui.ui_state_i(0)
                 ui.ui_set_i(view_menu, ui.btn("View") callback { open_popup(app, "View", ui.ui_get_i(view_menu) as ui.Widget) } as int)
+                scripts_menu = ui.ui_state_i(0)
+                ui.ui_set_i(scripts_menu, ui.btn("Scripts") callback { open_popup(app, "Scripts", ui.ui_get_i(scripts_menu) as ui.Widget) } as int)
             }
-            // The popups style's row: the same four names, as labels.
+            // The popups style's row: the same names, as labels.
             app.label_row = ui.hstack(2) {
                 titles = string.split(menus.menus(), " ")
                 for (m = 0; m < string.string_array_size(titles); m++) { menu_label(app, string.copy(string.string_array_get(titles, m)), m) }
@@ -1739,8 +1929,7 @@ main() {
         }
         if script != "" {
             ui.timer_once(200) callback {
-                run_script(app, script)
-                refresh(app)
+                acted(app, run_script(app, script, true))
             }
         }
         ui.timer_once(1) callback {

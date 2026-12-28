@@ -11,6 +11,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **A script's form, and the Scripts menu, on Windows and macOS**, and
+  whether the samples are found there.
 - [ ] **The buttons beside a properties field, on Windows and macOS, and under
   a finger:** that they stay while pressed, and a touch keyboard coming up
   with them.
@@ -80,6 +82,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## The window
 
+- [ ] A script run from the window as one step for undo; each of its commands
+  is one. A script cannot ask for anything once it is running.
 - [ ] The buttons beside a properties field: held down to go on stepping, and
   several presses as one step for undo. A colour of one's own is typed.
 - [ ] Names and labels edited in the Objects table itself; today the
@@ -112,6 +116,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Scripts run from a menu, and a form for what one asks for
 - [x] Selecting several, keeping proportions and turning by steps with no shift key: the strip's Select several
 - [x] Properties of several objects at once
 - [x] Buttons beside a properties field: less and more, choices, colours

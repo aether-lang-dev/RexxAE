@@ -935,6 +935,51 @@ post("/clipboard?text=hello"); before = many()
 do("paste", "Paste")
 check("and what is not SVG is refused, and said", (many(), "what is on the clipboard is not SVG" in status()), (before, True))
 
+# The Scripts menu: a script that asks for nothing runs at once; one that
+# does is run from a form.
+def form_field(label):
+    ws = widgets()
+    for i, w in enumerate(ws):
+        if w["type"] == "text" and w["text"] == label and ws[i + 1]["type"] == "textfield":
+            return ws[i + 1]
+    return None
+def fill(label, value):
+    post("/widget/%d/set_text?v=%s" % (form_field(label)["id"], urllib.parse.quote(value, safe="")))
+def paths():
+    do("save", "Save")
+    return read(os.path.basename(status().split(": ")[0]))
+n = many()
+do("script:row", "Row of triangles")
+check("a sample that asks for nothing runs at once, and what it says is on the status line", (many(), "Script: the drawing has" in status()), (n + 4, True), seen=status())
+n = many()
+do("script:cycle", "Circle of arrows...")
+check("one that asks shows its form first, with the script's own values, and has drawn nothing",
+      ([form_field(l)["text"] for l in ("How many arrows", "First shade", "Last shade", "Words, with commas between", "Which way")], many(), "asks for 5 things" in status()),
+      (["5", "#e7e8e9", "#6d6e71", "", "clockwise"], n, True))
+def beside(label):
+    post("/widget/%d/focus" % form_field(label)["id"]); time.sleep(0.2)
+beside("How many arrows"); press("-1"); press("-1")
+check("its number has less and more beside it", form_field("How many arrows")["text"], "3")
+shot("form")
+beside("Which way"); press("anticlockwise")
+check("its choice has the choices", form_field("Which way")["text"], "anticlockwise")
+fill("How many arrows", "99"); press("Run")
+check("an answer that will not do is said in the form, and nothing is run",
+      (len([w for w in widgets() if w["text"] == "How many arrows: a whole number, 1 to 24" and w["shown"]]), many()), (1, n))
+fill("How many arrows", "3"); fill("First shade", "#ff0000"); fill("Last shade", "#0000ff"); fill("Words, with commas between", "It's, a, cycle"); press("Run")
+told = status()
+svg = paths()
+check("run, it draws what was asked for: three arrows, a word on each, red to blue", (many(), svg.count('data-kind="path"'), "It&apos;s" in svg or "It's" in svg or "It&#39;s" in svg, 'fill="#ff0000"' in svg, 'fill="#0000ff"' in svg),
+      (n + 7, 3, True, True, True), seen=status())
+check("and the form is gone", (form_field("How many arrows"), "a circle of 3 arrows" in told), (None, True), seen=told)
+do("run-again", "Run it again")
+check("Run it again asks again, with the last answers", (form_field("How many arrows")["text"], form_field("Words, with commas between")["text"]), ("3", "It's, a, cycle"))
+press("Cancel")
+check("Cancel puts the form away and runs nothing", (form_field("How many arrows"), many()), (None, n + 7))
+open(os.path.join(work, "bad.rexx"), "w").write("a = 1\nb = a + 1 /* ask number: Sum */\nADDRESS VAECTOR 'add square 50 50 20'\n")
+answer("open", os.path.join(work, "bad.rexx")); do("run-script", "Run a script...")
+check("a chosen script whose ask cannot be used is not run, and says which line", ("bad.rexx is not run: line 2: ask goes after a name" in status(), many()), (True, n + 7), seen=status())
+
 check("before the setting, the menus are in the popups style", popups_style_shows(), True, seen=(toolkit(), menus_shown(), bar_shown()))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")
@@ -963,8 +1008,8 @@ held = json.loads(get("/menubar?window=1")).get("menus")
 bar = [m for m in json.loads(get("/menus")) if held is None or m["handle"] in held]
 bar = bar[::2] if held is None else bar
 titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
-check("and the bar has the four menus, each with its commands",
-      sorted(m["items"][0] for m in bar), ["Bring to front", "Open...", "Properties", "Undo"])
+check("and the bar has the five menus, each with its commands",
+      sorted(m["items"][0] for m in bar), ["Bring to front", "Circle of arrows...", "Open...", "Properties", "Undo"])
 arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
 check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]

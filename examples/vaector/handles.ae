@@ -1,0 +1,185 @@
+// The handles about the selection: where they are, which one a press is on,
+// and what size dragging one gives. The painter (paint.ae) draws them and
+// the pointer (pointer.ae) catches them, both from here, so they agree.
+// Nothing here changes the drawing or knows about windows.
+//
+// The selection's frame is a box, turned with the object when one is
+// selected, and upright about a group or several objects. Its handles are
+// numbered clockwise from the top left, corners even and sides odd; TURN
+// stands off the top (or the bottom, when the top is off the page).
+import std.intarr
+import examples.vaector.doc
+import examples.vaector.geom
+
+exports(frame, spot, shown, on, resized, held_still, lands, SIDES, TURN, NONE, PAD)
+
+const NONE = -1
+const SIDES = 8            // 0 top left, 1 top, 2 top right ... 7 left
+const TURN = 8
+const PAD: float = 0.375   // how far the frame stands off, in handles' sides
+const STALK: float = 2.5   // and the turn handle off the frame
+
+// The box about what a gesture on the selection moves: (x, y, w, h, the
+// angle it is turned, whether there is one). Connectors are not in it.
+frame(d: ptr) -> (float, float, float, float, float, bool) {
+    ids = doc.movable(d)
+    n = intarr.intarr_size(ids)
+    if n == 1 {
+        s = doc.shape(d, intarr.intarr_get_raw(ids, 0))
+        if doc.s_kind(s) != "group" {
+            intarr.intarr_free(ids)
+            return doc.s_x(s), doc.s_y(s), doc.s_w(s), doc.s_h(s), doc.s_angle(s), true
+        }
+    }
+    x0 = 0.0
+    y0 = 0.0
+    x1 = 0.0
+    y1 = 0.0
+    for (i = 0; i < n; i++) {
+        x, y, w, h = doc.bounds(d, intarr.intarr_get_raw(ids, i))
+        if i == 0 || x < x0 { x0 = x }
+        if i == 0 || y < y0 { y0 = y }
+        if i == 0 || x + w > x1 { x1 = x + w }
+        if i == 0 || y + h > y1 { y1 = y + h }
+    }
+    intarr.intarr_free(ids)
+    return x0, y0, x1 - x0, y1 - y0, 0.0, n > 0
+}
+
+// How far across and down a frame a handle is: 0, a half or 1 of each.
+across(which: int) -> float {
+    if which == 0 || which == 6 || which == 7 { return 0.0 }
+    if which == 1 || which == 5 { return 0.5 }
+    return 1.0
+}
+down(which: int) -> float {
+    if which <= 2 { return 0.0 }
+    if which == 3 || which == 7 { return 0.5 }
+    return 1.0
+}
+
+// Where a handle's middle is on the page, for handles `side` page units
+// across: standing off the frame, and turned with it.
+spot(d: ptr, which: int, side: float) -> (float, float) {
+    x, y, w, h, angle, _some = frame(d)
+    cx = x + w / 2.0
+    cy = y + h / 2.0
+    off = side * PAD
+    if which == TURN {
+        far = h / 2.0 + off + side * STALK
+        ax, ay = geom.rot(cx, cy - far, cx, cy, angle)
+        bx, by = geom.rot(cx, cy + far, cx, cy, angle)
+        if !on_page(d, ax, ay) && on_page(d, bx, by) { return bx, by }
+        return ax, ay
+    }
+    hx = cx + (across(which) - 0.5) * (w + off * 2.0)
+    hy = cy + (down(which) - 0.5) * (h + off * 2.0)
+    px, py = geom.rot(hx, hy, cx, cy, angle)
+    return px, py
+}
+
+on_page(d: ptr, x: float, y: float) -> bool {
+    return x >= 0.0 && y >= 0.0 && x <= doc.page_w(d) && y <= doc.page_h(d)
+}
+
+// Whether the selection has this handle. A line is resized by its ends and
+// a side too short for a handle clear of its corners' has none.
+shown(d: ptr, which: int, side: float) -> bool {
+    _x, _y, w, h, _angle, some = frame(d)
+    if !some { return false }
+    if which == TURN { return true }
+    if is_line(d) { return false }
+    if which == 1 || which == 5 { return w >= side * 4.0 }
+    if which == 3 || which == 7 { return h >= side * 4.0 }
+    return true
+}
+
+is_line(d: ptr) -> bool {
+    ids = doc.movable(d)
+    line = intarr.intarr_size(ids) == 1 && doc.s_kind(doc.shape(d, intarr.intarr_get_raw(ids, 0))) == "line"
+    intarr.intarr_free(ids)
+    return line
+}
+
+// The handle a press at (x, y) is on, NONE for none. One is caught from
+// `side` away, but no further into the frame than a quarter of it, so the
+// middle of the smallest object is always there to move it by.
+on(d: ptr, x: float, y: float, side: float) -> int {
+    fx, fy, w, h, angle, some = frame(d)
+    if !some { return NONE }
+    if shown(d, TURN, side) {
+        tx, ty = spot(d, TURN, side)
+        if near(x - tx, side) && near(y - ty, side) { return TURN }
+    }
+    cx = fx + w / 2.0
+    cy = fy + h / 2.0
+    // The press as the frame, unturned, has it.
+    ux, uy = geom.rot(x, y, cx, cy, 0.0 - angle)
+    if ux > fx + w / 4.0 && ux < fx + w * 0.75 && uy > fy + h / 4.0 && uy < fy + h * 0.75 { return NONE }
+    // Corners before sides.
+    for (i = 0; i < SIDES; i++) {
+        which = i * 2
+        if i > 3 { which = i * 2 - 7 }
+        if shown(d, which, side) {
+            hx = fx + across(which) * w
+            hy = fy + down(which) * h
+            if near(ux - hx, side) && near(uy - hy, side) { return which }
+        }
+    }
+    return NONE
+}
+
+near(v: float, reach: float) -> bool { return v >= 0.0 - reach && v <= reach }
+
+// The width and height a frame w by h has once a handle is dragged (dx, dy),
+// in the frame's own directions. With `even` it keeps its proportions: by
+// a corner, the larger way.
+resized(which: int, even: bool, w: float, h: float, dx: float, dy: float) -> (float, float) {
+    nw = sized(w, dx * (across(which) * 2.0 - 1.0))
+    nh = sized(h, dy * (down(which) * 2.0 - 1.0))
+    if !even { return nw, nh }
+    fw = 1.0
+    if w > 0.0 { fw = nw / w }
+    fh = 1.0
+    if h > 0.0 { fh = nh / h }
+    f = fw
+    if across(which) == 0.5 || (down(which) != 0.5 && fh > fw) { f = fh }
+    // The shorter way is not taken under the least size either.
+    short = w
+    if h < w { short = h }
+    if short > 0.0 && short * f < least(short) { f = least(short) / short }
+    return w * f, h * f
+}
+
+// One dimension grown by `by`: none has no more given it, and nothing goes
+// under the least size, or over the most.
+sized(v: float, by: float) -> float {
+    if v <= 0.0 || by == 0.0 { return v }
+    to = v + by
+    if to < least(v) { return least(v) }
+    if to > doc.MAX_SPAN { return doc.MAX_SPAN }
+    return to
+}
+
+least(v: float) -> float {
+    if v < doc.MIN_SIZE * 1.0 { return v }
+    return doc.MIN_SIZE * 1.0
+}
+
+// Whether a frame w by h, its still point at (ax, ay), has its middle on the
+// page, as everything drawn has. One whose middle is off it already may be
+// sized anywhere.
+lands(d: ptr, which: int, ax: float, ay: float, w: float, h: float) -> bool {
+    x, y, fw, fh, angle, _some = frame(d)
+    if !on_page(d, x + fw / 2.0, y + fh / 2.0) { return true }
+    mx, my = geom.rot(ax + (across(which) - 0.5) * w, ay + (down(which) - 0.5) * h, ax, ay, angle)
+    return on_page(d, mx, my)
+}
+
+// The point of the frame that stays put while a handle is dragged: the
+// corner or the side's middle across from it.
+held_still(d: ptr, which: int) -> (float, float) {
+    x, y, w, h, angle, _some = frame(d)
+    px, py = geom.rot(x + (1.0 - across(which)) * w, y + (1.0 - down(which)) * h, x + w / 2.0, y + h / 2.0, angle)
+    return px, py
+}

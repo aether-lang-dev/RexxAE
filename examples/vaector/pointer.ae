@@ -6,7 +6,9 @@
 //                (a double click takes it away; one between two points adds one)
 //              on an end of the selected connector: move it to another shape,
 //                or to another side of the same one
-//              on the selected object's handle: resize it
+//              on one of the selection's handles (handles.ae): resize it, all of
+//                it, or turn it; set_even keeps its proportions, or turns it by
+//                steps of EVEN_TURN
 //              on an object: select it (its group, when it is in one) and move it;
 //                with shift, add it to the selection or take it out
 //              on nothing: a band; what it touches is selected on release
@@ -25,12 +27,14 @@
 // and paints. Nothing here knows about windows.
 import std.floatarr
 import std.intarr
+import std.math
 import examples.vaector.doc
 import examples.vaector.geom
+import examples.vaector.handles
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, press, move, release, busy, double,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, set_even, press, move, release, busy, double,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
-    ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING)
+    ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING, TURNING)
 
 const DEFAULT_SIZE: float = 60.0
 const IDLE = 0
@@ -42,6 +46,8 @@ const CONNECTING = 5
 const POINTING = 6    // dragging one point of a line, polygon or path
 const ENDING = 7      // dragging one end of a connector to a shape
 const INKING = 8      // drawing a line by hand, with the pen
+const TURNING = 9     // dragging the selection round by its turn handle
+const EVEN_TURN: float = 15.0 // the steps an even turn goes by, in degrees
 const INK_SLACK: float = 1.5 // how far a hand-drawn point may be from the line kept
 const INK_MOST = 4000 // the points of one stroke that are taken
 const SLOP: float = 4.0   // a drag shorter than this is a click
@@ -56,10 +62,15 @@ struct Pointer {
     y0: float
     x: float        // where the pointer is now
     y: float
-    target: int     // the object being resized, or the one a connector starts at
-    left: float     // the resized object's corner that stays put
-    top: float
-    which: int      // the point being dragged, or the connector's end (0 start, 1 end)
+    target: int     // the object whose point is dragged, or the one a connector starts at
+    left: float     // what stays put: a resized frame's far corner or side, the
+    top: float      // middle of a turned one, or a connector's other end
+    which: int      // the point or handle being dragged, or the connector's end (0 start, 1 end)
+    wide: float     // the frame's size when the drag of its handle began,
+    high: float
+    angle: float    // and the angle it was turned
+    turned: float   // how far this drag has turned it so far
+    even: bool      // keep a resize's proportions, and turn by steps
     centred: bool   // a shape is drawn from its centre, not from a corner
     toggled: bool   // this press was a shift-click, which only changes the selection
     ink: ptr        // the points of the line being drawn by hand, x and y in turn
@@ -82,6 +93,11 @@ new() -> ptr {
     p.left = 0.0
     p.top = 0.0
     p.which = 0
+    p.wide = 0.0
+    p.high = 0.0
+    p.angle = 0.0
+    p.turned = 0.0
+    p.even = false
     p.centred = false
     p.toggled = false
     p.ink = floatarr.floatarr_new_raw(INK_MOST * 2)
@@ -121,6 +137,10 @@ set_route(pointer: ptr, name: string) {
 centred(pointer: ptr) -> bool { return (pointer as *Pointer).centred }
 
 set_centred(pointer: ptr, on: bool) { (pointer as *Pointer).centred = on }
+
+// While set (shift held), a resize keeps its proportions and a turn goes by
+// steps of EVEN_TURN.
+set_even(pointer: ptr, on: bool) { (pointer as *Pointer).even = on }
 
 // Tell the pointer of a press at (x, y) at `now` milliseconds (any clock
 // that only goes forward). Returns whether it is the second of a double
@@ -197,19 +217,6 @@ ghost(pointer: ptr) -> (int, float, float, float, float) {
 corners(p: *Pointer) -> (float, float, float, float) {
     if !p.centred || p.tool == "line" { return p.x0, p.y0, p.x, p.y }
     return 2.0 * p.x0 - p.x, 2.0 * p.y0 - p.y, p.x, p.y
-}
-
-// The one selected object's number when (x, y) is on its resize handle,
-// the square of side `reach` centred on the bottom right of its box.
-on_handle(d: ptr, x: float, y: float, reach: float) -> int {
-    if doc.selected_count(d) != 1 { return 0 }
-    ids = doc.selection(d)
-    id = intarr.intarr_get_raw(ids, 0)
-    intarr.intarr_free(ids)
-    if doc.s_kind(doc.shape(d, id)) == "connector" { return 0 }
-    bx, by, bw, bh = doc.bounds(d, id)
-    if x >= bx + bw - reach && x <= bx + bw + reach && y >= by + bh - reach && y <= by + bh + reach { return id }
-    return 0
 }
 
 // The one selected object, 0 unless exactly one is.
@@ -323,13 +330,25 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
         }
         return
     }
-    grip = on_handle(d, x, y, reach)
-    if p.tool == "select" && grip != 0 {
-        p.target = grip
-        bx, by, _w, _h = doc.bounds(d, grip)
-        p.left = bx
-        p.top = by
-        p.mode = RESIZING
+    grip = handles.NONE
+    if p.tool == "select" { grip = handles.on(d, x, y, reach) }
+    if grip != handles.NONE {
+        fx, fy, w, h, angle, _some = handles.frame(d)
+        p.which = grip
+        p.wide = w
+        p.high = h
+        p.angle = angle
+        p.turned = 0.0
+        if grip == handles.TURN {
+            p.left = fx + w / 2.0
+            p.top = fy + h / 2.0
+            p.mode = TURNING
+        } else {
+            ax, ay = handles.held_still(d, grip)
+            p.left = ax
+            p.top = ay
+            p.mode = RESIZING
+        }
         return
     }
     hit = doc.shape_at(d, x, y)
@@ -348,38 +367,62 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     if p.tool == "select" { p.mode = BANDING } else { p.mode = DRAWING }
 }
 
+// Whether the selection is one object that is only ever sized evenly: a
+// square stays square, a circle round, and a text's width is its words'.
+evenly(d: ptr) -> bool {
+    ids = doc.movable(d)
+    kind = ""
+    if intarr.intarr_size(ids) == 1 { kind = doc.s_kind(doc.shape(d, intarr.intarr_get_raw(ids, 0))) }
+    intarr.intarr_free(ids)
+    return kind == "square" || kind == "circle" || kind == "text"
+}
+
+// Size the selection as its handle dragged to (x, y) asks, what is across
+// from the handle staying where it was.
+resize(p: *Pointer, d: ptr, x: float, y: float) {
+    dx, dy = geom.rot(x - p.x0, y - p.y0, 0.0, 0.0, 0.0 - p.angle)
+    w, h = handles.resized(p.which, p.even || evenly(d), p.wide, p.high, dx, dy)
+    if !handles.lands(d, p.which, p.left, p.top, w, h) { return }
+    fx, fy, now_w, now_h, _angle, _some = handles.frame(d)
+    sx = 1.0
+    if now_w > 0.0 { sx = w / now_w }
+    sy = 1.0
+    if now_h > 0.0 { sy = h / now_h }
+    ids = doc.movable(d)
+    doc.stretch(d, ids, fx + now_w / 2.0, fy + now_h / 2.0, sx, sy)
+    ax, ay = handles.held_still(d, p.which)
+    doc.slide(d, ids, p.left - ax, p.top - ay)
+    intarr.intarr_free(ids)
+}
+
+// Turn the selection as far as (x, y) is round its middle from the press:
+// to a whole degree, or a step of EVEN_TURN.
+turn(p: *Pointer, d: ptr, x: float, y: float) {
+    if x == p.left && y == p.top { return }
+    by = geom.bearing(p.left, p.top, x, y) - geom.bearing(p.left, p.top, p.x0, p.y0)
+    step = 1.0
+    if p.even { step = EVEN_TURN }
+    to = math.floor((p.angle + by) / step + 0.5) * step - p.angle
+    ids = doc.movable(d)
+    doc.swing(d, ids, p.left, p.top, to - p.turned)
+    intarr.intarr_free(ids)
+    p.turned = to
+}
+
 // The pointer moved to (x, y) with the button down.
 move(pointer: ptr, d: ptr, x: float, y: float) {
     p = pointer as *Pointer
     // A press and release in one place is a click: it changes nothing.
     if x == p.x && y == p.y { return }
     if p.mode == MOVING {
-        ids = doc.selection(d)
-        for (i = 0; i < intarr.intarr_size(ids); i++) {
-            id = intarr.intarr_get_raw(ids, i)
-            if doc.s_kind(doc.shape(d, id)) != "connector" { doc.move_by(d, id, x - p.x, y - p.y) }
-        }
+        ids = doc.movable(d)
+        for (i = 0; i < intarr.intarr_size(ids); i++) { doc.move_by(d, intarr.intarr_get_raw(ids, i), x - p.x, y - p.y) }
         intarr.intarr_free(ids)
     }
     if p.mode == POINTING { doc.set_point(d, p.target, p.which, x, y) }
     if p.mode == INKING { inked(p, x, y) }
-    if p.mode == RESIZING {
-        w = x - p.left
-        h = y - p.top
-        if w < doc.MIN_SIZE * 1.0 { w = doc.MIN_SIZE * 1.0 }
-        if h < doc.MIN_SIZE * 1.0 { h = doc.MIN_SIZE * 1.0 }
-        kind = doc.s_kind(doc.shape(d, p.target))
-        // A square stays square, a circle round.
-        if kind == "square" || kind == "circle" {
-            if h > w { w = h }
-            h = w
-        }
-        if doc.resize(d, p.target, w, h) == "" {
-            // Resizing keeps the centre; the gesture keeps the top left.
-            bx, by, _w, _h = doc.bounds(d, p.target)
-            doc.move_by(d, p.target, p.left - bx, p.top - by)
-        }
-    }
+    if p.mode == RESIZING { resize(p, d, x, y) }
+    if p.mode == TURNING { turn(p, d, x, y) }
     p.x = x
     p.y = y
 }
@@ -474,10 +517,16 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         doc.commit(d)
         return ""
     }
-    if p.mode == MOVING || p.mode == RESIZING || p.mode == POINTING { move(p, d, x, y) }
+    if p.mode == MOVING || p.mode == RESIZING || p.mode == TURNING || p.mode == POINTING { move(p, d, x, y) }
     p.x = x
     p.y = y
     why = ""
+    if (p.mode == RESIZING || p.mode == TURNING) && x == p.x0 && y == p.y0 {
+        // A click on a handle is for what is under it, when that is
+        // something else.
+        hit = doc.shape_at(d, x, y)
+        if hit != 0 && !doc.s_selected(doc.shape(d, doc.top_of(d, hit))) { doc.select_only(d, doc.top_of(d, hit)) }
+    }
     if p.mode == BANDING && far(p) { band_select(p, d) }
     if p.mode == DRAWING {
         id, no = draw(p, d)

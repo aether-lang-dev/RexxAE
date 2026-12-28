@@ -986,6 +986,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         return
     }
     x, y = on_page(app, app.press_x + ox, app.press_y + oy)
+    pointer.set_even(app.pointer, ui.modifiers() % 2 == 1)
     if phase == 1 {
         if pointer.busy(app.pointer) { pointer.move(app.pointer, d, x, y) }
         return

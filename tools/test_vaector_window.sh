@@ -596,6 +596,21 @@ check("and on a point, takes it away", 'points="41,390 200,340"' in file(), True
 key("Delete")
 check("and with the line selected, Delete deletes it", 'data-kind="polyline"' in file(), False)
 
+# The selection's handles, dragged: a corner, a side with the corner across
+# staying put, and the round one above that turns it.
+do("tool:rect"); drag(300, 340, 360, 370); do("tool:select")
+was = file()
+drag(300, 340, 280, 330)
+check("a handle at the top left sizes the object from there", 'x="280" y="330" width="80" height="40"' in file(), True)
+drag(360, 350, 380, 350)
+check("and one on the right side makes it wider", 'x="280" y="330" width="100" height="40"' in file(), True)
+unit = 8.0 / (at(1, 0)[0] - at(0, 0)[0])      # a handle's side on the page
+drag(330, 330 - unit * 2.875, 330 + 20 + unit * 2.875, 350)
+check("the one above it turns it, a quarter round", "rotate(90 330 350)" in file(), True)
+do("undo"); do("undo"); do("undo")
+check("each one step for undo", file() == was, True)
+key("Delete")
+
 # The pen draws by hand; the hand drags the page.
 do("tool:pen"); drag(40, 380, 140, 340)
 svg = file()

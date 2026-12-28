@@ -331,7 +331,7 @@ build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remo
 build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
 
-build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/edit.ae | build/remote
+build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/handles.ae examples/vaector/edit.ae | build/remote
 	$(AE) build $< -o $@
 
 build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) examples/vaector/svgin.ae | build/remote
@@ -339,7 +339,7 @@ build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) example
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) -o $@
 
 # AeVG with no toolkit linked wants its text-metrics stub.
-build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae | build/remote
+build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae examples/vaector/handles.ae | build/remote
 	@$(UI_CHECK)
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 

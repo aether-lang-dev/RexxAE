@@ -154,30 +154,30 @@ style(d: ptr, prop: string, value: string) -> string {
 
 // Move the selection by (dx, dy).
 nudge(d: ptr, dx: float, dy: float) -> string {
-    ids = doc.selection(d)
+    ids = doc.movable(d)
     n = intarr.intarr_size(ids)
     doc.begin(d)
     for (i = 0; i < n; i++) {
         id = intarr.intarr_get_raw(ids, i)
-        if doc.s_kind(doc.shape(d, id)) != "connector" { doc.move_by(d, id, dx, dy) }
+        doc.move_by(d, id, dx, dy)
     }
     doc.commit(d)
     intarr.intarr_free(ids)
-    if n == 0 { return nothing_selected() }
+    if doc.selected_count(d) == 0 { return nothing_selected() }
     return ""
 }
 
 // Turn each selected object `by` degrees more.
 turn(d: ptr, by: float) -> string {
-    ids = doc.selection(d)
+    ids = doc.movable(d)
     n = intarr.intarr_size(ids)
     doc.begin(d)
     for (i = 0; i < n; i++) {
         id = intarr.intarr_get_raw(ids, i)
-        if doc.s_kind(doc.shape(d, id)) != "connector" { doc.rotate(d, id, doc.s_angle(doc.shape(d, id)) + by) }
+        doc.rotate(d, id, doc.s_angle(doc.shape(d, id)) + by)
     }
     doc.commit(d)
     intarr.intarr_free(ids)
-    if n == 0 { return nothing_selected() }
+    if doc.selected_count(d) == 0 { return nothing_selected() }
     return ""
 }

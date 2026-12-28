@@ -220,19 +220,28 @@ main() {
             spec.assert_str_eq(seen(off, 20, 200), "226 232 240", "beside the page is the canvas")
             doc.free(d)
         }
-        spec.it("frames the selection, with a handle when one object is selected") callback {
+        spec.it("frames the selection, with handles to size and turn it") callback {
             d = doc.new()
             command.run(d, "add square 100 100 40")
             command.run(d, "add square 300 100 40")
             command.run(d, "select 1")
             off = painted(d, 1.0, 0.0, 0.0, true)
             spec.assert_str_eq(seen(off, 123, 123), "255 255 255", "the handle, at the bottom right")
-            spec.assert_true(seen(off, 100, 77) != PAGE, "the frame, a thin line just outside the shape")
+            spec.assert_str_eq("${seen(off, 77, 77)} ${seen(off, 100, 77)} ${seen(off, 77, 100)}", "255 255 255 255 255 255 255 255 255", "and at the other corners and the sides")
+            spec.assert_str_eq(seen(off, 100, 57), "255 255 255", "the one that turns it, off the top")
+            spec.assert_true(seen(off, 100, 66) != PAGE, "on its stalk")
+            spec.assert_true(seen(off, 90, 77) != PAGE, "the frame, a thin line just outside the shape")
             spec.assert_str_eq(seen(off, 300, 77), PAGE, "no frame on the other")
             command.run(d, "select 1 2")
             off2 = painted(d, 1.0, 0.0, 0.0, true)
-            spec.assert_true(seen(off2, 300, 77) != PAGE, "both framed")
-            spec.assert_str_eq(seen(off2, 121, 125), PAGE, "and no handle for two")
+            spec.assert_true(seen(off2, 310, 90) == BLUE && seen(off2, 290, 77) != PAGE, "both framed")
+            spec.assert_str_eq(seen(off2, 121, 125), PAGE, "with no handles of their own")
+            spec.assert_str_eq(seen(off2, 323, 123), "255 255 255", "but one set about them both")
+            command.run(d, "select 1")
+            command.run(d, "rotate 1 45")
+            off3 = painted(d, 1.0, 0.0, 0.0, true)
+            spec.assert_str_eq(seen(off3, 100, 67), "255 255 255", "a turned object's are turned with it: a corner is at the top")
+            spec.assert_str_eq(seen(off3, 123, 123), PAGE, "and none where it was")
             doc.free(d)
         }
     }

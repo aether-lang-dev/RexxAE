@@ -205,6 +205,12 @@ left out
 check "recolour.rexx puts an amber copy of the selection below it" 0 "pasted shape-7
 #f59e0b" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS VAECTOR 'select 3'\" && \"$SVGSEND\" run \"$SCRIPTS/recolour.rexx\" && \"$SVGSEND\" do \"ADDRESS VAECTOR 'get 7 fill'\" do 'SAY RESULT' do \"'undo'\""
+check "cycle.rexx draws a circle of arrows, each one's point in the notch of the next, as one group" 0 "a circle of 5 arrows
+cycle group 6
+shape-11 shape-7 #6d6e71 none
+6" -- \
+    sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle name'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
+        do \"'at 327.7 63.7'\" do 'a = RESULT' do \"'at 343 65'\" do 'b = RESULT' do \"'get 11 fill'\" do 'f = RESULT' do \"'get 11 stroke'\" do 'SAY a b f RESULT' do \"DO i = 1 TO 17; 'undo'; END\" do \"'count'\" do 'SAY RESULT'"
 check "what a script said before an error comes out before the error" 1 "said first
 line 1: SVG takes nothing, or 'selection'" -- \
     "$SVGSEND" do "SAY 'said first'" do "x = SVG('everything')"

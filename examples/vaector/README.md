@@ -317,12 +317,14 @@ environment and the functions above: `SVG()` hands it text, `paste` takes
 text, and the file stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has six:
+[scripts/](scripts) has seven:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
 - [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
+- [cycle.rexx](scripts/cycle.rexx) draws a circle of arrows, each pointing
+  into the notch of the next, as many as there are shades at its top;
 - [recolour.rexx](scripts/recolour.rexx) takes the selection as SVG, changes
   its fills as text and pastes the result below;
 - [scarlet.rexx](scripts/scarlet.rexx) turns every fill near pure red

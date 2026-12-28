@@ -605,7 +605,20 @@ run_uncached(ctx: ptr, expr: ptr, depth: int) -> ptr {
     if op == "var" {
         name = state.text(expr, "name")
         result = variables.get(ctx, variables.derived(ctx, name))
-        if result == null { return values.string_value(variables.unset(ctx, name)) }
+        if result == null {
+            // NAME (x), read as two terms: when the host has a function of
+            // that name a call was meant, and joining would hide it.
+            if state.index(expr, "joined") != 0 {
+                upper = string.to_upper(name)
+                host = state.load(ctx, string.concat("h:", upper))
+                if host != null {
+                    json.json_free(host)
+                    state.fail(ctx, string.concat(upper, " is a function: write its ( straight after its name"))
+                    return null
+                }
+            }
+            return values.string_value(variables.unset(ctx, name))
+        }
         return result
     }
     if op == "call" { return call(ctx, expr, depth) }

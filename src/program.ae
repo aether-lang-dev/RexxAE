@@ -184,6 +184,35 @@ pipe_(ctx: ptr, value: ptr, target: ptr) -> ptr {
     return result
 }
 
+// Whether the program can be seen to have a function of this name: a
+// builtin, or a label anywhere in the source. The host's functions are not
+// known yet; evaluate.ae answers for them.
+callable_(ctx: ptr, name: string) -> bool {
+    upper = string.to_upper(name)
+    if string.string_try_float(name) != 0 { return false }
+    if builtins.known(upper) { return true }
+    if state.read(ctx, "labels") == "" { state.write(ctx, "labels", labels_(state.read(ctx, "source"))) }
+    return string.contains(state.read(ctx, "labels"), string.concat(string.concat(" ", upper), " ")) != 0
+}
+
+// Every label in the source, upper case, each between blanks.
+labels_(source: string) -> string {
+    found = " "
+    look = lex.new(source)
+    defer release_lexer_(&look)
+    starting = true
+    name = ""
+    while state.integer(look, "kind") != 0 && state.read(look, "error") == "" {
+        if name != "" && lex.symbol(look, ":") { found = string.concat(string.concat(found, name), " ") }
+        name = ""
+        kind = state.integer(look, "kind")
+        if starting && kind == 1 { name = string.to_upper(state.read(look, "token")) }
+        starting = kind == 4
+        lex.next(look)
+    }
+    return found
+}
+
 expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
     if depth > 64 { state.fail(ctx, "expression nesting limit exceeded"); return literal(ctx, values.string_value("")) }
     kind = state.integer(ctx, "kind")
@@ -204,7 +233,16 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         // is UPPER, then 'c' concatenated to its result.
         piped = string.contains(stops, "$PIPE") != 0
         lex.next(ctx)
-        if !address_terms && lex.symbol(ctx, "(") { left = call_node(ctx, token, true, depth) }
+        spaced = lex.symbol(ctx, "(") && state.integer(ctx, "blank") != 0
+        // f(x) is a call. After a blank it is one only where f is a function
+        // the program can be seen to have; otherwise f is a term, and the
+        // parenthesis another joined to it with a blank, as in classic Rexx.
+        joined = spaced && !piped && string.contains(stops, "$CLAUSE") == 0 && !callable_(ctx, token)
+        if !address_terms && lex.symbol(ctx, "(") && !joined {
+            left = call_node(ctx, token, true, depth)
+            // With a variable of a builtin's name set, that is the term.
+            if spaced && !piped && string.contains(stops, "$CLAUSE") == 0 && json.json_array_size(state.field(left, "args")) == 1 { json.set(left, "bare", json.str(token)) }
+        }
         else if !address_terms && !piped && named(ctx) && string.string_try_float(token) == 0 && (builtins.known(string.to_upper(token)) || string.contains(stops, "$NAMED") == 0) { left = call_node(ctx, token, false, depth) }
         else if !address_terms && !piped && builtins.known(string.to_upper(token)) && state.integer(ctx, "blank") != 0 && !stopped(ctx, stops) && (state.integer(ctx, "kind") == 1 || state.integer(ctx, "kind") == 2) {
             left = node(ctx, "call")
@@ -223,6 +261,7 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         else {
             left = node(ctx, "var")
             json.set(left, "name", json.str(token))
+            if joined { json.set(left, "joined", json.from_int(1)) }
         }
     } else if lex.symbol(ctx, "(") {
         lex.next(ctx)
@@ -270,7 +309,7 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         p = precedence(ctx)
         implicit = false
         if string.contains(stops, "$CALLATOM") != 0 && state.integer(ctx, "blank") != 0 { break }
-        if p == 0 && (state.integer(ctx, "kind") == 1 || state.integer(ctx, "kind") == 2) {
+        if p == 0 && (state.integer(ctx, "kind") == 1 || state.integer(ctx, "kind") == 2 || (!address_terms && lex.symbol(ctx, "("))) {
             p = 3
             op = "||"
             if state.integer(ctx, "blank") != 0 { op = "blank" }
@@ -956,7 +995,7 @@ statement(ctx: ptr, depth: int, loop: int) {
         } else if state.integer(ctx, "kind") == 1 && following(ctx) == "(" {
             inst = instruction(ctx, "call")
             defer state.release_tree(&inst)
-            json.set(inst, "value", expression(ctx, 1, 0, " ELSE "))
+            json.set(inst, "value", expression(ctx, 1, 0, " ELSE $CLAUSE "))
             emit(ctx, state.take_ptr(&inst))
         } else { state.fail(ctx, "unsupported statement (expected assignment)") }
     }

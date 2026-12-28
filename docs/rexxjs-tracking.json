@@ -1,9 +1,9 @@
 {
  "rexxjsRevision": "30fce5c60b9d6000e4a1b0892bc9bb1d25517f69",
- "parityPrograms": 636,
+ "parityPrograms": 649,
  "counts": {
   "in both, tested equal by parity": 150,
-  "in both, known to differ": 25,
+  "in both, known to differ": 26,
   "RexxJS only": 178,
   "RexxAE-specific (embedding)": 20,
   "in both, not covered by a parity program": 13,
@@ -2083,6 +2083,14 @@
    "class": "in both, known to differ",
    "probe": "LET n = 5\nSAY n * 2",
    "observed": "RexxJS said [\"5 * 2\"]"
+  },
+  {
+   "area": "Instructions",
+   "feature": "A parenthesis joined to the term before it, in SAY",
+   "note": "RexxJS joins them in an assignment, as classic Rexx does, but its SAY prints the parenthesis as text (tests/known_differences.json); suggested RexxJS fix.",
+   "class": "in both, known to differ",
+   "probe": "a = 6\nSAY a (a + 4)",
+   "observed": "RexxJS said [\"6 (a + 4)\"]"
   },
   {
    "area": "Instructions",

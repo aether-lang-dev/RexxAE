@@ -1,0 +1,93 @@
+[
+  [
+    "variable",
+    "a = 6\nLET r = a (a + 4)\nSAY r",
+    [
+      "6 10"
+    ]
+  ],
+  [
+    "string",
+    "LET r = 'p' (1 + 2)\nSAY r",
+    [
+      "p 3"
+    ]
+  ],
+  [
+    "string_abutted",
+    "LET r = 'a'(1+2)\nSAY r",
+    [
+      "a3"
+    ]
+  ],
+  [
+    "number",
+    "LET r = 2 (3)\nSAY r",
+    [
+      "2 3"
+    ]
+  ],
+  [
+    "two_parentheses",
+    "LET r = (1 + 2) (3 + 4)\nSAY r",
+    [
+      "3 7"
+    ]
+  ],
+  [
+    "looser_than_arithmetic",
+    "a = 6\nLET r = a / 2 (a + 4) / 2\nSAY r",
+    [
+      "3 5"
+    ]
+  ],
+  [
+    "several",
+    "a = 6\nLET r = a (1) (2) * 3\nSAY r",
+    [
+      "6 1 6"
+    ]
+  ],
+  [
+    "between_terms",
+    "LET r = 'a' 'b' (1) 'c'\nSAY r",
+    [
+      "a b 1 c"
+    ]
+  ],
+  [
+    "after_a_call",
+    "LET r = LENGTH('ab') (1 + 1)\nSAY r",
+    [
+      "2 2"
+    ]
+  ],
+  [
+    "after_a_property",
+    "o = JSON_PARSE('{\"k\":5}')\nLET r = o.k (1 + 1)\nSAY r",
+    [
+      "5 2"
+    ]
+  ],
+  [
+    "unset_name",
+    "LET r = nosuch (2)\nSAY r",
+    [
+      "NOSUCH 2"
+    ]
+  ],
+  [
+    "builtin_is_called",
+    "LET r = LENGTH ('abc')\nSAY r",
+    [
+      "3"
+    ]
+  ],
+  [
+    "variable_named_as_a_builtin",
+    "length = 5\nLET r = length (3)\nSAY r",
+    [
+      "5 3"
+    ]
+  ]
+]

@@ -170,5 +170,47 @@ main() {
             spec.assert_eq(engine.rexxae_step(ctx, 100), 0, "terminated")
         }
     }
+    spec.describe(fw, "a parenthesis after a blank") {
+        spec.it("is a call only of a function the program has") callback {
+            sources = ["SAY twice (4)\nEXIT\ntwice:\nARG n\nRETURN n * 2", "SAY LENGTH ('abc') + 1", "LET r = 'ab' |> LEFT (1)\nSAY r", "SAY {twice: 1} |> TYPEOF (_)", "CALL say 6 (1 + 1)\nEXIT\nsay:\nSAY ARG() ARG(2)\nRETURN"]
+            wanted = ["8", "4", "a", "object", "2 2"]
+            for (i = 0; i < 5; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), wanted[i], sources[i])
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("says so when the host has a function of that name") callback {
+            ctx = engine.rexxae_create("SAY shape (1)")
+            defer engine.rexxae_destroy(ctx)
+            engine.rexxae_register_function(ctx, "SHAPE", 1, 1)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "not joined in silence")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_error(ctx)), "SHAPE is a function: write its ( straight after its name", "why")
+        }
+        spec.it("joins a variable of that name, and leaves a clause of its own a call") callback {
+            ctx = engine.rexxae_create("shape = 'round'\nSAY shape (1)\nshape (1)")
+            defer engine.rexxae_destroy(ctx)
+            engine.rexxae_register_function(ctx, "SHAPE", 1, 1)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 1, "output")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "round 1", "the variable and the value")
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 4, "the clause calls the host's function")
+        }
+        spec.it("joins in a command, as one is most often written") callback {
+            sources = ["ADDRESS APP 'go' (1 + 1) / 2", "ADDRESS APP\nx = 3\n'go' x (1 + 1)"]
+            wanted = ["go 1", "go 3 2"]
+            for (i = 0; i < 2; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 2, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), wanted[i], sources[i])
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("does not join a number to a parenthesis it touches") callback {
+            ctx = engine.rexxae_create("SAY 2(3)")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "a call of a function 2, which there is not")
+        }
+    }
     return spec.run_summary(fw)
 }

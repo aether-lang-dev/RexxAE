@@ -85,7 +85,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 - [ ] The buttons beside a properties field: held down to go on stepping, and
   several presses as one step for undo. A colour of one's own is typed.
-- [ ] Properties of several objects at once.
 - [ ] Names and labels edited in the Objects table itself; today the
   properties overlay, a double click away.
 - [ ] A dialog asking about unsaved changes on Open; today it is asked by
@@ -116,6 +115,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Properties of several objects at once
 - [x] Buttons beside a properties field: less and more, choices, colours
 - [x] A command run while something is dragged leaves the drag its undo step
 - [x] Snapping to other objects with guides, and a grid

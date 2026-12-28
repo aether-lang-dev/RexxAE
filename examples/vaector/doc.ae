@@ -39,7 +39,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, read_as, origin, remark,
     add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
-    begin, commit, abandon, undo, redo, can_undo, can_redo, forget,
+    begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
@@ -108,6 +108,11 @@ struct Doc {
     pending_at: int
     under: *Snap   // and the one under way when that began: a drag's, while
     under_at: int  // a script's command runs
+    whole: *Snap   // the drawing before several changes that are one step,
+    whole_at: int
+    whole_held: bool  // whether a drag was under way then,
+    before_undos: ptr // and the steps there were
+    before_redos: ptr
     journaling: bool // keep_journal was called
     journal: string  // lines noted since take_journal
     scripts: string  // scripts noted since take_scripts
@@ -137,6 +142,11 @@ new() -> ptr {
     d.pending_at = 0
     d.under = null
     d.under_at = 0
+    d.whole = null
+    d.whole_at = 0
+    d.whole_held = false
+    d.before_undos = null
+    d.before_redos = null
     d.journaling = false
     d.journal = ""
     d.scripts = ""
@@ -189,6 +199,8 @@ clear(doc: ptr) {
 }
 
 free(doc: ptr) {
+    // First, so that the steps set aside are its own again.
+    apart(doc)
     d = doc as *Doc
     free_shapes(d.shapes)
     drop_snaps(d.undos)
@@ -2372,6 +2384,41 @@ abandon(doc: ptr) {
     d.pending = null
     if d.edits == d.pending_at { free_snap(sn) } else { restore(d, sn) }
     resume(d)
+}
+
+// Make every change from here to apart one step for undo: a script's
+// commands, run at a person's one request. Until then the steps there were
+// are set aside. A command still is a step to the commands after it, so a
+// script may undo its own, but nothing from before it.
+together(doc: ptr) {
+    d = doc as *Doc
+    if d.whole != null { return }
+    d.whole_held = d.pending != null
+    commit(doc)
+    drop_pending(d)
+    d.whole = snap(d)
+    d.whole_at = d.edits
+    d.before_undos = d.undos
+    d.before_redos = d.redos
+    d.undos = list.list_new()
+    d.redos = list.list_new()
+}
+
+apart(doc: ptr) {
+    d = doc as *Doc
+    if d.whole == null { return }
+    sn = d.whole
+    d.whole = null
+    commit(doc)
+    drop_pending(d)
+    drop_snaps(d.undos)
+    drop_snaps(d.redos)
+    list.list_free(d.undos)
+    list.list_free(d.redos)
+    d.undos = d.before_undos
+    d.redos = d.before_redos
+    if d.edits != d.whole_at { keep_step(d, sn) } else { free_snap(sn) }
+    if d.whole_held { begin(doc) }
 }
 
 can_undo(doc: ptr) -> bool { return list.list_size((doc as *Doc).undos) > 0 }

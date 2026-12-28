@@ -499,13 +499,15 @@ script_output(app: *App) -> fn {
     }
 }
 
-// Run a script's text on the drawing. Returns what it last said, or that
-// it ran.
+// Run a script's text on the drawing, as one step for undo, whether it
+// ends or fails. Returns what it last said, or that it ran.
 run_source(app: *App, name: string, source: string) -> string {
     app.said = ""
     app.ran = string.copy(name)
     app.ran_source = string.copy(source)
+    doc.together(app.drawing)
     session.fresh(app.drawing, source, script_output(app))
+    doc.apart(app.drawing)
     if app.said == "" { return "Ran ${name}." }
     return app.said
 }

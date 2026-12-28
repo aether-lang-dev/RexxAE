@@ -880,6 +880,85 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "several changes together") {
+        spec.it("are one step for undo and for redo, on top of the steps before") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            doc.together(d)
+            said(d, "add circle 200 100 40")
+            said(d, "add circle 300 100 40")
+            said(d, "move 1 150 150")
+            doc.apart(d)
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1")}", "0|3| 0|square 150 150 40|", "all done")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1")}", "0|1| 0|square 100 100 40|", "and undone at once")
+            said(d, "redo")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "get 1")}", "0|3| 0|square 150 150 40|", "and done again")
+            said(d, "undo")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "undo")}", "0|0| 4||nothing to undo", "then the step before them")
+            doc.free(d)
+        }
+        spec.it("may undo each other, but nothing from before them") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            doc.together(d)
+            spec.assert_str_eq(said(d, "undo"), "4||nothing to undo", "not what was there")
+            said(d, "add circle 200 100 40")
+            said(d, "add circle 300 100 40")
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "count")}", "0|| 0|2|", "its own last")
+            doc.apart(d)
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "and what is left is a step")
+            doc.free(d)
+        }
+        spec.it("that change nothing are no step, and what was undone may still be redone") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "undo")
+            doc.together(d)
+            said(d, "count")
+            said(d, "move shape-9 1 1")
+            doc.apart(d)
+            spec.assert_str_eq("${said(d, "redo")} ${said(d, "count")}", "0|| 0|2|", "the redo is still there")
+            doc.free(d)
+        }
+        spec.it("are one however many: more than the steps that are kept") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            doc.together(d)
+            for (i = 0; i < 130; i++) { said(d, "nudge 1 1 0") }
+            doc.apart(d)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 230 100 40|", "a hundred and thirty")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "back at once")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|0|", "with the step before them not lost")
+            doc.free(d)
+        }
+        spec.it("run during a drag leave it going, and a drawing freed in their middle is freed whole") callback {
+            d = doc.new()
+            said(d, "add square 100 100 40")
+            doc.begin(d)
+            doc.move_by(d, 1, 10.0, 0.0)
+            doc.together(d)
+            said(d, "add circle 200 100 40")
+            said(d, "add circle 300 100 40")
+            doc.apart(d)
+            doc.move_by(d, 1, 10.0, 0.0)
+            doc.commit(d)
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 110 100 40| 0|3|", "the rest of the drag")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 110 100 40| 0|1|", "then the two together")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "then the drag before them")
+            doc.together(d)
+            said(d, "add circle 200 100 40")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "the page") {
         spec.it("has a size the drawing must stay on") callback {
             d = doc.new()

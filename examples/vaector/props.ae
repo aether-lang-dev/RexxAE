@@ -5,8 +5,17 @@
 import std.string
 import examples.vaector.doc
 import examples.vaector.geom
+import examples.vaector.menus
+import std.math
 
-exports(keys, label, editable, value, apply)
+exports(keys, label, editable, value, apply, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
+
+// What a row's field is helped with while it is being edited: buttons that
+// make its number more or less, the few values it may have, or colours.
+const NO_AID = 0
+const STEP = 1
+const CHOICE = 2
+const COLOUR = 3
 
 // The keys of the object's rows, in order, a space between them. The
 // first two say what it is; the rest depend on its kind.
@@ -73,6 +82,78 @@ value(d: ptr, id: int, key: string) -> string {
     v, ok = doc.get_prop(d, id, key)
     if !ok { return "" }
     return v
+}
+
+aid(key: string) -> int {
+    if key == "x" || key == "y" || key == "w" || key == "h" || key == "angle" || key == "width" || key == "opacity" || key == "font" || key == "rx" { return STEP }
+    if key == "fill" || key == "stroke" { return COLOUR }
+    if key == "gradient" || key == "dash" || key == "arrow" || key == "route" || key == "from-side" || key == "to-side" { return CHOICE }
+    return NO_AID
+}
+
+// The buttons that help with a row, LABEL=VALUE with a | between them. For
+// a number the value is how much more (stepped); otherwise it is what the
+// row is given.
+offers(key: string) -> string {
+    if key == "x" || key == "y" || key == "w" || key == "h" { return "-10=-10|-1=-1|+1=1|+10=10" }
+    if key == "angle" { return "-15=-15|-1=-1|+1=1|+15=15" }
+    if key == "font" || key == "rx" { return "-5=-5|-1=-1|+1=1|+5=5" }
+    if key == "width" { return "-1=-1|-0.5=-0.5|+0.5=0.5|+1=1" }
+    if key == "opacity" { return "-0.25=-0.25|-0.05=-0.05|+0.05=0.05|+0.25=0.25" }
+    if key == "arrow" { return "None=none|At the start=start|At the end=end|At both=both" }
+    if key == "route" { return "Straight=straight|Right-angled=elbow" }
+    if key == "from-side" || key == "to-side" { return "Nearest=auto|Left=left|Right=right|Top=top|Bottom=bottom|Centre=center" }
+    if key == "dash" { return "Solid=${menus.dash_of("dash:solid")}|Dashed=${menus.dash_of("dash:dashed")}|Dotted=${menus.dash_of("dash:dotted")}" }
+    if key == "gradient" { return "None=none|White, across=white 0|White, down=white 90|Black, down=black 90" }
+    if aid(key) == COLOUR {
+        out = ""
+        colours = string.split(menus.palette(), " ")
+        for (i = 0; i < string.string_array_size(colours); i++) {
+            c = string.string_array_get(colours, i)
+            if i > 0 { out = "${out}|" }
+            out = "${out}${menus.label("fill:${c}")}=${c}"
+        }
+        string.string_array_free(colours)
+        return out
+    }
+    return ""
+}
+
+// The least and most a stepped row goes to; beyond them there is nothing
+// to step to. (Where an object's centre may be is the drawing's to say.)
+limits(key: string) -> (float, float) {
+    if key == "opacity" { return 0.0, 1.0 }
+    if key == "w" || key == "h" { return 1.0, doc.MAX_SPAN }
+    if key == "font" { return 4.0, 200.0 }
+    if key == "width" { return 0.0, 100.0 }
+    if key == "rx" { return 0.0, doc.MAX_SPAN }
+    return 0.0 - 100000.0, 100000.0
+}
+
+// What a row reads after its number, as typed, is made `by` more (or less,
+// below zero). The smallest step goes to the next whole one of its size, so
+// 43.27 and +1 is 44 and not 44.27. A field that holds no number starts from
+// the drawing's.
+stepped(d: ptr, id: int, key: string, typed: string, by: float) -> string {
+    v, ok = geom.parse_num(string.trim(typed))
+    if !ok {
+        now, _ok = geom.parse_num(value(d, id, key))
+        v = now
+    }
+    size = by
+    if size < 0.0 { size = 0.0 - size }
+    fine = 1.0
+    if key == "width" { fine = 0.5 }
+    if key == "opacity" { fine = 0.05 }
+    to = v + by
+    // A hair either way, for a number that is a whole step but for rounding.
+    if size == fine && by > 0.0 { to = (math.floor(v / fine + 0.001) + 1.0) * fine }
+    if size == fine && by < 0.0 { to = (math.ceil(v / fine - 0.001) - 1.0) * fine }
+    if key == "angle" { return geom.num(geom.norm_angle(to)) }
+    least, most = limits(key)
+    if to < least { to = least }
+    if to > most { to = most }
+    return geom.num(to)
 }
 
 // Change a row's value to what was typed, as one step for undo. Returns

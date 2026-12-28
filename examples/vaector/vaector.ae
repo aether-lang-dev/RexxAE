@@ -78,6 +78,9 @@ const STRIP_W = 750      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
 const SNAP_REACH: float = 0.75 // how near something a drag lines up with it, in handles' sides
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
+const SHEET_W: float = 425.0 // as wide as the properties overlay gets
+const AID_W: float = 48.0  // a button beside a field, for a mouse; TOUCH times that for a finger
+const AID_H: float = 34.0
 const OVER_TOP = 145     // where the overlays start: below the strip, at a finger's size too
 const TREE_H = 380       // the Objects table as the window opens; it fills its tab
 const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
@@ -132,8 +135,13 @@ struct App {
     pinch_x: float  // where that middle last was
     pinch_y: float
     sheet_keys: ptr  // the overlay's fields: each one's property,
-    sheet_shown: ptr // the text it was shown with,
+    sheet_shown: ptr // the state holding the text it was shown with,
     sheet_typed: ptr // and the state its text is in now
+    sheet_fixed: ptr // the rows that are only read: each one's property,
+    sheet_reads: ptr // and the text it is shown in
+    sheet_rows: string // every property shown, as props.keys had them
+    aid: int        // the buttons beside the field being edited, 0 for none
+    aid_key: string // and the property they are for
     bar: int        // the menu bar, attached while the setting says so
     bar_menus: ptr  // its menus' handles, in menus.menus()'s order
     pop_menus: ptr  // the same menus again, for the labels that pop them up
@@ -631,19 +639,19 @@ keep_typed(app: *App) -> string {
     id = app.sheet_id
     for (i = 0; i < list.list_size(app.sheet_keys); i++) {
         now = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, i))
-        shown, _se = list.get_string(app.sheet_shown, i)
         key, _ke = list.get_string(app.sheet_keys, i)
-        if id != 0 && doc.has(app.drawing, id) && shown != null && key != null && now != shown {
+        if id != 0 && doc.has(app.drawing, id) && key != null && now != ui.ui_get_s(intarr.intarr_get_raw(app.sheet_shown, i)) {
             no = props.apply(app.drawing, id, key, now)
             if no != "" && why == "" { why = no }
         }
     }
     list.list_clear(app.sheet_keys)
-    list.list_clear(app.sheet_shown)
+    list.list_clear(app.sheet_fixed)
     return why
 }
 
 close_sheet(app: *App) {
+    close_aid(app)
     why = keep_typed(app)
     if why != "" { app.said = why }
     if app.sheet != 0 && ui.overlay_is_live(app.sheet) == 1 { ui.dismiss_overlay(app.sheet) }
@@ -651,36 +659,71 @@ close_sheet(app: *App) {
     app.sheet_id = 0
 }
 
+// Show a field's row as the drawing has it. One with something typed in it
+// and not entered is left alone, unless `anyway`.
+show_field(app: *App, at: int, anyway: bool) {
+    key, _ke = list.get_string(app.sheet_keys, at)
+    typed = intarr.intarr_get_raw(app.sheet_typed, at)
+    shown = intarr.intarr_get_raw(app.sheet_shown, at)
+    if !anyway && ui.ui_get_s(typed) != ui.ui_get_s(shown) { return }
+    now = props.value(app.drawing, app.sheet_id, key)
+    ui.ui_set_s(shown, now)
+    if ui.ui_get_s(typed) != now { ui.ui_set_s(typed, now) }
+}
+
+// The overlay as it is, with what has changed in the drawing: the field
+// being edited keeps its place and its buttons.
+renew_sheet(app: *App) {
+    for (i = 0; i < list.list_size(app.sheet_keys); i++) { show_field(app, i, false) }
+    for (i = 0; i < list.list_size(app.sheet_fixed); i++) {
+        key, _ke = list.get_string(app.sheet_fixed, i)
+        ui.set_text(intarr.intarr_get_raw(app.sheet_reads, i) as ui.Widget, props.value(app.drawing, app.sheet_id, key))
+    }
+    app.sheet_at = doc.edits(app.drawing)
+}
+
+// Change a row to `given`, and show what came of it: when the drawing
+// refuses it, what it had.
+set_row(app: *App, at: int, given: string) {
+    key, _ke = list.get_string(app.sheet_keys, at)
+    why = props.apply(app.drawing, app.sheet_id, key, given)
+    show_field(app, at, true)
+    acted(app, why)
+}
+
 // One row of the overlay, as two cells of its grid: what it is called,
 // and its value, in a field when it can be typed over. Return in the
-// field changes it.
+// field changes it, and so do the buttons that come up beside it.
 sheet_row(app: *App, id: int, key: string) {
     ui.text(props.label(key))
-    if props.editable(key) {
-        shown = props.value(app.drawing, id, key)
-        typed = ui.ui_state_s(shown)
-        // Kept, so that what is typed and not entered is not lost when the
-        // overlay goes (keep_typed).
-        list.list_add(app.sheet_keys, string.copy(key))
-        list.list_add(app.sheet_shown, string.copy(shown))
-        intarr.intarr_set_raw(app.sheet_typed, list.list_size(app.sheet_keys) - 1, typed)
-        ui.textfield_bound(props.label(key), typed) {
-            ui.width(110)
-            ui.onsubmit() callback |t: string| {
-                why = props.apply(app.drawing, id, key, t)
-                app.sheet_at = -1
-                acted(app, why)
-            }
-        }
-    } else {
-        ui.text(props.value(app.drawing, id, key))
+    shown = props.value(app.drawing, id, key)
+    if !props.editable(key) {
+        reads = ui.text(shown)
+        list.list_add(app.sheet_fixed, string.copy(key))
+        intarr.intarr_set_raw(app.sheet_reads, list.list_size(app.sheet_fixed) - 1, reads as int)
+        return
+    }
+    typed = ui.ui_state_s(shown)
+    // Kept, so that what is typed and not entered is not lost when the
+    // overlay goes (keep_typed).
+    list.list_add(app.sheet_keys, string.copy(key))
+    at = list.list_size(app.sheet_keys) - 1
+    intarr.intarr_set_raw(app.sheet_shown, at, ui.ui_state_s(shown))
+    intarr.intarr_set_raw(app.sheet_typed, at, typed)
+    field = ui.textfield_bound(props.label(key), typed) {
+        ui.width(110)
+        ui.onsubmit() callback |t: string| { set_row(app, at, t) }
+    }
+    ui.on_focus_change(field) callback |inside: int| {
+        // Not when it is left: pressing one of the buttons leaves it too.
+        if inside == 1 { show_aid(app, at, key, field) }
     }
 }
 
 // Show the overlay for the selected object, as the drawing now has it;
 // take it away when it is not wanted or nothing single is selected. It is
-// built again when another object is selected or the drawing has changed,
-// but not in the middle of a drag.
+// built again when another object is selected, or the same one has other
+// rows, but not in the middle of a drag.
 show_sheet(app: *App) {
     id = 0
     if app.sheet_on { id = sheet_object(app) }
@@ -688,10 +731,16 @@ show_sheet(app: *App) {
         close_sheet(app)
         return
     }
-    fresh = app.sheet != 0 && app.sheet_id == id && app.sheet_at == doc.edits(app.drawing)
-    if fresh || pointer.busy(app.pointer) { return }
+    rows = props.keys(app.drawing, id)
+    if app.sheet != 0 && app.sheet_id == id && app.sheet_rows == rows {
+        if app.sheet_at != doc.edits(app.drawing) { renew_sheet(app) }
+        return
+    }
+    if pointer.busy(app.pointer) { return }
     close_sheet(app)
-    keys = string.split(props.keys(app.drawing, id), " ")
+    app.sheet_id = id
+    app.sheet_rows = string.copy(rows)
+    keys = string.split(rows, " ")
     card = ui.root_vstack(0) {
         ui.bg_color(0.96, 0.97, 0.99, 1.0)
         ui.corner_radius(8.0)
@@ -711,9 +760,87 @@ show_sheet(app: *App) {
         }
     }
     string.string_array_free(keys)
-    app.sheet = ui.overlay(0, card, "top-start", 180, OVER_TOP)
-    app.sheet_id = id
+    // Beside the object where there is room, for what is changed to be seen.
+    z, dx, _dy = view(app)
+    bx, _by, bw, _bh = doc.bounds(app.drawing, id)
+    left = viewport.clear_of(bx * z + dx, bw * z, wide(app), SHEET_W, 8.0)
+    app.sheet = ui.overlay(0, card, "top-start", left as int, OVER_TOP)
     app.sheet_at = doc.edits(app.drawing)
+}
+
+// ---- the buttons beside a field -----------------------------------------------
+// A field being edited has buttons under it: less and more for a number,
+// the values there are for a choice, swatches for a colour (props.ae says
+// which). They stay while a number is stepped, and go when a choice is
+// made, another field is edited or the drawing is pressed.
+
+close_aid(app: *App) {
+    if app.aid != 0 && ui.overlay_is_live(app.aid) == 1 { ui.dismiss_overlay(app.aid) }
+    app.aid = 0
+    app.aid_key = ""
+}
+
+show_aid(app: *App, at: int, key: string, field: ui.Widget) {
+    if app.aid != 0 && app.aid_key == key { return }
+    close_aid(app)
+    kind = props.aid(key)
+    if kind == props.NO_AID { return }
+    offers = string.split(props.offers(key), "|")
+    n = string.string_array_size(offers)
+    across = n
+    if kind == props.STEP { across = n + 1 }
+    if kind == props.COLOUR { across = 3 }
+    if kind == props.CHOICE && n > 4 { across = 3 }
+    card = ui.root_vstack(0) {
+        ui.bg_color(0.88, 0.92, 0.98, 1.0)
+        ui.corner_radius(8.0)
+        ui.grid(across, 6, 6) {
+            ui.margin(6, 6, 6, 6)
+            for (i = 0; i < n; i++) {
+                offer = string.string_array_get(offers, i)
+                eq = string.index_of(offer, "=")
+                aid_button(app, at, key, string.substring(offer, 0, eq), string.substring(offer, eq + 1, string.length(offer)))
+            }
+            if kind == props.STEP {
+                done = ui.btn("Done") callback {
+                    ui.focus(ui.canvas_widget(app.canvas))
+                    close_aid(app)
+                }
+                ui.style_height(done, (AID_H * touch_scale(app)) as int)
+            }
+        }
+    }
+    string.string_array_free(offers)
+    app.aid = ui.overlay_beside(0, card, field, "bottom", "start")
+    app.aid_key = string.copy(key)
+}
+
+aid_button(app: *App, at: int, key: string, label: string, value: string) {
+    kind = props.aid(key)
+    face = label
+    if kind == props.COLOUR && value != "none" { face = "" }
+    if kind == props.COLOUR && value == "none" { face = "None" }
+    made = ui.btn(face) callback {
+        if kind == props.STEP {
+            by, _ok = geom.parse_num(value)
+            typed = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, at))
+            set_row(app, at, props.stepped(app.drawing, app.sheet_id, key, typed, by))
+        } else {
+            // The field no longer has the keyboard: the canvas does.
+            ui.focus(ui.canvas_widget(app.canvas))
+            close_aid(app)
+            set_row(app, at, value)
+        }
+    }
+    ui.a11y_label(made, "${props.label(key)}: ${label}")
+    if kind != props.CHOICE {
+        ui.style_width(made, (AID_W * touch_scale(app)) as int)
+        ui.style_height(made, (AID_H * touch_scale(app)) as int)
+    } else { ui.style_height(made, (AID_H * touch_scale(app)) as int) }
+    if face == "" {
+        r, g, b = geom.rgb(value)
+        ui.style_bg_color(made, r, g, b, 1.0)
+    }
 }
 
 // ---- the popup rectangles of buttons ------------------------------------------
@@ -942,6 +1069,7 @@ give_up(app: *App) {
 canvas_drag(app: *App, phase: int, ox: float, oy: float) {
     d = app.drawing
     if phase == 0 {
+        close_aid(app)
         app.press_x = ox
         app.press_y = oy
         app.press_edits = doc.edits(d)
@@ -1074,6 +1202,7 @@ strip_drag(app: *App, phase: int, ox: float, oy: float) {
 // A press, drag and release on the Objects table.
 tree_drag(app: *App, phase: int, ox: float, oy: float) {
     if phase == 0 {
+        close_aid(app)
         app.press_x = ox
         app.press_y = oy
         tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), ui.modifiers() % 2 == 1)
@@ -1304,8 +1433,13 @@ main() {
     app.pinch_x = 0.0
     app.pinch_y = 0.0
     app.sheet_keys = list.list_new()
-    app.sheet_shown = list.list_new()
+    app.sheet_shown = intarr.intarr_new_raw(32)
     app.sheet_typed = intarr.intarr_new_raw(32) // more than any kind has properties
+    app.sheet_fixed = list.list_new()
+    app.sheet_reads = intarr.intarr_new_raw(32)
+    app.sheet_rows = ""
+    app.aid = 0
+    app.aid_key = ""
     app.bar = 0
     app.bar_menus = intarr.intarr_new_raw(8)
     app.pop_menus = intarr.intarr_new_raw(8)

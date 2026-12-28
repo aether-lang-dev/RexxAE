@@ -150,6 +150,17 @@ not entered is taken when the overlay closes or the selection moves on,
 so nothing typed is lost. It follows the
 selection, and shows nothing unless exactly one object is selected.
 
+Press a field and buttons that help with it come up beside it: less and
+more for a number (`-10 -1 +1 +10` for a place or size, smaller steps for a
+stroke or an opacity, 15 for an angle), the few values there are for line
+ends, a route, a connector's side, dashes and a fade, and the strip's
+colours for a fill or a stroke. A press is taken at once, and is one step
+for undo. A number's stay for the next press, until **Done**, another field
+or the canvas is pressed; choosing a value or a colour puts them away. `+1`
+goes to the next whole number. Anything can still be typed. The overlay
+opens on the side of the canvas the object is not, and is brought up to
+date in place after a drag or a script's change.
+
 An object's **id** is a name of your own for it, such as `start`: a
 letter or `_`, then letters, digits, `_`, `.` and `-`. It is saved as the
 element's `id` in the SVG, read back from it, and kept for the ids another

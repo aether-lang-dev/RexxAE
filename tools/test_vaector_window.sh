@@ -529,6 +529,34 @@ shot("gradient")
 check("a gradient is made there: the fill fades to a second colour", ('data-gradient="white 0"' in file(), "linearGradient" in file()), (True, True))
 type_in("Fades to", "none")
 check("and taken away again", "linearGradient" in file(), False)
+# The buttons beside the field being edited.
+def edit(label):
+    post("/widget/%d/focus" % field(label)["id"]); time.sleep(0.2)
+def aid():       # the overlay's own buttons left out
+    return [b for b in buttons() if b in ("-10", "-1", "+1", "+10", "Done", "Solid", "Dashed", "Dotted", "None")]
+edit("Width")
+check("editing a number brings less and more up beside it", aid(), ["-10", "-1", "+1", "+10", "Done"])
+was = float(field("Width")["text"])
+at_first = field("Width")["id"]
+press("+10"); press("+10"); press("-1")
+check("each press is taken at once, and they stay for the next",
+      (float(field("Width")["text"]) - was, field("Width")["id"] == at_first, len(aid()), 'width="%g"' % (was + 19) in file()), (19, True, 5, True))
+post("/widget/%d/set_text?v=50" % at_first); press("+1")
+check("a press goes on from what is typed there", (field("Width")["text"], 'width="51"' in file()), ("51", True))
+shot("aid-number")
+press("Done")
+check("Done puts them away", aid(), [])
+edit("Dashes")
+check("a row with a few values offers those", aid(), ["Solid", "Dashed", "Dotted"])
+press("Dashed")
+check("and one chosen is taken, and they go", (field("Dashes")["text"], aid()), ("8 5", []))
+edit("Fill"); shot("aid-colour")
+check("a colour offers the strip's", (aid(), len([b for b in buttons() if b == ""])), (["None"], 8))
+press("None")
+check("and takes one", field("Fill")["text"], "none")
+edit("Id (name)")
+check("a name has none", aid(), [])
+for _ in range(6): do("undo")
 do("properties")
 check("closed, it is gone", (field("Centre X"), "Close properties" in buttons()), (None, False))
 

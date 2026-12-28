@@ -121,6 +121,9 @@ point within 1.5 of the line between its neighbours is left out), whose
 points are then moved, added and taken away like any other's. The hand
 drags the page about.
 Each gesture, and each command, is one step for undo (100 are kept).
+A script may run while something is being dragged: when it only reads, the
+drag is still one step; when it changes something, the drag so far, the
+command and the rest of the drag are three.
 
 **With a finger**, on a touch screen, a press, drag and release are what
 they are with a mouse, on the canvas, the icon strip and the Objects

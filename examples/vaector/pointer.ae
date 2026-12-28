@@ -36,7 +36,7 @@ import examples.vaector.geom
 import examples.vaector.handles
 import examples.vaector.snap
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, set_even, set_snap, guide, press, move, release, busy, double,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, mode, set_even, set_snap, guide, press, move, release, busy, double,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING, TURNING)
 
@@ -214,6 +214,9 @@ inked(p: *Pointer, x: float, y: float) {
     floatarr.floatarr_set_raw(p.ink, p.ink_n + 1, y)
     p.ink_n = p.ink_n + 2
 }
+
+// Which gesture is under way: IDLE, MOVING, RESIZING...
+mode(pointer: ptr) -> int { return (pointer as *Pointer).mode }
 
 // Whether a gesture is under way.
 busy(pointer: ptr) -> bool { return (pointer as *Pointer).mode != IDLE }

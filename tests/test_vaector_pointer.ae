@@ -16,13 +16,6 @@ said(d: ptr, text: string) -> string {
     return "${rc}|${result}|${error}"
 }
 
-// An object's box, read without a command: one run in the middle of a
-// gesture takes its undo step away.
-boxed(d: ptr, id: int) -> string {
-    x, y, w, h = doc.bounds(d, id)
-    return "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}"
-}
-
 // A press at (x0, y0), a drag to (x1, y1) and a release there.
 drag(p: ptr, d: ptr, x0: float, y0: float, x1: float, y1: float) -> string {
     pointer.press(p, d, x0, y0, 8.0, false)
@@ -416,26 +409,26 @@ main() {
             said(d, "add rect 300 200 60 60")
             pointer.press(p, d, 330.0, 230.0, 8.0, false)
             pointer.move(p, d, 134.0, 330.0)
-            spec.assert_str_eq(boxed(d, 2), "100 300 60 60", "4 off the left edge of the first, it lands on it")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|100 300 60 60|", "4 off the left edge of the first, it lands on it")
             x0, y0, x1, y1, some = pointer.guide(p, true)
             spec.assert_str_eq("${x0} ${y0} ${x1} ${y1} ${some}", "100 100 100 360 true", "a guide down both")
             _a, _b, _c, _e, level = pointer.guide(p, false)
             spec.assert_false(level, "and none across")
             pointer.move(p, d, 143.0, 330.0)
-            spec.assert_str_eq(boxed(d, 2), "110 300 60 60", "middle to middle")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|110 300 60 60|", "middle to middle")
             pointer.move(p, d, 154.0, 330.0)
-            spec.assert_str_eq(boxed(d, 2), "120 300 60 60", "right to right")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|120 300 60 60|", "right to right")
             pointer.move(p, d, 220.0, 330.0)
-            spec.assert_str_eq(boxed(d, 2), "190 300 60 60", "out of reach it is where the pointer has it")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|190 300 60 60|", "out of reach it is where the pointer has it")
             _f, _g, _h, _i, still = pointer.guide(p, true)
             spec.assert_false(still, "with no guide")
             pointer.move(p, d, 323.0, 213.0)
-            spec.assert_str_eq(boxed(d, 2), "290 180 60 60", "the page's middle, both ways")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|290 180 60 60|", "the page's middle, both ways")
             pointer.release(p, d, 134.0, 330.0)
-            spec.assert_str_eq(boxed(d, 2), "100 300 60 60", "let go, it stays there")
+            spec.assert_str_eq(said(d, "get 2 bounds"), "0|100 300 60 60|", "let go, it stays there")
             _j, _k, _l, _m, after = pointer.guide(p, true)
             spec.assert_false(after, "and the guide goes")
-            spec.assert_str_eq("${said(d, "undo")} / ${boxed(d, 2)}", "0|| / 300 200 60 60", "one step for undo")
+            spec.assert_str_eq("${said(d, "undo")} / ${said(d, "get 2 bounds")}", "0|| / 0|300 200 60 60|", "one step for undo")
             pointer.free(p)
             doc.free(d)
         }
@@ -450,13 +443,13 @@ main() {
             said(d, "select 4")
             pointer.press(p, d, 120.0, 120.0, 1.0, false)
             pointer.move(p, d, 123.0, 122.0)
-            spec.assert_str_eq("${boxed(d, 1)} / ${boxed(d, 2)}", "103 102 40 40 / 173 152 40 40", "a few along: its own members do not hold it")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} / ${said(d, "get 2 bounds")}", "0|103 102 40 40| / 0|173 152 40 40|", "a few along: its own members do not hold it")
             pointer.move(p, d, 353.0, 122.0)
-            spec.assert_str_eq("${boxed(d, 1)} / ${boxed(d, 2)}", "330 102 40 40 / 400 152 40 40", "the box round both ends where the other does")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} / ${said(d, "get 2 bounds")}", "0|330 102 40 40| / 0|400 152 40 40|", "the box round both ends where the other does")
             pointer.move(p, d, 5000.0, 122.0)
-            spec.assert_str_eq("${boxed(d, 1)} / ${boxed(d, 2)}", "330 102 40 40 / 400 152 40 40", "off the page, neither goes")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} / ${said(d, "get 2 bounds")}", "0|330 102 40 40| / 0|400 152 40 40|", "off the page, neither goes")
             pointer.cancel(p, d)
-            spec.assert_str_eq(boxed(d, 1), "100 100 40 40", "given up, both are back")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|100 100 40 40|", "given up, both are back")
             pointer.free(p)
             doc.free(d)
         }
@@ -548,6 +541,94 @@ main() {
             _a, _b, _c, _e, some = pointer.guide(p, true)
             spec.assert_false(some, "a connector has nothing to line up")
             pointer.cancel(p, d)
+            pointer.free(p)
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a script's command during a drag") {
+        spec.it("that only reads leaves the drag one step, and one that can be given up") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            pointer.move(p, d, 150.0, 100.0)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 150 100 40|", "it sees the drag so far")
+            pointer.move(p, d, 200.0, 100.0)
+            said(d, "ids")
+            said(d, "move shape-9 1 1")
+            pointer.release(p, d, 200.0, 100.0)
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "get 1")}", "0|| 0|square 100 100 40|", "undone whole")
+            said(d, "redo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 200 100 40|", "and done again")
+            pointer.press(p, d, 200.0, 100.0, 8.0, false)
+            pointer.move(p, d, 300.0, 200.0)
+            said(d, "count")
+            pointer.cancel(p, d)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 200 100 40|", "called off, it is put back")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "with no step of its own")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("that changes something is a step of its own, between the drag's two parts") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            pointer.move(p, d, 150.0, 100.0)
+            said(d, "add circle 400 300 40")
+            pointer.move(p, d, 200.0, 100.0)
+            pointer.release(p, d, 200.0, 100.0)
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 200 100 40| 0|2|", "both happened")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 150 100 40| 0|2|", "back to where the command came")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 150 100 40| 0|1|", "then the command")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "then the rest")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            said(d, "add circle 400 300 40")
+            pointer.move(p, d, 150.0, 100.0)
+            pointer.cancel(p, d)
+            spec.assert_str_eq("${said(d, "get 1")} ${said(d, "count")}", "0|square 100 100 40| 0|2|", "a drag called off keeps what the script did")
+            pointer.free(p)
+            doc.free(d)
+        }
+        spec.it("may undo it, or take away what is dragged") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add square 100 100 40")
+            pointer.press(p, d, 100.0, 100.0, 8.0, false)
+            pointer.move(p, d, 150.0, 100.0)
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "get 1")}", "0|| 0|square 100 100 40|", "the drag so far")
+            pointer.move(p, d, 160.0, 100.0)
+            pointer.release(p, d, 160.0, 100.0)
+            spec.assert_str_eq(said(d, "get 1"), "0|square 160 100 40|", "it goes on from the pointer")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1"), "0|square 100 100 40|", "as a step")
+            // Each kind of drag, its object deleted half way through it.
+            picks = ["1", "1", "1", "4", "3"]
+            xs = [100.0, 120.0, 100.0, 200.0, 280.0]
+            ys = [100.0, 120.0, 57.0, 300.0, 100.0]
+            modes = [pointer.MOVING, pointer.RESIZING, pointer.TURNING, pointer.POINTING, pointer.ENDING]
+            for (i = 0; i < 5; i++) {
+                e = doc.new()
+                said(e, "add square 100 100 40")
+                said(e, "add circle 300 100 40")
+                said(e, "connect 1 2")
+                said(e, "add line 100 300 200 300")
+                said(e, "select ${picks[i]}")
+                pointer.press(p, e, xs[i], ys[i], 8.0, false)
+                spec.assert_eq(pointer.mode(p), modes[i], "the drag meant")
+                pointer.move(p, e, xs[i] + 5.0, ys[i] + 5.0)
+                said(e, "delete ${picks[i]}")
+                pointer.move(p, e, xs[i] + 30.0, ys[i] + 20.0)
+                pointer.release(p, e, xs[i] + 30.0, ys[i] + 20.0)
+                spec.assert_str_eq(said(e, "get ${picks[i]}"), "4||no shape-${picks[i]}", "gone, and the drag ends quietly")
+                said(e, "undo")
+                spec.assert_eq(doc.count(e), 4, "and one undo has it back")
+                doc.free(e)
+            }
             pointer.free(p)
             doc.free(d)
         }

@@ -106,6 +106,8 @@ struct Doc {
     redos: ptr
     pending: *Snap // taken by begin, kept by commit if anything changed
     pending_at: int
+    under: *Snap   // and the one under way when that began: a drag's, while
+    under_at: int  // a script's command runs
     journaling: bool // keep_journal was called
     journal: string  // lines noted since take_journal
     scripts: string  // scripts noted since take_scripts
@@ -133,6 +135,8 @@ new() -> ptr {
     d.redos = list.list_new()
     d.pending = null
     d.pending_at = 0
+    d.under = null
+    d.under_at = 0
     d.journaling = false
     d.journal = ""
     d.scripts = ""
@@ -191,7 +195,7 @@ free(doc: ptr) {
     drop_snaps(d.redos)
     list.list_free(d.undos)
     list.list_free(d.redos)
-    if d.pending != null { free_snap(d.pending) }
+    drop_pending(d)
     heap.free(d)
 }
 
@@ -1207,7 +1211,7 @@ drift(doc: ptr, ids: ptr, dx: float, dy: float) -> string {
 // Move these objects together, wherever that takes them.
 slide(doc: ptr, ids: ptr, dx: float, dy: float) {
     d = doc as *Doc
-    if dx == 0.0 && dy == 0.0 { return }
+    if (dx == 0.0 && dy == 0.0) || intarr.intarr_size(ids) == 0 { return }
     for (k = 0; k < intarr.intarr_size(ids); k++) {
         i = index_of(d, intarr.intarr_get_raw(ids, k))
         hi = block_end(d, i)
@@ -1220,7 +1224,7 @@ slide(doc: ptr, ids: ptr, dx: float, dy: float) {
 // (cx, cy). One that is turned is sized in its own directions.
 stretch(doc: ptr, ids: ptr, cx: float, cy: float, sx: float, sy: float) {
     d = doc as *Doc
-    if sx == 1.0 && sy == 1.0 { return }
+    if (sx == 1.0 && sy == 1.0) || intarr.intarr_size(ids) == 0 { return }
     for (k = 0; k < intarr.intarr_size(ids); k++) {
         i = index_of(d, intarr.intarr_get_raw(ids, k))
         hi = block_end(d, i)
@@ -1232,7 +1236,7 @@ stretch(doc: ptr, ids: ptr, cx: float, cy: float, sx: float, sy: float) {
 // Turn these objects together, `by` degrees about (cx, cy).
 swing(doc: ptr, ids: ptr, cx: float, cy: float, by: float) {
     d = doc as *Doc
-    if by == 0.0 { return }
+    if by == 0.0 || intarr.intarr_size(ids) == 0 { return }
     for (k = 0; k < intarr.intarr_size(ids); k++) { swing_block(d, index_of(d, intarr.intarr_get_raw(ids, k)), cx, cy, by) }
     touch(d)
 }
@@ -2288,9 +2292,19 @@ restore(d: *Doc, sn: *Snap) {
 // Before a change that undo should take back in one step (one command,
 // one drag): remember the drawing as it is. commit keeps what was
 // remembered if anything did change.
+//
+// A command may run while a drag is under way: a script's, or a key's.
+// Its step is inside the drag's then. When it changed nothing the drag's
+// step goes on as if it had not run; when it did, the drag so far, the
+// command and the rest of the drag are each a step.
 begin(doc: ptr) {
     d = doc as *Doc
-    if d.pending != null { free_snap(d.pending) }
+    if d.pending != null {
+        if d.under == null {
+            d.under = d.pending
+            d.under_at = d.pending_at
+        } else { free_snap(d.pending) }
+    }
     d.pending = snap(d)
     d.pending_at = d.edits
 }
@@ -2302,8 +2316,28 @@ commit(doc: ptr) {
     d.pending = null
     if d.edits == d.pending_at {
         free_snap(sn)
+        resume(d)
         return
     }
+    if d.under != null {
+        if d.under_at != d.pending_at { keep_step(d, d.under) } else { free_snap(d.under) }
+        d.under = null
+        keep_step(d, sn)
+        begin(doc)
+        return
+    }
+    keep_step(d, sn)
+}
+
+// Back to the step the one just ended was inside, if it was inside one.
+resume(d: *Doc) {
+    d.pending = d.under
+    d.pending_at = d.under_at
+    d.under = null
+}
+
+// One more step for undo, which leaves nothing to redo.
+keep_step(d: *Doc, sn: *Snap) {
     list.list_add(d.undos, sn)
     if list.list_size(d.undos) > UNDO_DEPTH {
         free_snap(list.list_get_raw(d.undos, 0) as *Snap)
@@ -2312,23 +2346,32 @@ commit(doc: ptr) {
     drop_snaps(d.redos)
 }
 
+drop_pending(d: *Doc) {
+    if d.pending != null { free_snap(d.pending) }
+    if d.under != null { free_snap(d.under) }
+    d.pending = null
+    d.under = null
+}
+
 // Drop every step kept for undo and redo: after a file is opened, the
 // steps are another drawing's.
 forget(doc: ptr) {
     d = doc as *Doc
+    drop_pending(d)
     drop_snaps(d.undos)
     drop_snaps(d.redos)
 }
 
-// Give up a change that was begun: the drawing goes back to how begin
-// found it, and nothing is kept for undo. For a gesture that turns out
-// not to be one (a drag that became a pinch).
+// Give up what begin started: put the drawing back as it was then, and
+// keep nothing for undo. For a drag that turned out not to be one. (What a
+// command changed during it stays, and so does the drag before that.)
 abandon(doc: ptr) {
     d = doc as *Doc
     if d.pending == null { return }
     sn = d.pending
     d.pending = null
     if d.edits == d.pending_at { free_snap(sn) } else { restore(d, sn) }
+    resume(d)
 }
 
 can_undo(doc: ptr) -> bool { return list.list_size((doc as *Doc).undos) > 0 }
@@ -2337,6 +2380,16 @@ can_redo(doc: ptr) -> bool { return list.list_size((doc as *Doc).redos) > 0 }
 // Take back the last change. Returns whether there was one.
 undo(doc: ptr) -> bool {
     d = doc as *Doc
+    // During a drag, the drag so far is the last change; the rest of it is
+    // a step from here.
+    held = d.pending != null
+    commit(doc)
+    done = undone(d)
+    if held { begin(doc) }
+    return done
+}
+
+undone(d: *Doc) -> bool {
     n = list.list_size(d.undos)
     if n == 0 { return false }
     sn = list.list_get_raw(d.undos, n - 1) as *Snap
@@ -2349,6 +2402,14 @@ undo(doc: ptr) -> bool {
 // Make the last change undone again. Returns whether there was one.
 redo(doc: ptr) -> bool {
     d = doc as *Doc
+    held = d.pending != null
+    commit(doc)
+    done = redone(d)
+    if held { begin(doc) }
+    return done
+}
+
+redone(d: *Doc) -> bool {
     n = list.list_size(d.redos)
     if n == 0 { return false }
     sn = list.list_get_raw(d.redos, n - 1) as *Snap

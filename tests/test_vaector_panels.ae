@@ -7,6 +7,7 @@ import std.intarr
 import std.string
 import std.spec
 import examples.vaector.doc
+import examples.vaector.geom
 import examples.vaector.command
 import examples.vaector.settings
 import examples.vaector.props
@@ -113,6 +114,7 @@ main() {
         spec.it("fits the page to the canvas, in the middle") callback {
             spec.assert_str_eq("${viewport.divide(1041, 401, 200)} ${viewport.divide(1500, 401, 200)} ${viewport.divide(900, 401, 200)}", "640 1099 499", "the canvas has what the panel beside it leaves of the window")
             spec.assert_eq(viewport.divide(500, 401, 200), 200, "down to the least it is given, when the panel gives way")
+            spec.assert_str_eq("${viewport.clear_of(440.0, 120.0, 640.0, 400.0, 8.0)} ${viewport.clear_of(40.0, 100.0, 1000.0, 400.0, 8.0)} ${viewport.clear_of(40.0, 100.0, 300.0, 400.0, 8.0)}", "8 592 8", "a panel goes on the side the object is not, and never off the canvas")
             v = viewport.new()
             z, dx, dy = viewport.place(v, 640.0, 420.0, 640.0, 420.0)
             spec.assert_str_eq("${z} ${dx} ${dy}", "1 0 0", "a page the size of the canvas is as it is")
@@ -207,6 +209,63 @@ main() {
             spec.assert_str_eq(props.apply(d, 2, "rx", "4"), "a circle has no Corner radius", "a row it has not")
             spec.assert_str_eq(props.apply(d, 9, "x", "1"), "no shape-9", "no object")
             spec.assert_eq(doc.edits(d), v, "nothing changed")
+            doc.free(d)
+        }
+        spec.it("have help for a number, a choice and a colour, and none for words") callback {
+            spec.assert_str_eq("${props.aid("w")} ${props.aid("arrow")} ${props.aid("fill")} ${props.aid("name")} ${props.aid("text")} ${props.aid("kind")}", "${props.STEP} ${props.CHOICE} ${props.COLOUR} ${props.NO_AID} ${props.NO_AID} ${props.NO_AID}", "by what the row holds")
+            spec.assert_str_eq(props.offers("w"), "-10=-10|-1=-1|+1=1|+10=10", "a little less and more, and a lot")
+            spec.assert_str_eq(props.offers("route"), "Straight=straight|Right-angled=elbow", "the values there are")
+            spec.assert_str_eq(props.offers("stroke"), "Colour #3b82f6=#3b82f6|Colour #f07333=#f07333|Colour #2ea666=#2ea666|Colour #a855f7=#a855f7|Colour #ef4444=#ef4444|Colour #facc15=#facc15|Colour #ffffff=#ffffff|Colour #1e293b=#1e293b|No colour=none", "the strip's colours")
+            spec.assert_str_eq(props.offers("name"), "", "nothing for a name")
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add rect 300 100 80 40")
+            said(d, "connect 1 2")
+            // Whatever is offered is taken.
+            for (id = 1; id < 4; id = id + 2) {
+                rows = string.split(props.keys(d, id), " ")
+                for (i = 0; i < string.string_array_size(rows); i++) {
+                    key = string.string_array_get(rows, i)
+                    if props.aid(key) != props.NO_AID {
+                        given = string.split(props.offers(key), "|")
+                        for (k = 0; k < string.string_array_size(given); k++) {
+                            offer = string.string_array_get(given, k)
+                            value = string.substring(offer, string.index_of(offer, "=") + 1, string.length(offer))
+                            if props.aid(key) == props.STEP {
+                                by, ok = geom.parse_num(value)
+                                spec.assert_true(ok, "${key} ${value} is a number")
+                                value = props.stepped(d, id, key, props.value(d, id, key), by)
+                            }
+                            spec.assert_str_eq(props.apply(d, id, key, value), "", "${key} takes ${value}")
+                        }
+                        string.string_array_free(given)
+                    }
+                }
+                string.string_array_free(rows)
+            }
+            doc.free(d)
+        }
+        spec.it("have their colours as red, green and blue, for a swatch") callback {
+            r, g, b = geom.rgb("#FF8000")
+            spec.assert_true(r == 1.0 && g > 0.501 && g < 0.503 && b == 0.0, "either case")
+            for (i = 0; i < 3; i++) {
+                not_one = ["none", "#ff", "#ggggggg"]
+                r2, g2, b2 = geom.rgb(string.substring(not_one[i], 0, 7))
+                spec.assert_true(r2 + g2 + b2 == 0.0, "black for what is not one")
+            }
+        }
+        spec.it("step a number to the next whole one, from what is typed, within its limits") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            spec.assert_str_eq("${props.stepped(d, 1, "w", "120", 1.0)} ${props.stepped(d, 1, "w", "120", -10.0)}", "121 110", "one more, ten less")
+            spec.assert_str_eq("${props.stepped(d, 1, "x", "43.27", 1.0)} ${props.stepped(d, 1, "x", "43.27", -1.0)} ${props.stepped(d, 1, "x", "43.27", 10.0)}", "44 43 53.27", "to a whole one; ten is ten")
+            spec.assert_str_eq("${props.stepped(d, 1, "width", "1.5", 0.5)} ${props.stepped(d, 1, "width", "1.2", -0.5)} ${props.stepped(d, 1, "width", "0.5", -1.0)}", "2 1 0", "a stroke by halves, down to none")
+            spec.assert_str_eq("${props.stepped(d, 1, "opacity", "0.85", 0.05)} ${props.stepped(d, 1, "opacity", "0.9", 0.25)} ${props.stepped(d, 1, "opacity", "0.1", -0.25)}", "0.9 1 0", "an opacity by twentieths, 0 to 1")
+            v = "0"
+            for (i = 0; i < 20; i++) { v = string.copy(props.stepped(d, 1, "opacity", v, 0.05)) }
+            spec.assert_str_eq(v, "1", "twenty of them are the whole of it")
+            spec.assert_str_eq("${props.stepped(d, 1, "angle", "350", 15.0)} ${props.stepped(d, 1, "angle", "0", -15.0)}", "5 345", "an angle goes round")
+            spec.assert_str_eq("${props.stepped(d, 1, "h", "wide", 1.0)} ${props.stepped(d, 1, "h", "", -1.0)}", "41 39", "from the drawing's, when what is typed is no number")
             doc.free(d)
         }
     }

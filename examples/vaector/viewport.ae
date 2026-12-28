@@ -6,7 +6,7 @@
 // A page point (x, y) is painted at (x * z + dx, y * z + dy), in the
 // canvas's own units; `place` gives z, dx and dy. Zoom 1 fits the whole
 // page on the canvas, centred.
-exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, MIN_ZOOM, MAX_ZOOM)
+exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, clear_of, MIN_ZOOM, MAX_ZOOM)
 
 const MIN_ZOOM: float = 0.25
 const MAX_ZOOM: float = 16.0
@@ -36,6 +36,16 @@ divide(total: int, panel: int, least: int) -> int {
     rest = total - panel
     if rest < least { return least }
     return rest
+}
+
+// How far across a canvas `wide` a panel `panel` wide goes, to leave an
+// object in view that is `w` wide at x: to the left of it or to the right,
+// wherever there is more room, a `gap` from the canvas's edge.
+clear_of(x: float, w: float, wide: float, panel: float, gap: float) -> float {
+    if x > wide - x - w { return gap }
+    at = wide - panel - gap
+    if at < gap { return gap }
+    return at
 }
 
 // The whole page again, in the middle.

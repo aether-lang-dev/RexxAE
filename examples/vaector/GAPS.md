@@ -11,11 +11,11 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
-- [ ] **Snapping on Windows and macOS, and under a finger:** how near feels
-  right, and Command held on macOS (Ctrl elsewhere) letting go of it.
-- [ ] **The handles under a real finger:** 22 pixels across for touch, and
-  turning and sizing with one. Proportions and steps need shift, so not by
-  touch.
+- [ ] **The buttons beside a properties field, on Windows and macOS, and under
+  a finger:** that they stay while pressed, and a touch keyboard coming up
+  with them.
+- [ ] **Snapping on Windows and macOS:** Command held on macOS (Ctrl
+  elsewhere) letting go of it.
 - [ ] **Cut, copy and paste on Windows and macOS:** the keys on the canvas
   (Command on macOS), a text field keeping its own, and SVG text to and
   from another program.
@@ -32,10 +32,9 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   item chosen runs. Paul's, with the system menu bar, canvas keyboard
   focus, a trackpad's pan and pinch, a Retina display and the hand checks:
   the collaborator cannot drive a window there.
-- [ ] **Touch under a real finger, properly.** On Paul's Chromebook
-  (2026-12-26, aether-ui eb17c47) finger actions "superficially appear to
-  work"; the seven checks were not gone through, and the pinch giving up
-  the first finger's drag has not been tried since `drag_cancelled()`.
+- [ ] **Touch, one thing at a time.** On Paul's Chromebook (2026-12-28,
+  after pull request 26) Vaector was "great with fingers". Not reported on
+  apart: a pinch giving up the first finger's drag.
 - [ ] **`make parity` on Windows and Ubuntu 22.04** (no node);
   `make memcheck` on macOS, Windows and CachyOS (no Valgrind that runs);
   `make asan` on Windows (MinGW has no sanitizer).
@@ -66,6 +65,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 - [ ] A picture or plain text pasted from the clipboard: only SVG is.
 - [ ] Flip and mirror.
+- [ ] Proportions kept, and turning by steps, with a finger: both need shift.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
 - [ ] A turned object sized with others, by a different amount each way, is
@@ -83,6 +83,9 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## The window
 
+- [ ] The buttons beside a properties field: held down to go on stepping, and
+  several presses as one step for undo. A colour of one's own is typed.
+- [ ] Properties of several objects at once.
 - [ ] Names and labels edited in the Objects table itself; today the
   properties overlay, a double click away.
 - [ ] A dialog asking about unsaved changes on Open; today it is asked by
@@ -113,6 +116,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Buttons beside a properties field: less and more, choices, colours
 - [x] A command run while something is dragged leaves the drag its undo step
 - [x] Snapping to other objects with guides, and a grid
 - [x] SVG put into the drawing by a script: `paste`

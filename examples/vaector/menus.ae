@@ -8,7 +8,7 @@
 // `arrow:both`, `set:centred`.
 import std.string
 
-exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, for_primary, dash_of, CELL, GAP, setting_of)
+exports(menus, items, label, strip, strip_rows, cell_at, cell_of, hint, for_key, for_primary, palette, dash_of, CELL, GAP, setting_of)
 
 const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
@@ -52,6 +52,18 @@ for_key(key: string, shift: bool) -> string {
     if key == "Down" { return "nudge:0:${step}" }
     if key == "Escape" { return "select-none" }
     return ""
+}
+
+// The colours on the strip, a blank between them; none is the last.
+palette() -> string {
+    cells = string.split(strip(1), " ")
+    out = ""
+    for (i = 0; i < string.string_array_size(cells); i++) {
+        cell = string.string_array_get(cells, i)
+        if string.starts_with(cell, "fill:") == 1 { out = "${out} ${string.substring(cell, 5, string.length(cell))}" }
+    }
+    string.string_array_free(cells)
+    return string.trim(out)
 }
 
 // The dash pattern a dash: command sets.

@@ -5,7 +5,23 @@ import std.math
 import std.string
 
 exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
-    pts_text, colour_ok, norm_angle, bearing)
+    pts_text, colour_ok, norm_angle, bearing, rgb)
+
+// A #rrggbb colour as its red, green and blue, each 0..1; black for
+// anything else.
+rgb(colour: string) -> (float, float, float) {
+    if string.length(colour) != 7 || string.starts_with(colour, "#") != 1 { return 0.0, 0.0, 0.0 }
+    digits = "0123456789abcdef"
+    given = string.to_lower(colour)
+    parts = [0.0, 0.0, 0.0]
+    for (i = 0; i < 3; i++) {
+        hi = string.index_of(digits, string.substring(given, 1 + i * 2, 2 + i * 2))
+        lo = string.index_of(digits, string.substring(given, 2 + i * 2, 3 + i * 2))
+        if hi < 0 || lo < 0 { return 0.0, 0.0, 0.0 }
+        parts[i] = (hi * 16 + lo) / 255.0
+    }
+    return parts[0], parts[1], parts[2]
+}
 
 // Which way (x, y) is from (cx, cy), in degrees clockwise from the right.
 bearing(cx: float, cy: float, x: float, y: float) -> float {

@@ -127,7 +127,9 @@ drags the page about.
 Each gesture, and each command, is one step for undo (100 are kept).
 A script may run while something is being dragged: when it only reads, the
 drag is still one step; when it changes something, the drag so far, the
-command and the rest of the drag are three.
+command and the rest of the drag are three. A script run from the window is one step
+for all it did, even when it fails part-way; it may undo its own commands,
+but nothing from before it. Sent from another process, each command is one.
 
 **With a finger**, on a touch screen, a press, drag and release are what
 they are with a mouse, on the canvas, the icon strip and the Objects

@@ -37,6 +37,16 @@ loading(svg: string) -> string {
     return "${why}|${note}"
 }
 
+// The reader Vaector lends its drawing.
+lend(d: ptr) {
+    doc.set_reader(d) callback |text: string| {
+        into = doc.new()
+        why, _note = svgin.load(into, text)
+        doc.set_fault(into, why)
+        return into
+    }
+}
+
 main() {
     fw = spec.init()
     spec.describe(fw, "writing SVG") {
@@ -144,9 +154,9 @@ main() {
             said(d, "group 1 2")
             said(d, "select 4 5")
             text = svgout.selection(d)
-            x, y, ours = svgin.cut_from(text)
-            spec.assert_true(ours, "Vaector's own")
             from = read(text)
+            x, y, ours = doc.origin(from)
+            spec.assert_true(ours, "Vaector's own")
             spec.assert_str_eq(edit.paste(d, from, x + 20.0, y + 20.0), "", "pasted")
             spec.assert_str_eq(said(d, "count"), "0|9|", "the group, its two members and the connector: 4 more than 5")
             spec.assert_eq(doc.selected_count(d), 2, "the group and the connector are selected, not the members")
@@ -178,12 +188,57 @@ main() {
             empty = doc.new()
             spec.assert_str_eq(edit.paste(d, empty, 0.0, 0.0), "there is nothing in it to paste", "nothing")
             spec.assert_false(doc.can_undo(d), "and no step for undo")
-            x, y, ours = svgin.cut_from("<svg viewBox='5 5 10 10'><rect width='5' height='5'/></svg>")
-            _u = x + y
+            other = read("<svg viewBox='5 5 10 10'><rect width='5' height='5'/></svg>")
+            _x, _y, ours = doc.origin(other)
             spec.assert_false(ours, "another program's SVG is not Vaector's")
-            _v, _w, none_of_it = svgin.cut_from("hello")
-            spec.assert_false(none_of_it, "nor is text")
+            doc.free(other)
             doc.free(empty)
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the paste command") {
+        spec.it("puts SVG a script has back: where it was, or where it says") callback {
+            d = doc.new()
+            lend(d)
+            said(d, "add square 100 100 40")
+            said(d, "add circle 200 100 40")
+            said(d, "connect 1 2")
+            said(d, "select 1 2 3")
+            part = svgout.selection(d)
+            spec.assert_str_eq(said(d, "paste ${part}"), "0|shape-4 shape-5 shape-6|", "RESULT is the new ids")
+            spec.assert_str_eq("${said(d, "get 4")} ${said(d, "get 6 from")}", "0|square 100 100 40| 0|shape-4|", "in the same place, the connector on the copies")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-4 shape-5 shape-6|", "and selected")
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "count")}", "0|| 0|3|", "one step for undo")
+            spec.assert_str_eq(said(d, "PASTE 300 200 ${part}"), "0|shape-4 shape-5 shape-6|", "at a place")
+            spec.assert_str_eq("${said(d, "get 4")} ${said(d, "get 5")}", "0|square 250 200 40| 0|circle 350 200 40|", "the middle of it all is there")
+            doc.free(d)
+        }
+        spec.it("takes any SVG, saying what it left out") callback {
+            d = doc.new()
+            lend(d)
+            svg = "<svg width='40' height='20'>\n<rect id='box' width='40' height='20' fill='red'/>\n<image href='x.png'/></svg>"
+            rc, result, left = command.run(d, "paste ${svg}")
+            spec.assert_str_eq("${rc}|${result}", "0|shape-1", "over several lines")
+            spec.assert_str_eq("${said(d, "get box bounds")}", "0|300 200 40 20|", "in the middle of the page, by its own id")
+            spec.assert_true(string.starts_with(left, "left out: ") == 1, "and what it could not take is said")
+            doc.free(d)
+        }
+        spec.it("refuses what it cannot paste, changing nothing") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "paste <svg/>"), "4||nothing here reads SVG", "with no reader lent")
+            lend(d)
+            usage = "8||paste takes SVG, or X Y and SVG"
+            spec.assert_str_eq(said(d, "paste"), usage, "nothing")
+            spec.assert_str_eq(said(d, "paste hello"), usage, "words")
+            spec.assert_str_eq(said(d, "paste 10 20"), usage, "a place alone")
+            spec.assert_str_eq(said(d, "paste 10 <svg/>"), usage, "half a place")
+            spec.assert_str_eq(said(d, "paste <p>hello</p>"), "4||not an SVG file: it has no <svg>", "not SVG")
+            spec.assert_str_eq(said(d, "paste <svg></svg>"), "4||there is nothing in it to paste", "an empty one")
+            spec.assert_str_eq(said(d, "paste 900 20 <svg><rect width='9' height='9'/></svg>"), "4||the centre must be on the canvas, 0..640 by 0..420", "off the page")
+            huge = string.pad_end("<svg>", 1048577, 120)
+            spec.assert_str_eq(said(d, "paste ${huge}"), "4||paste takes at most 1048576 characters of SVG", "too long")
+            spec.assert_false(doc.can_undo(d), "and there is nothing to undo")
+            spec.assert_eq(doc.count(d), 0, "nor anything there")
             doc.free(d)
         }
     }

@@ -188,6 +188,23 @@ shape-6 shape-1 shape-2 shape-3 shape-4 shape-5" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"
 check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
     "$SVGSEND" do "ADDRESS VAECTOR 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
+check "a script takes the selection as SVG, changes it, and pastes it: in its place, joined, and one step for undo" 0 "shape-7 shape-8 shape-9
+connector shape-9 shape-7
+in its place
+6" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'select 2 3 5'" do "part = SVG('selection')" do "'paste' part" do 'SAY RESULT' \
+        do "'get 8 kind'" do 'k = RESULT' do "'get 8 from'" do 'f = RESULT' do "'get 8 to'" do 'SAY k f RESULT' \
+        do "'bounds 2'" do 'b = RESULT' do "'bounds 9'" do "IF RESULT = b THEN SAY 'in its place'; ELSE SAY b 'and' RESULT" \
+        do "'undo'" do "'count'" do 'SAY RESULT'
+check "and SVG of its own, at a place; what is left out is told in ERRORTEXT" 0 "0 shape-7
+left out
+590 395 20 10
+4 not an SVG file: it has no <svg>" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'paste 600 400 <svg><rect width=\"20\" height=\"10\"/><image href=\"x.png\"/></svg>'" \
+        do 'SAY RC RESULT' do 'SAY LEFT(ERRORTEXT, 8)' do "'bounds 7'" do 'SAY RESULT' do "'undo'" do "'paste <p/>'" do 'SAY RC ERRORTEXT'
+check "recolour.rexx puts an amber copy of the selection below it" 0 "pasted shape-7
+#f59e0b" -- \
+    sh -c "\"$SVGSEND\" do \"ADDRESS VAECTOR 'select 3'\" && \"$SVGSEND\" run \"$SCRIPTS/recolour.rexx\" && \"$SVGSEND\" do \"ADDRESS VAECTOR 'get 7 fill'\" do 'SAY RESULT' do \"'undo'\""
 check "what a script said before an error comes out before the error" 1 "said first
 line 1: SVG takes nothing, or 'selection'" -- \
     "$SVGSEND" do "SAY 'said first'" do "x = SVG('everything')"

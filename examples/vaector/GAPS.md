@@ -62,9 +62,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Editing
 
-- [ ] Cut, copy and paste from a script (a script can take
-  `SVG('selection')`, and has no way to put SVG back), and a picture or
-  plain text pasted from the clipboard: only SVG is.
+- [ ] A picture or plain text pasted from the clipboard: only SVG is.
 - [ ] Flip and mirror.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
@@ -110,6 +108,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] SVG put into the drawing by a script: `paste`
 - [x] Handles on every corner and side and one to turn by, for one object or several
 - [x] Cut, copy and paste, within Vaector and through the clipboard as SVG
 

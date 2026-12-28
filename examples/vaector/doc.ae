@@ -37,6 +37,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
+    set_reader, read_svg, set_fault, read_as, origin, remark,
     add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
     begin, commit, abandon, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
@@ -110,6 +111,13 @@ struct Doc {
     scripts: string  // scripts noted since take_scripts
     narrow: int      // leading spaces note drops, at most
     lenient: bool    // reading a file: take what is there, wherever it is
+    reader: fn       // fills a drawing from SVG text: lent by the application (set_reader)
+    can_read: bool
+    from_x: float    // where on its page a selection Vaector wrote was,
+    from_y: float    // for a drawing read from one (ours)
+    ours: bool
+    remark: string   // what the reader left out
+    fault: string    // or why it could not read it at all
 }
 
 new() -> ptr {
@@ -130,6 +138,12 @@ new() -> ptr {
     d.scripts = ""
     d.narrow = 0
     d.lenient = false
+    d.can_read = false
+    d.from_x = 0.0
+    d.from_y = 0.0
+    d.ours = false
+    d.remark = ""
+    d.fault = ""
     return d
 }
 
@@ -1996,6 +2010,42 @@ renumber(d: *Doc, id: int, lo: int, hi: int, first: int) -> int {
     if id != 0 && at_index >= lo && at_index < hi { return first + (at_index - lo) }
     return id
 }
+
+// Lend the drawing a way to read SVG: cb(text) returns a new drawing of
+// what is in it, or one marked with set_fault. The reader needs AeVG, which
+// nothing here does; without one, a script's paste is refused.
+set_reader(doc: ptr, cb: @keep fn) {
+    d = doc as *Doc
+    d.reader = cb
+    d.can_read = true
+}
+
+// Say why a drawing could not be filled.
+set_fault(doc: ptr, why: string) { (doc as *Doc).fault = string.copy(why) }
+
+// Read SVG text with the drawing's reader: a drawing of what is in it,
+// which the caller frees, and "" or why it could not be read.
+read_svg(doc: ptr, text: string) -> (ptr, string) {
+    d = doc as *Doc
+    if !d.can_read { return new(), "nothing here reads SVG" }
+    ptr out = call(d.reader, text)
+    return out, (out as *Doc).fault
+}
+
+// What reading a drawing's SVG found beside its objects: where on its page
+// it was, when it is a selection Vaector wrote, and what was left out.
+read_as(doc: ptr, x: float, y: float, ours: bool, remark: string) {
+    d = doc as *Doc
+    d.from_x = x
+    d.from_y = y
+    d.ours = ours
+    d.remark = string.copy(remark)
+}
+origin(doc: ptr) -> (float, float, bool) {
+    d = doc as *Doc
+    return d.from_x, d.from_y, d.ours
+}
+remark(doc: ptr) -> string { return (doc as *Doc).remark }
 
 // Take copies of everything in another drawing, (dx, dy) away and in front
 // of what is here, and select them. Groups stay groups and connectors stay

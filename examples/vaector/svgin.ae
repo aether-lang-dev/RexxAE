@@ -40,7 +40,7 @@ import vg.geom.transform
 import vg.grammar.utils
 import vg.geom.bbox
 
-exports(load, is_svg, cut_from)
+exports(load, is_svg)
 
 extern free(p: ptr)
 
@@ -866,17 +866,6 @@ view_box(root: ptr) -> (float, float, float, float, bool) {
     return x, y, w, h, true
 }
 
-// Where on its page a selection Vaector wrote was: its left and top, which
-// load brings to 0, 0. `ours` is false for any other SVG.
-cut_from(svg: string) -> (float, float, bool) {
-    if !is_svg(svg) { return 0.0, 0.0, false }
-    root = parser.parse_svg(svg)
-    ours = parser.node_attr(root, "data-draw") == "1"
-    x, y, _w, _h, boxed = view_box(root)
-    parser.node_free(root)
-    return x, y, ours && boxed
-}
-
 // Replace the drawing with what `svg` holds. Returns (error, note): on an
 // error the drawing is left empty; the note says what the file had that
 // the drawing has no word for, "" when it kept everything.
@@ -891,6 +880,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     // The page is the file's width and height, or its viewBox's, and the
     // viewBox is fitted to it.
     vx, vy, vw, vh, boxed = view_box(root)
+    ours = boxed && parser.node_attr(root, "data-draw") == "1"
     pw = number(root, "width", vw)
     ph = number(root, "height", vh)
     if string.contains(parser.node_attr(root, "width"), "%") == 1 { pw = vw }
@@ -980,6 +970,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
         if note != "" { note = "${note}; " }
         note = "${note}${L.kept} kept whole, not editable inside"
     }
+    doc.read_as(d, vx, vy, ours, note)
     release(base)
     release(top)
     map.map_free(L.ids)

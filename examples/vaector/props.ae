@@ -1,14 +1,15 @@
-// One object's properties as rows to show and edit: what the window's
+// The properties of an object, or of several at once, as rows to show and edit: what the window's
 // properties overlay lists. A row is a key; this file says which keys an
 // object has, what each is called, its value now, whether it can be
 // changed, and changes it. Nothing here knows about windows.
+import std.intarr
 import std.string
 import examples.vaector.doc
 import examples.vaector.geom
 import examples.vaector.menus
 import std.math
 
-exports(keys, label, editable, value, apply, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
+exports(keys, label, editable, value, apply, subjects, shared, common, apply_all, step_all, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
 
 // What a row's field is helped with while it is being edited: buttons that
 // make its number more or less, the few values it may have, or colours.
@@ -156,17 +157,102 @@ stepped(d: ptr, id: int, key: string, typed: string, by: float) -> string {
     return geom.num(to)
 }
 
-// Change a row's value to what was typed, as one step for undo. Returns
-// "" or why not. x and y move the object, w and h resize it; the rest
-// are properties.
+// The selected objects whose properties are shown, without a member of a
+// group that is selected too: the group stands for it. The caller frees it.
+subjects(d: ptr) -> ptr {
+    ids = doc.selection(d)
+    n = 0
+    for (i = 0; i < intarr.intarr_size(ids); i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        up = doc.s_parent(doc.shape(d, id))
+        while up != 0 && !doc.s_selected(doc.shape(d, up)) { up = doc.s_parent(doc.shape(d, up)) }
+        if up == 0 {
+            intarr.intarr_set_raw(ids, n, id)
+            n = n + 1
+        }
+    }
+    out = intarr.intarr_new_raw(n)
+    for (i = 0; i < n; i++) { intarr.intarr_set_raw(out, i, intarr.intarr_get_raw(ids, i)) }
+    intarr.intarr_free(ids)
+    return out
+}
+
+// The rows for these objects: one's own, or of several, the ones every one
+// of them has that can be changed for all alike.
+shared(d: ptr, ids: ptr) -> string {
+    n = intarr.intarr_size(ids)
+    if n == 0 { return "" }
+    first = keys(d, intarr.intarr_get_raw(ids, 0))
+    if n == 1 { return first }
+    out = ""
+    rows = string.split(first, " ")
+    for (i = 0; i < string.string_array_size(rows); i++) {
+        key = string.string_array_get(rows, i)
+        all = editable(key) && key != "name"
+        for (k = 1; all && k < n; k++) { all = has_row(d, intarr.intarr_get_raw(ids, k), key) }
+        if all { out = "${out} ${key}" }
+    }
+    string.string_array_free(rows)
+    return string.trim(out)
+}
+
+has_row(d: ptr, id: int, key: string) -> bool { return string.index_of(" ${keys(d, id)} ", " ${key} ") >= 0 }
+
+// A row's value for these objects, and whether they all have it: "" when
+// they do not.
+common(d: ptr, ids: ptr, key: string) -> (string, bool) {
+    if intarr.intarr_size(ids) == 0 { return "", true }
+    v = value(d, intarr.intarr_get_raw(ids, 0), key)
+    for (i = 1; i < intarr.intarr_size(ids); i++) {
+        if value(d, intarr.intarr_get_raw(ids, i), key) != v { return "", false }
+    }
+    return v, true
+}
+
+// Change a row of every one of these objects to what was typed, as one step
+// for undo, or of none of them when one refuses it. Returns "" or why.
+apply_all(d: ptr, ids: ptr, key: string, typed: string) -> string {
+    doc.begin(d)
+    why = ""
+    for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) { why = change(d, intarr.intarr_get_raw(ids, i), key, typed) }
+    if why != "" { doc.abandon(d) } else { doc.commit(d) }
+    return why
+}
+
+// Make a row's number `by` more. All go to one value, going on from what is
+// typed; when they differ and nothing is typed, each goes on from its own.
+step_all(d: ptr, ids: ptr, key: string, typed: string, by: float) -> string {
+    if intarr.intarr_size(ids) == 0 { return "" }
+    _v, same = common(d, ids, key)
+    if same || string.trim(typed) != "" { return apply_all(d, ids, key, stepped(d, intarr.intarr_get_raw(ids, 0), key, typed, by)) }
+    doc.begin(d)
+    why = ""
+    for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        why = change(d, id, key, stepped(d, id, key, "", by))
+    }
+    if why != "" { doc.abandon(d) } else { doc.commit(d) }
+    return why
+}
+
+// The same for one object.
 apply(d: ptr, id: int, key: string, typed: string) -> string {
+    ids = intarr.intarr_new_raw(1)
+    intarr.intarr_set_raw(ids, 0, id)
+    why = apply_all(d, ids, key, typed)
+    intarr.intarr_free(ids)
+    return why
+}
+
+// Change one object's row to what was typed. Returns "" or why not. x and y
+// move the object, w and h resize it; the rest are properties.
+change(d: ptr, id: int, key: string, typed: string) -> string {
     s = doc.shape(d, id)
     if s == null { return "no ${doc.id_text(id)}" }
     if !editable(key) { return "${label(key)} cannot be changed here" }
-    if string.index_of(" ${keys(d, id)} ", " ${key} ") < 0 { return "a ${doc.s_kind(s)} has no ${label(key)}" }
+    if !has_row(d, id, key) { return "a ${doc.s_kind(s)} has no ${label(key)}" }
     given = string.trim(typed)
     why = ""
-    doc.begin(d)
     if key == "x" || key == "y" || key == "w" || key == "h" {
         n, ok = geom.parse_num(given)
         bx, by, bw, bh = doc.bounds(d, id)
@@ -184,6 +270,5 @@ apply(d: ptr, id: int, key: string, typed: string) -> string {
         no, _understood = doc.set_prop(d, id, key, given)
         why = no
     }
-    doc.commit(d)
     return why
 }

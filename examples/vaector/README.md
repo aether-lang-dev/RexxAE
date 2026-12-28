@@ -148,7 +148,11 @@ whatever else its kind has. Type in a field and press Return to change it;
 a value the drawing refuses is said on the status line. What is typed and
 not entered is taken when the overlay closes or the selection moves on,
 so nothing typed is lost. It follows the
-selection, and shows nothing unless exactly one object is selected.
+selection. With several objects selected it has the rows they all have, but
+for id and what cannot be typed over; one whose values differ is empty and
+says *various*. A value typed or chosen there is given to all of them, and
+a number that differs is stepped from each one's own, as one step for undo;
+when the drawing refuses it for one, none is changed.
 
 Press a field and buttons that help with it come up beside it: less and
 more for a number (`-10 -1 +1 +10` for a place or size, smaller steps for a

@@ -557,6 +557,26 @@ check("and takes one", field("Fill")["text"], "none")
 edit("Id (name)")
 check("a name has none", aid(), [])
 for _ in range(6): do("undo")
+# Several objects at once.
+first_w = field("Width")["text"]
+sun = [m for m in re.findall(r'id="sun" data-kind="circle" cx="([^"]*)" cy="([^"]*)"', file())][0]
+click(float(sun[0]), float(sun[1]), mods=1)
+def said_title():
+    return [w["text"] for w in widgets() if w["type"] == "text" and w["text"].startswith("Properties of")]
+check("with a second object selected the overlay is for both, with the rows they share",
+      (said_title(), field("Id (name)"), field("Corner radius"), field("Fill")["text"], field("Fill").get("placeholder")), (["Properties of 2 objects"], None, None, "", "various"))
+edit("Fill"); press("None")
+svg = file()
+check("a colour chosen is given to both", (field("Fill")["text"], len(re.findall(r'data-kind="(?:square|circle)"[^>]* fill="none"', svg))), ("none", 2))
+do("undo")
+check("in one step for undo", (field("Fill")["text"], 'fill="none"' in re.search(r'<ellipse id="sun"[^>]*>', file()).group(0)), ("", False))
+edit("Centre X"); press("+10")
+moved = re.findall(r'id="sun" data-kind="circle" cx="([^"]*)"', file())[0]
+check("and a number that differs is stepped from each one's own", (float(moved) - float(sun[0]), field("Centre X")["text"], len(aid())), (10, "", 5))
+shot("several-properties")
+do("undo")
+click(600, 400); click(150, 200)
+check("back to one, it is that one's", (said_title(), field("Width")["text"]), (["Properties of shape-1"], first_w))
 do("properties")
 check("closed, it is gone", (field("Centre X"), "Close properties" in buttons()), (None, False))
 

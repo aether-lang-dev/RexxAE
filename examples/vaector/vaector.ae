@@ -154,7 +154,7 @@ struct App {
     popup: int      // the open rectangle of buttons, 0 for none
     popup_of: string
     sheet: int      // the open properties overlay, 0 for none
-    sheet_id: int   // the object it shows
+    sheet_ids: ptr  // the objects it shows, null for none
     sheet_at: int   // the drawing's edit count when it was built
     sheet_on: bool  // whether the overlay is wanted
 }
@@ -619,15 +619,6 @@ flip_setting(app: *App, key: string) -> string {
 
 // ---- the properties overlay -------------------------------------------------
 
-// The object whose properties are shown: the one selected, when just one is.
-sheet_object(app: *App) -> int {
-    if doc.selected_count(app.drawing) != 1 { return 0 }
-    for (i = 0; i < doc.count(app.drawing); i++) {
-        if doc.s_selected(doc.nth(app.drawing, i)) { return doc.s_id(doc.nth(app.drawing, i)) }
-    }
-    return 0
-}
-
 // Take every field of the overlay whose text was changed and not entered
 // with Return, as if it had been: closing the overlay, or selecting
 // something else, does not lose what was typed (a touch keyboard has no
@@ -636,12 +627,14 @@ sheet_object(app: *App) -> int {
 // Returns "" or why the drawing refused one.
 keep_typed(app: *App) -> string {
     why = ""
-    id = app.sheet_id
+    // Objects that are gone since took their typed values with them.
+    there = app.sheet_ids != null
+    for (i = 0; there && i < intarr.intarr_size(app.sheet_ids); i++) { there = doc.has(app.drawing, intarr.intarr_get_raw(app.sheet_ids, i)) }
     for (i = 0; i < list.list_size(app.sheet_keys); i++) {
         now = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, i))
         key, _ke = list.get_string(app.sheet_keys, i)
-        if id != 0 && doc.has(app.drawing, id) && key != null && now != ui.ui_get_s(intarr.intarr_get_raw(app.sheet_shown, i)) {
-            no = props.apply(app.drawing, id, key, now)
+        if there && key != null && now != ui.ui_get_s(intarr.intarr_get_raw(app.sheet_shown, i)) {
+            no = props.apply_all(app.drawing, app.sheet_ids, key, now)
             if no != "" && why == "" { why = no }
         }
     }
@@ -656,7 +649,8 @@ close_sheet(app: *App) {
     if why != "" { app.said = why }
     if app.sheet != 0 && ui.overlay_is_live(app.sheet) == 1 { ui.dismiss_overlay(app.sheet) }
     app.sheet = 0
-    app.sheet_id = 0
+    if app.sheet_ids != null { intarr.intarr_free(app.sheet_ids) }
+    app.sheet_ids = null
 }
 
 // Show a field's row as the drawing has it. One with something typed in it
@@ -666,7 +660,7 @@ show_field(app: *App, at: int, anyway: bool) {
     typed = intarr.intarr_get_raw(app.sheet_typed, at)
     shown = intarr.intarr_get_raw(app.sheet_shown, at)
     if !anyway && ui.ui_get_s(typed) != ui.ui_get_s(shown) { return }
-    now = props.value(app.drawing, app.sheet_id, key)
+    now, _same = props.common(app.drawing, app.sheet_ids, key)
     ui.ui_set_s(shown, now)
     if ui.ui_get_s(typed) != now { ui.ui_set_s(typed, now) }
 }
@@ -677,7 +671,8 @@ renew_sheet(app: *App) {
     for (i = 0; i < list.list_size(app.sheet_keys); i++) { show_field(app, i, false) }
     for (i = 0; i < list.list_size(app.sheet_fixed); i++) {
         key, _ke = list.get_string(app.sheet_fixed, i)
-        ui.set_text(intarr.intarr_get_raw(app.sheet_reads, i) as ui.Widget, props.value(app.drawing, app.sheet_id, key))
+        now, _same = props.common(app.drawing, app.sheet_ids, key)
+        ui.set_text(intarr.intarr_get_raw(app.sheet_reads, i) as ui.Widget, now)
     }
     app.sheet_at = doc.edits(app.drawing)
 }
@@ -686,7 +681,10 @@ renew_sheet(app: *App) {
 // refuses it, what it had.
 set_row(app: *App, at: int, given: string) {
     key, _ke = list.get_string(app.sheet_keys, at)
-    why = props.apply(app.drawing, app.sheet_id, key, given)
+    row_done(app, at, props.apply_all(app.drawing, app.sheet_ids, key, given))
+}
+
+row_done(app: *App, at: int, why: string) {
     show_field(app, at, true)
     acted(app, why)
 }
@@ -694,9 +692,9 @@ set_row(app: *App, at: int, given: string) {
 // One row of the overlay, as two cells of its grid: what it is called,
 // and its value, in a field when it can be typed over. Return in the
 // field changes it, and so do the buttons that come up beside it.
-sheet_row(app: *App, id: int, key: string) {
+sheet_row(app: *App, key: string) {
     ui.text(props.label(key))
-    shown = props.value(app.drawing, id, key)
+    shown, same = props.common(app.drawing, app.sheet_ids, key)
     if !props.editable(key) {
         reads = ui.text(shown)
         list.list_add(app.sheet_fixed, string.copy(key))
@@ -710,7 +708,10 @@ sheet_row(app: *App, id: int, key: string) {
     at = list.list_size(app.sheet_keys) - 1
     intarr.intarr_set_raw(app.sheet_shown, at, ui.ui_state_s(shown))
     intarr.intarr_set_raw(app.sheet_typed, at, typed)
-    field = ui.textfield_bound(props.label(key), typed) {
+    // Empty because they differ, or because there is nothing.
+    blank = props.label(key)
+    if !same { blank = "various" }
+    field = ui.textfield_bound(blank, typed) {
         ui.width(110)
         ui.onsubmit() callback |t: string| { set_row(app, at, t) }
     }
@@ -720,26 +721,42 @@ sheet_row(app: *App, id: int, key: string) {
     }
 }
 
-// Show the overlay for the selected object, as the drawing now has it;
-// take it away when it is not wanted or nothing single is selected. It is
-// built again when another object is selected, or the same one has other
-// rows, but not in the middle of a drag.
+// Whether the overlay is for these objects, with these rows.
+sheet_is_for(app: *App, ids: ptr, rows: string) -> bool {
+    if app.sheet == 0 || app.sheet_ids == null || app.sheet_rows != rows { return false }
+    n = intarr.intarr_size(ids)
+    if intarr.intarr_size(app.sheet_ids) != n { return false }
+    for (i = 0; i < n; i++) {
+        if intarr.intarr_get_raw(ids, i) != intarr.intarr_get_raw(app.sheet_ids, i) { return false }
+    }
+    return true
+}
+
+// Show the overlay for what is selected, as the drawing now has it; take
+// it away when it is not wanted or nothing is selected. It is built again
+// when something else is selected, or the same has other rows, but not in
+// the middle of a drag.
 show_sheet(app: *App) {
-    id = 0
-    if app.sheet_on { id = sheet_object(app) }
-    if id == 0 {
+    if !app.sheet_on || doc.selected_count(app.drawing) == 0 {
         close_sheet(app)
         return
     }
-    rows = props.keys(app.drawing, id)
-    if app.sheet != 0 && app.sheet_id == id && app.sheet_rows == rows {
+    ids = props.subjects(app.drawing)
+    rows = props.shared(app.drawing, ids)
+    if sheet_is_for(app, ids, rows) {
+        intarr.intarr_free(ids)
         if app.sheet_at != doc.edits(app.drawing) { renew_sheet(app) }
         return
     }
-    if pointer.busy(app.pointer) { return }
+    if pointer.busy(app.pointer) {
+        intarr.intarr_free(ids)
+        return
+    }
     close_sheet(app)
-    app.sheet_id = id
+    app.sheet_ids = ids
     app.sheet_rows = string.copy(rows)
+    title = "Properties of ${doc.id_text(intarr.intarr_get_raw(ids, 0))}"
+    if intarr.intarr_size(ids) > 1 { title = "Properties of ${intarr.intarr_size(ids)} objects" }
     keys = string.split(rows, " ")
     card = ui.root_vstack(0) {
         ui.bg_color(0.96, 0.97, 0.99, 1.0)
@@ -747,14 +764,15 @@ show_sheet(app: *App) {
         ui.vstack(4) {
             ui.margin(8, 10, 8, 10)
             ui.hstack(8) {
-                ui.text("Properties of ${doc.id_text(id)}")
+                ui.text(title)
                 ui.spacer()
                 ui.btn("Close properties") callback { perform(app, "properties") }
             }
+            if rows == "" { ui.text("They have no property in common.") }
             // Two rows abreast: name, value, name, value.
             ui.grid(4, 2, 8) {
-                for (i = 0; i < string.string_array_size(keys); i++) {
-                    sheet_row(app, id, string.copy(string.string_array_get(keys, i)))
+                for (i = 0; rows != "" && i < string.string_array_size(keys); i++) {
+                    sheet_row(app, string.copy(string.string_array_get(keys, i)))
                 }
             }
         }
@@ -762,7 +780,7 @@ show_sheet(app: *App) {
     string.string_array_free(keys)
     // Beside the object where there is room, for what is changed to be seen.
     z, dx, _dy = view(app)
-    bx, _by, bw, _bh = doc.bounds(app.drawing, id)
+    bx, _by, bw, _bh = doc.around(app.drawing, ids)
     left = viewport.clear_of(bx * z + dx, bw * z, wide(app), SHEET_W, 8.0)
     app.sheet = ui.overlay(0, card, "top-start", left as int, OVER_TOP)
     app.sheet_at = doc.edits(app.drawing)
@@ -824,7 +842,7 @@ aid_button(app: *App, at: int, key: string, label: string, value: string) {
         if kind == props.STEP {
             by, _ok = geom.parse_num(value)
             typed = ui.ui_get_s(intarr.intarr_get_raw(app.sheet_typed, at))
-            set_row(app, at, props.stepped(app.drawing, app.sheet_id, key, typed, by))
+            row_done(app, at, props.step_all(app.drawing, app.sheet_ids, key, typed, by))
         } else {
             // The field no longer has the keyboard: the canvas does.
             ui.focus(ui.canvas_widget(app.canvas))
@@ -978,7 +996,7 @@ perform(app: *App, cmd: string) {
         // Closing takes what was typed, and says why if it is refused.
         if app.sheet_on { why = keep_typed(app) }
         app.sheet_on = !app.sheet_on
-        if app.sheet_on && sheet_object(app) == 0 { why = "Select one object to see its properties." }
+        if app.sheet_on && doc.selected_count(d) == 0 { why = "Select an object to see its properties." }
     }
     else if cmd == "ids" { why = flip_setting(app, "ids") }
     else if cmd == "zoom-out" { zoom_at(app, 0.8, wide(app) / 2.0, high(app) / 2.0) }
@@ -1452,7 +1470,7 @@ main() {
     app.popup = 0
     app.popup_of = ""
     app.sheet = 0
-    app.sheet_id = 0
+    app.sheet_ids = null
     app.sheet_at = 0
     app.sheet_on = false
     read_settings(app)

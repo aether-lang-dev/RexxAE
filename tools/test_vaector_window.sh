@@ -323,7 +323,7 @@ up_now = popped()
 menu = [m for m in json.loads(get("/menus")) if m["handle"] == up_now["menu"]][0]
 check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 15, 4, 30))
 view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
-check("a setting that is on has its check mark there too", view_menu.get("checked", []), ["Show numbers"])
+check("a setting that is on has its check mark there too", sorted(view_menu.get("checked", [])), ["Line up with other objects", "Show numbers"])
 
 # The settings overlay: a switch a setting, and the menus' three styles.
 do("settings", "Settings...")
@@ -331,7 +331,7 @@ def switch(label):
     return [w for w in widgets() if w["type"] == "toggle" and w["text"] == label][0]
 check("Settings opens an overlay with a switch for each setting and the three styles",
       ([w["text"] for w in widgets() if w["type"] == "toggle" and w["shown"]], [b for b in buttons() if "Menu bar" in b or "Popup menus" in b or "Buttons" in b]),
-      (["Draw shapes from their centre", "Show numbers", "Bigger targets, for touch"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
+      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
 post("/widget/%d/toggle" % switch("Draw shapes from their centre")["id"])
 check("a switch turns its setting over and keeps it", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
@@ -611,6 +611,28 @@ do("undo"); do("undo"); do("undo")
 check("each one step for undo", file() == was, True)
 key("Delete")
 
+# Snapping: to another object, not while Ctrl (Command) is held, and to the
+# grid. The rects are drawn away from everything else on the page.
+def rects():
+    return [tuple(float(v) for v in r) for r in re.findall(r'data-kind="rect" x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"', file())]
+do("set:snap", "Line up with other objects")
+do("tool:rect"); drag(433, 333, 471, 352); drag(503, 373, 541, 392); do("tool:select")
+check("without snapping a shape is drawn where it is dragged", rects()[-2:], [(433, 333, 38, 19), (503, 373, 38, 19)])
+do("set:snap", "Line up with other objects")
+check("and the setting says so", ("snap=yes" in open(settings).read(), "lines up with other objects" in status()), (True, True))
+drag(522, 383, 455, 383)
+check("dragged to within reach of another's edge, a shape lands on it", rects()[-1], (433, 373, 38, 19))
+a, b = at(452, 383), at(455, 386)
+gesture(MAIN, a[0], a[1], b[0] - a[0], b[1] - a[1], mods=8 if toolkit() == "appkit" else 2)
+check("but not with Ctrl held", rects()[-1], (436, 376, 38, 19))
+do("set:grid", "Show a grid, and keep to it")
+drag(455, 386, 520, 386); drag(538, 399, 548, 406)
+shot("grid")
+check("with the grid shown, it lands on that, and is sized to it", rects()[-1], (500, 380, 50, 30), seen=rects())
+do("set:grid", "Show a grid, and keep to it")
+for _ in range(4): do("undo")
+do("undo"); do("undo")
+
 # The pen draws by hand; the hand drags the page.
 do("tool:pen"); drag(40, 380, 140, 340)
 svg = file()
@@ -881,7 +903,7 @@ check("separators and all", (len(arrange["items"]), len(arrange["separators"])),
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
 check("a setting that is on has a check mark on its item, and one that is off has none",
-      sorted(view.get("checked", [])), ["Bigger targets, for touch", "Show numbers", "Use a menu bar"],
+      sorted(view.get("checked", [])), ["Bigger targets, for touch", "Line up with other objects", "Show numbers", "Use a menu bar"],
       seen=view)
 # kept-out.svg was saved with two objects, one of them SVG kept whole.
 check("a file with SVG kept whole opens again as it was saved", status().split(": ")[1].startswith("2 shapes."), True)

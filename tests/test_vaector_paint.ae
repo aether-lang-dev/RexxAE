@@ -21,7 +21,7 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
     off = offscreen.offscreen(640, 420)
     node = offscreen.frame(off)
     paint.backdrop(node, 640.0, 420.0)
-    paint.picture(node, d, zoom, dx, dy, paint.cache_new())
+    paint.picture(node, d, zoom, dx, dy, paint.cache_new(), false)
     if extras {
         paint.selection(node, d, zoom, dx, dy, paint.HANDLE)
         paint.tags(node, d, zoom, dx, dy)
@@ -218,6 +218,26 @@ main() {
             spec.assert_str_eq(seen(off, 250, 210), BLUE, "the square's centre, at twice the size and moved")
             spec.assert_str_eq(seen(off, 100, 100), PAGE, "and not where it would be unzoomed")
             spec.assert_str_eq(seen(off, 20, 200), "226 232 240", "beside the page is the canvas")
+            doc.free(d)
+        }
+        spec.it("rules the grid under the objects when asked, and draws a guide") callback {
+            d = doc.new()
+            command.run(d, "add square 100 100 40")
+            off = offscreen.offscreen(640, 420)
+            node = offscreen.frame(off)
+            paint.picture(node, d, 1.0, 0.5, 0.5, paint.cache_new(), true)
+            paint.guide(node, 300.5, 10.0, 300.5, 60.0)
+            _p = offscreen.pixels(off)
+            spec.assert_true(seen(off, 210, 205) != PAGE, "a line each 10")
+            spec.assert_str_eq(seen(off, 205, 205), PAGE, "and nothing between")
+            spec.assert_true(seen(off, 250, 205) != seen(off, 210, 205), "each fifth is stronger")
+            spec.assert_str_eq(seen(off, 100, 100), BLUE, "an object covers it")
+            spec.assert_str_eq(seen(off, 300, 30), "219 39 119", "the guide")
+            small = offscreen.offscreen(640, 420)
+            node2 = offscreen.frame(small)
+            paint.picture(node2, d, 0.4, 0.5, 0.5, paint.cache_new(), true)
+            _q = offscreen.pixels(small)
+            spec.assert_str_eq("${seen(small, 84, 90)} ${seen(small, 80, 90) != PAGE}", "${PAGE} true", "far out, the stronger lines alone")
             doc.free(d)
         }
         spec.it("frames the selection, with handles to size and turn it") callback {

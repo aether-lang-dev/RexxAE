@@ -87,8 +87,8 @@ main() {
     spec.describe(fw, "settings") {
         spec.it("start as buttons, corner to corner, ids shown, and are written as text") callback {
             s = settings.new()
-            spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")} ${settings.get(s, "touch")} ${settings.get(s, "popups")}", "false false true false true", "as they start")
-            spec.assert_str_eq(settings.text(s), "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=no\npopups=yes\ncentred=no\nids=yes\ntouch=no\n", "as text")
+            spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")} ${settings.get(s, "touch")} ${settings.get(s, "popups")} ${settings.get(s, "snap")} ${settings.get(s, "grid")}", "false false true false true true false", "as they start")
+            spec.assert_str_eq(settings.text(s), "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=no\npopups=yes\ncentred=no\nids=yes\ntouch=no\nsnap=yes\ngrid=no\n", "as text")
             spec.assert_true(settings.set(s, "menu-bar", true), "set one")
             spec.assert_false(settings.set(s, "colour", true), "not one there is not")
             spec.assert_false(settings.get(s, "colour"), "which reads as off")
@@ -102,8 +102,8 @@ main() {
             s = settings.new()
             spec.assert_eq(settings.parse(s, "\n# a comment\n centred = YES \nids=no\nmenu-bar=maybe\ncolour=yes\nnonsense\n"), 3, "three lines it has no use for")
             spec.assert_str_eq("${settings.get(s, "menu-bar")} ${settings.get(s, "centred")} ${settings.get(s, "ids")}", "false true false", "the two good lines taken, the bad one's setting left alone")
-            spec.assert_eq(settings.parse(s, "touch=yes\n"), 0, "the touch setting is one of them")
-            spec.assert_true(settings.get(s, "touch"), "taken")
+            spec.assert_eq(settings.parse(s, "touch=yes\nsnap=no\ngrid=yes\n"), 0, "the newer settings are among them")
+            spec.assert_true(settings.get(s, "touch") && !settings.get(s, "snap") && settings.get(s, "grid"), "taken")
             spec.assert_eq(settings.parse(s, ""), 0, "an empty file changes nothing")
             spec.assert_true(settings.get(s, "centred"), "still set")
             settings.free(s)

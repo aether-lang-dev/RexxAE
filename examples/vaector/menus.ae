@@ -23,7 +23,7 @@ items(menu: string) -> string {
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
     }
-    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:centred set:touch set:menu-bar - settings" }
+    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     return ""
 }
 
@@ -98,6 +98,8 @@ label(cmd: string) -> string {
     if cmd == "zoom-out" { return "Smaller" }
     if cmd == "zoom-in" { return "Larger" }
     if cmd == "fit" { return "Fit the page" }
+    if cmd == "set:snap" { return "Line up with other objects" }
+    if cmd == "set:grid" { return "Show a grid, and keep to it" }
     if cmd == "set:centred" { return "Draw shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "set:touch" { return "Bigger targets, for touch" }

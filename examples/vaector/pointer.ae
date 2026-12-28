@@ -23,6 +23,9 @@
 //   text       a click places a text to be reworded
 //   connect    drag from one object to another: a connector joins them
 //
+// With set_snap, what is moved, sized or drawn, or a point that is dragged,
+// lands on a line with another object or on the grid (snap.ae).
+//
 // Positions are on the page; the window (vaector.ae) converts from its canvas
 // and paints. Nothing here knows about windows.
 import std.floatarr
@@ -31,8 +34,9 @@ import std.math
 import examples.vaector.doc
 import examples.vaector.geom
 import examples.vaector.handles
+import examples.vaector.snap
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, set_even, press, move, release, busy, double,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, set_even, set_snap, guide, press, move, release, busy, double,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING, TURNING)
 
@@ -71,6 +75,9 @@ struct Pointer {
     angle: float    // and the angle it was turned
     turned: float   // how far this drag has turned it so far
     even: bool      // keep a resize's proportions, and turn by steps
+    snapper: ptr    // where a drag lands (snap.ae)
+    held_x: float   // where the press was, when x0, y0 is where a drawing starts
+    held_y: float
     centred: bool   // a shape is drawn from its centre, not from a corner
     toggled: bool   // this press was a shift-click, which only changes the selection
     ink: ptr        // the points of the line being drawn by hand, x and y in turn
@@ -98,6 +105,9 @@ new() -> ptr {
     p.angle = 0.0
     p.turned = 0.0
     p.even = false
+    p.snapper = snap.new()
+    p.held_x = 0.0
+    p.held_y = 0.0
     p.centred = false
     p.toggled = false
     p.ink = floatarr.floatarr_new_raw(INK_MOST * 2)
@@ -110,6 +120,7 @@ new() -> ptr {
 
 free(pointer: ptr) {
     floatarr.floatarr_free((pointer as *Pointer).ink)
+    snap.free((pointer as *Pointer).snapper)
     heap.free(pointer as *Pointer)
 }
 
@@ -142,6 +153,17 @@ set_centred(pointer: ptr, on: bool) { (pointer as *Pointer).centred = on }
 // steps of EVEN_TURN.
 set_even(pointer: ptr, on: bool) { (pointer as *Pointer).even = on }
 
+// Whether a drag lines up with other objects within `reach` page units, and
+// lands on the grid.
+set_snap(pointer: ptr, objects: bool, grid: bool, reach: float) { snap.set((pointer as *Pointer).snapper, objects, grid, reach) }
+
+// What a drag is lined up with, to be drawn: a guide down the page, or
+// across it, as (x0, y0, x1, y1, whether there is one).
+guide(pointer: ptr, down: bool) -> (float, float, float, float, bool) {
+    x0, y0, x1, y1, some = snap.guide((pointer as *Pointer).snapper, down)
+    return x0, y0, x1, y1, some
+}
+
 // Tell the pointer of a press at (x, y) at `now` milliseconds (any clock
 // that only goes forward). Returns whether it is the second of a double
 // tap or double click: within TAP_MS and `reach` of the one before. A
@@ -170,6 +192,7 @@ cancel(pointer: ptr, d: ptr) {
     p.mode = IDLE
     p.toggled = false
     p.tap_at = -1
+    snap.forget(p.snapper)
     doc.abandon(d)
 }
 
@@ -285,6 +308,34 @@ double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
 // starts no drag; a press on nothing leaves the selection as it is.
 press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     p = pointer as *Pointer
+    begin(p, d, x, y, reach, extend)
+    p.held_x = x
+    p.held_y = y
+    if p.mode == MOVING || p.mode == RESIZING { snap.gather(p.snapper, d, false) }
+    if p.mode == MOVING {
+        ids = doc.movable(d)
+        bx, by, _w, _h = doc.around(d, ids)
+        p.left = bx
+        p.top = by
+        intarr.intarr_free(ids)
+    }
+    if p.mode == POINTING {
+        snap.gather(p.snapper, d, false)
+        for (i = 0; i < doc.point_count(doc.shape(d, p.target)); i++) {
+            px, py, _ok = doc.point_at(d, p.target, i)
+            if i != p.which { snap.also(p.snapper, px, py) }
+        }
+    }
+    if p.mode == DRAWING {
+        snap.gather(p.snapper, d, true)
+        dx, dy = snap.edge(p.snapper, x, y, true, true)
+        p.x0 = x + dx
+        p.y0 = y + dy
+    }
+}
+
+// What a press begins.
+begin(p: *Pointer, d: ptr, x: float, y: float, reach: float, extend: bool) {
     p.toggled = false
     p.x0 = x
     p.y0 = y
@@ -377,11 +428,56 @@ evenly(d: ptr) -> bool {
     return kind == "square" || kind == "circle" || kind == "text"
 }
 
+// The size w by h with the edges being dragged moved to where they land.
+// A size kept even goes by the nearer of the two.
+landed(p: *Pointer, even: bool, w: float, h: float) -> (float, float) {
+    // Which way each edge is from what stays put; 0 for one not dragged.
+    sx = handles.across(p.which) * 2.0 - 1.0
+    sy = handles.down(p.which) * 2.0 - 1.0
+    // Something flat has no size to change that way.
+    if w <= 0.0 { sx = 0.0 }
+    if h <= 0.0 { sy = 0.0 }
+    dx, dy = snap.edge(p.snapper, p.left + w * sx, p.top + h * sy, sx != 0.0, sy != 0.0)
+    if even && sx != 0.0 && sy != 0.0 {
+        _x0, _y0, _x1, _y1, beside = snap.guide(p.snapper, true)
+        _x2, _y2, _x3, _y3, level = snap.guide(p.snapper, false)
+        by_width = dx * dx <= dy * dy
+        if beside != level { by_width = beside }
+        sx = keep_if(by_width, sx)
+        sy = keep_if(!by_width, sy)
+        // Again, for the guide of the one it goes by alone.
+        ex, ey = snap.edge(p.snapper, p.left + w * (handles.across(p.which) * 2.0 - 1.0), p.top + h * (handles.down(p.which) * 2.0 - 1.0), sx != 0.0, sy != 0.0)
+        dx = ex
+        dy = ey
+    }
+    nw = w + dx * sx
+    nh = h + dy * sy
+    if nw < doc.MIN_SIZE * 1.0 && nw < w || nh < doc.MIN_SIZE * 1.0 && nh < h {
+        snap.clear(p.snapper)
+        return w, h
+    }
+    if even && sx != 0.0 { return nw, h * nw / w }
+    if even && sy != 0.0 { return w * nh / h, nh }
+    return nw, nh
+}
+
+keep_if(yes: bool, v: float) -> float {
+    if yes { return v }
+    return 0.0
+}
+
 // Size the selection as its handle dragged to (x, y) asks, what is across
 // from the handle staying where it was.
 resize(p: *Pointer, d: ptr, x: float, y: float) {
     dx, dy = geom.rot(x - p.x0, y - p.y0, 0.0, 0.0, 0.0 - p.angle)
-    w, h = handles.resized(p.which, p.even || evenly(d), p.wide, p.high, dx, dy)
+    even = p.even || evenly(d)
+    w, h = handles.resized(p.which, even, p.wide, p.high, dx, dy)
+    snap.clear(p.snapper)
+    if p.angle == 0.0 && snap.on(p.snapper) {
+        nw, nh = landed(p, even, w, h)
+        w = nw
+        h = nh
+    }
     if !handles.lands(d, p.which, p.left, p.top, w, h) { return }
     fx, fy, now_w, now_h, _angle, _some = handles.frame(d)
     sx = 1.0
@@ -415,11 +511,28 @@ move(pointer: ptr, d: ptr, x: float, y: float) {
     // A press and release in one place is a click: it changes nothing.
     if x == p.x && y == p.y { return }
     if p.mode == MOVING {
+        // From where they were at the press, not from the last move, so what
+        // landed somewhere comes away again.
         ids = doc.movable(d)
-        for (i = 0; i < intarr.intarr_size(ids); i++) { doc.move_by(d, intarr.intarr_get_raw(ids, i), x - p.x, y - p.y) }
+        bx, by, w, h = doc.around(d, ids)
+        to_x = p.left + x - p.x0
+        to_y = p.top + y - p.y0
+        if intarr.intarr_size(ids) > 0 {
+            dx, dy = snap.box(p.snapper, to_x, to_y, w, h)
+            if doc.drift(d, ids, to_x + dx - bx, to_y + dy - by) != "" { snap.clear(p.snapper) }
+        }
         intarr.intarr_free(ids)
     }
-    if p.mode == POINTING { doc.set_point(d, p.target, p.which, x, y) }
+    if p.mode == POINTING {
+        dx, dy = snap.edge(p.snapper, x, y, true, true)
+        doc.set_point(d, p.target, p.which, x + dx, y + dy)
+    }
+    if p.mode == DRAWING {
+        dx, dy = snap.edge(p.snapper, x, y, true, true)
+        p.x = x + dx
+        p.y = y + dy
+        return
+    }
     if p.mode == INKING { inked(p, x, y) }
     if p.mode == RESIZING { resize(p, d, x, y) }
     if p.mode == TURNING { turn(p, d, x, y) }
@@ -427,11 +540,9 @@ move(pointer: ptr, d: ptr, x: float, y: float) {
     p.y = y
 }
 
-far(p: *Pointer) -> bool {
-    dx = p.x - p.x0
-    dy = p.y - p.y0
-    return dx > SLOP || dx < 0.0 - SLOP || dy > SLOP || dy < 0.0 - SLOP
-}
+far(p: *Pointer) -> bool { return !small(p.x - p.x0) || !small(p.y - p.y0) }
+
+small(v: float) -> bool { return v <= SLOP && v >= 0.0 - SLOP }
 
 // Select what the band from the press to the pointer touches.
 band_select(p: *Pointer, d: ptr) {
@@ -479,7 +590,7 @@ draw(p: *Pointer, d: ptr) -> (int, string) {
             id, why = doc.add_sized(d, p.tool, p.x, p.y, DEFAULT_SIZE)
             return id, why
         }
-        id, why = doc.add_box(d, p.tool, p.x - DEFAULT_SIZE * 0.75, p.y - DEFAULT_SIZE / 2.0, DEFAULT_SIZE * 1.5, DEFAULT_SIZE)
+        id, why = doc.add_box(d, p.tool, snap.placed(p.snapper, p.x - DEFAULT_SIZE * 0.75), snap.placed(p.snapper, p.y - DEFAULT_SIZE / 2.0), DEFAULT_SIZE * 1.5, DEFAULT_SIZE)
         return id, why
     }
     ax, ay, bx, by = corners(p)
@@ -520,6 +631,20 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
     if p.mode == MOVING || p.mode == RESIZING || p.mode == TURNING || p.mode == POINTING { move(p, d, x, y) }
     p.x = x
     p.y = y
+    if p.mode == DRAWING {
+        // A click places something where it is, or on the grid; a drag is
+        // from where the press landed to where this does.
+        dx, dy = snap.edge(p.snapper, x, y, true, true)
+        if small(x - p.held_x) && small(y - p.held_y) {
+            p.x = snap.placed(p.snapper, x)
+            p.y = snap.placed(p.snapper, y)
+            p.x0 = p.x
+            p.y0 = p.y
+        } else {
+            p.x = x + dx
+            p.y = y + dy
+        }
+    }
     why = ""
     if (p.mode == RESIZING || p.mode == TURNING) && x == p.x0 && y == p.y0 {
         // A click on a handle is for what is under it, when that is
@@ -569,6 +694,7 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         }
     }
     p.mode = IDLE
+    snap.forget(p.snapper)
     doc.commit(d)
     return why
 }

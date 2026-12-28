@@ -49,13 +49,13 @@ main() {
             }
             string.string_array_free(parts)
             spec.assert_str_eq(unnamed, "", "none shows its own command word")
-            spec.assert_eq(count, 82, "5 File, 8 Edit, 15 Arrange, 9 View, 23 and 22 cells")
+            spec.assert_eq(count, 84, "5 File, 8 Edit, 15 Arrange, 11 View, 23 and 22 cells")
             spec.assert_str_eq(menus.menus(), "File Edit Arrange View", "the menus")
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
         }
         spec.it("knows which commands turn a setting over, for their check marks") callback {
-            spec.assert_str_eq("${menus.setting_of("set:centred")} ${menus.setting_of("set:touch")} ${menus.setting_of("set:menu-bar")} ${menus.setting_of("ids")}", "centred touch menu-bar ids", "the View menu's four")
+            spec.assert_str_eq("${menus.setting_of("set:centred")} ${menus.setting_of("set:touch")} ${menus.setting_of("set:menu-bar")} ${menus.setting_of("ids")} ${menus.setting_of("set:snap")} ${menus.setting_of("set:grid")}", "centred touch menu-bar ids snap grid", "the View menu's six")
             spec.assert_str_eq("${menus.setting_of("properties")}|${menus.setting_of("zoom-in")}|${menus.setting_of("tool:select")}|${menus.setting_of("")}", "|||", "and no other")
         }
         spec.it("names the command a key on the canvas means") callback {

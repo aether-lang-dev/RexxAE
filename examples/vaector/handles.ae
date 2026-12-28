@@ -11,7 +11,7 @@ import std.intarr
 import examples.vaector.doc
 import examples.vaector.geom
 
-exports(frame, spot, shown, on, resized, held_still, lands, SIDES, TURN, NONE, PAD)
+exports(frame, spot, shown, on, resized, held_still, lands, across, down, SIDES, TURN, NONE, PAD)
 
 const NONE = -1
 const SIDES = 8            // 0 top left, 1 top, 2 top right ... 7 left
@@ -31,19 +31,9 @@ frame(d: ptr) -> (float, float, float, float, float, bool) {
             return doc.s_x(s), doc.s_y(s), doc.s_w(s), doc.s_h(s), doc.s_angle(s), true
         }
     }
-    x0 = 0.0
-    y0 = 0.0
-    x1 = 0.0
-    y1 = 0.0
-    for (i = 0; i < n; i++) {
-        x, y, w, h = doc.bounds(d, intarr.intarr_get_raw(ids, i))
-        if i == 0 || x < x0 { x0 = x }
-        if i == 0 || y < y0 { y0 = y }
-        if i == 0 || x + w > x1 { x1 = x + w }
-        if i == 0 || y + h > y1 { y1 = y + h }
-    }
+    x, y, w, h = doc.around(d, ids)
     intarr.intarr_free(ids)
-    return x0, y0, x1 - x0, y1 - y0, 0.0, n > 0
+    return x, y, w, h, 0.0, n > 0
 }
 
 // How far across and down a frame a handle is: 0, a half or 1 of each.

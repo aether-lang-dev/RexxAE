@@ -1,0 +1,233 @@
+// Where something being dragged lands: on a line with an edge or middle of
+// another object or of the page, or on the grid. The pointer (pointer.ae)
+// asks here while an object is moved, sized or drawn, or a point dragged,
+// and the painter (paint.ae) draws the grid and the guides. Nothing here
+// changes the drawing or knows about windows.
+//
+// Across the page and down it are settled apart. An object in reach comes
+// before the grid; the grid takes whatever is left, however far.
+import std.floatarr
+import std.math
+import examples.vaector.doc
+
+exports(new, free, set, gather, forget, also, clear, box, edge, guide, on, placed, GRID, GRID_BOLD)
+
+const GRID: float = 10.0   // between the grid's lines, in page units
+const GRID_BOLD = 5        // every so many lines, a stronger one
+
+// The guide along one direction: a line at `at`, from lo to hi.
+struct Line {
+    found: bool
+    by: float      // how far the drag is moved to be on it
+    at: float
+    lo: float
+    hi: float
+}
+
+struct Snapper {
+    objects: bool
+    grid: bool
+    reach: float
+    boxes: ptr     // what there is to line up with: x, y, w, h in turn
+    n: int
+    down: *Line    // a guide down the page (an x shared), and
+    along: *Line   // one across it (a y shared)
+}
+
+line() -> *Line {
+    l = heap.new(Line)
+    wipe(l)
+    return l
+}
+
+wipe(l: *Line) {
+    l.found = false
+    l.by = 0.0
+    l.at = 0.0
+    l.lo = 0.0
+    l.hi = 0.0
+}
+
+new() -> ptr {
+    s = heap.new(Snapper)
+    s.objects = false
+    s.grid = false
+    s.reach = 0.0
+    s.boxes = floatarr.floatarr_new_raw(0)
+    s.n = 0
+    s.down = line()
+    s.along = line()
+    return s
+}
+
+free(snapper: ptr) {
+    s = snapper as *Snapper
+    floatarr.floatarr_free(s.boxes)
+    heap.free(s.down)
+    heap.free(s.along)
+    heap.free(s)
+}
+
+// Line up with other objects within `reach` page units, land on the grid,
+// both or neither.
+set(snapper: ptr, objects: bool, grid: bool, reach: float) {
+    s = snapper as *Snapper
+    s.objects = objects
+    s.grid = grid
+    s.reach = reach
+}
+
+on(snapper: ptr) -> bool {
+    s = snapper as *Snapper
+    return s.objects || s.grid
+}
+
+// Take note of everything to line up with: the page, and each object that
+// is not in the selection, or with `all`, each object. (A group's members
+// stand for it, and connectors follow, so neither is one.) They stay where
+// they are while a gesture lasts, so once at its start does.
+gather(snapper: ptr, d: ptr, all: bool) {
+    s = snapper as *Snapper
+    floatarr.floatarr_free(s.boxes)
+    s.boxes = floatarr.floatarr_new_raw((doc.count(d) + 1) * 4)
+    s.n = 0
+    put(s, 0.0, 0.0, doc.page_w(d), doc.page_h(d))
+    for (i = 0; i < doc.count(d); i++) {
+        o = doc.nth(d, i)
+        if doc.s_kind(o) != "group" && doc.s_kind(o) != "connector" && (all || !going(d, o)) {
+            x, y, w, h = doc.bounds(d, doc.s_id(o))
+            put(s, x, y, w, h)
+        }
+    }
+}
+
+put(s: *Snapper, x: float, y: float, w: float, h: float) {
+    floatarr.floatarr_set_raw(s.boxes, s.n * 4, x)
+    floatarr.floatarr_set_raw(s.boxes, s.n * 4 + 1, y)
+    floatarr.floatarr_set_raw(s.boxes, s.n * 4 + 2, w)
+    floatarr.floatarr_set_raw(s.boxes, s.n * 4 + 3, h)
+    s.n = s.n + 1
+}
+
+// Line up with a point too: another of the line one point of which is dragged.
+also(snapper: ptr, x: float, y: float) {
+    s = snapper as *Snapper
+    more = floatarr.floatarr_new_raw((s.n + 1) * 4)
+    for (i = 0; i < s.n * 4; i++) { floatarr.floatarr_set_raw(more, i, floatarr.floatarr_get_raw(s.boxes, i)) }
+    floatarr.floatarr_free(s.boxes)
+    s.boxes = more
+    put(s, x, y, 0.0, 0.0)
+}
+
+// Whether an object is selected, or in a group that is.
+going(d: ptr, o: ptr) -> bool {
+    at = o
+    while at != null {
+        if doc.s_selected(at) { return true }
+        if doc.s_parent(at) == 0 { return false }
+        at = doc.shape(d, doc.s_parent(at))
+    }
+    return false
+}
+
+// No guides: nothing is being dragged, or it is on none.
+clear(snapper: ptr) {
+    s = snapper as *Snapper
+    wipe(s.down)
+    wipe(s.along)
+}
+
+// The gesture is over: no guides, and nothing to line up with.
+forget(snapper: ptr) {
+    (snapper as *Snapper).n = 0
+    clear(snapper)
+}
+
+far(v: float) -> float {
+    if v < 0.0 { return 0.0 - v }
+    return v
+}
+
+to_grid(v: float) -> float { return math.floor(v / GRID + 0.5) * GRID }
+
+// One direction of where a click places something: on the grid, or as it is.
+placed(snapper: ptr, v: float) -> float {
+    if (snapper as *Snapper).grid { return to_grid(v) }
+    return v
+}
+
+// Take `to` for a place at `from` when it is in reach and nearer than what
+// is found: the guide then runs from lo to hi.
+offer(s: *Snapper, l: *Line, from: float, to: float, lo: float, hi: float) {
+    by = to - from
+    if far(by) > s.reach || (l.found && far(by) >= far(l.by)) { return }
+    l.found = true
+    l.by = by
+    l.at = to
+    l.lo = lo
+    l.hi = hi
+}
+
+// Settle one direction. What is dragged spans a to b that way, and lo to hi
+// the other. As a whole, its edges line up with edges and its middle with
+// middles; as one place (a is b), with either.
+settle(s: *Snapper, l: *Line, down: bool, a: float, b: float, lo: float, hi: float, whole: bool) -> float {
+    wipe(l)
+    along = 1
+    if down { along = 0 }
+    for (i = 0; s.objects && i < s.n; i++) {
+        p = floatarr.floatarr_get_raw(s.boxes, i * 4 + along)
+        size = floatarr.floatarr_get_raw(s.boxes, i * 4 + 2 + along)
+        q = floatarr.floatarr_get_raw(s.boxes, i * 4 + 1 - along)
+        r = q + floatarr.floatarr_get_raw(s.boxes, i * 4 + 3 - along)
+        if lo < q { q = lo }
+        if hi > r { r = hi }
+        offer(s, l, a, p, q, r)
+        offer(s, l, a, p + size, q, r)
+        if whole {
+            offer(s, l, b, p, q, r)
+            offer(s, l, b, p + size, q, r)
+            offer(s, l, (a + b) / 2.0, p + size / 2.0, q, r)
+        } else { offer(s, l, a, p + size / 2.0, q, r) }
+    }
+    if l.found { return l.by }
+    if s.grid { return to_grid(a) - a }
+    return 0.0
+}
+
+// How far to move a box being moved, for it to land on something.
+box(snapper: ptr, x: float, y: float, w: float, h: float) -> (float, float) {
+    s = snapper as *Snapper
+    dx = settle(s, s.down, true, x, x + w, y, y + h, true)
+    dy = settle(s, s.along, false, y, y + h, x, x + w, true)
+    // The guides reach what is moved where it lands, not where it was.
+    if s.down.found { reach_to(s.down, y + dy, y + h + dy) }
+    if s.along.found { reach_to(s.along, x + dx, x + w + dx) }
+    return dx, dy
+}
+
+reach_to(l: *Line, lo: float, hi: float) {
+    if lo < l.lo { l.lo = lo }
+    if hi > l.hi { l.hi = hi }
+}
+
+// How far to move one place, a point or a corner. An edge being dragged is
+// the same with only one direction asked: `across` for its x, `down` for
+// its y.
+edge(snapper: ptr, x: float, y: float, across: bool, down: bool) -> (float, float) {
+    s = snapper as *Snapper
+    dx = 0.0
+    dy = 0.0
+    wipe(s.down)
+    wipe(s.along)
+    if across { dx = settle(s, s.down, true, x, x, y, y, false) }
+    if down { dy = settle(s, s.along, false, y, y, x, x, false) }
+    return dx, dy
+}
+
+// The guide down the page, or across it: (x0, y0, x1, y1, whether there is one).
+guide(snapper: ptr, down: bool) -> (float, float, float, float, bool) {
+    s = snapper as *Snapper
+    if down { return s.down.at, s.down.lo, s.down.at, s.down.hi, s.down.found }
+    return s.along.lo, s.along.at, s.along.hi, s.along.at, s.along.found
+}

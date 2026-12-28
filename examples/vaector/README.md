@@ -65,6 +65,8 @@ in use marked. Either changes them at once.
 |---|---|
 | `menu-bar` | The menus are a menu bar. |
 | `popups` | Without a menu bar, the menus are popup menus; off, they are buttons. On as it starts. |
+| `snap` | What is dragged lines up with other objects and the page. On as it starts. |
+| `grid` | A grid is shown, a line each 10 of the page's units and a stronger one each 50, and what is dragged lands on it. It is no part of the drawing, and is not saved or exported. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
 | `ids` | Each object's number is shown on the canvas. |
 | `touch` | Bigger targets, for a finger: the icon strip and the Objects table's rows are a quarter bigger, and handles are 22 pixels across and caught from as far. The table keeps its box, showing fewer rows, and the window its size. |
@@ -94,6 +96,16 @@ stretch between two points of a line, polyline or polygon puts a point in
 there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
+
+**Snapping.** Something moved lands with an edge on a line with an edge of
+another object or the page, or its middle with a middle, when it is within
+6 of the screen's pixels (16 set for touch); a side being sized, a point
+being dragged, and the corners a shape or line is drawn between line up with
+edges and middles alike. A pink guide shows what with. With the grid on,
+whatever has lined up with nothing lands on the grid. Ctrl held (Command on
+macOS) leaves a drag where the pointer has it. The arrow keys, the pen,
+turning, and sizing a turned object do not snap.
+
 While the canvas has the keyboard, Delete removes the selection, the arrow
 keys nudge it by one (by ten with shift), and Escape selects nothing. The
 wheel pushes the page up and down, and sideways with shift; a pinch, or
@@ -459,6 +471,7 @@ no backend files or flags.
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [handles.ae](handles.ae) | Where the selection's handles are, which one a press is on, and what dragging one does to its size. |
+| [snap.ae](snap.ae) | Where a drag lands: in line with another object, or on the grid. |
 | [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |
 | [pointer.ae](pointer.ae), [edit.ae](edit.ae) | What a press, drag and release do; what commands do to the selection. |
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |

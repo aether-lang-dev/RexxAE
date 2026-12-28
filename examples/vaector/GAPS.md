@@ -11,6 +11,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **Snapping on Windows and macOS, and under a finger:** how near feels
+  right, and Command held on macOS (Ctrl elsewhere) letting go of it.
 - [ ] **The handles under a real finger:** 22 pixels across for touch, and
   turning and sizing with one. Proportions and steps need shift, so not by
   touch.
@@ -68,7 +70,13 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   while one is dragged.
 - [ ] A turned object sized with others, by a different amount each way, is
   sized in its own directions; a true fit would shear it.
-- [ ] Snapping, a grid, guides and rulers.
+- [ ] Guides a person places, and rulers. A grid of another size: it is 10
+  units, a stronger line each 50.
+- [ ] Snapping to equal gaps between objects, and to the angles and middles
+  of a turned one: it goes by the upright box around it.
+- [ ] A script that reads or changes the drawing while something is being
+  dragged takes the drag's step for undo away: a command starts a step of
+  its own.
 - [ ] Locking and hiding objects.
 - [ ] Layers by name. The back-to-front order and groups stand in.
 - [ ] Moving one point of a turned shape keeps its angle; today the turn
@@ -108,6 +116,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Snapping to other objects with guides, and a grid
 - [x] SVG put into the drawing by a script: `paste`
 - [x] Handles on every corner and side and one to turn by, for one object or several
 - [x] Cut, copy and paste, within Vaector and through the clipboard as SVG

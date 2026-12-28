@@ -76,6 +76,7 @@ const CANVAS_H = 420
 const CANVAS_LEAST = 200  // and gives way to the panel beside it down to this
 const STRIP_W = 750      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
+const SNAP_REACH: float = 0.75 // how near something a drag lines up with it, in handles' sides
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
 const OVER_TOP = 145     // where the overlays start: below the strip, at a finger's size too
 const TREE_H = 380       // the Objects table as the window opens; it fills its tab
@@ -182,7 +183,7 @@ open(app: *App) -> (string, string) {
 }
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
-const PREF_KEYS = "centred ids touch" // the settings overlay's switches
+const PREF_KEYS = "snap grid centred ids touch" // the settings overlay's switches
 const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
 // Open: ask for a file and make it the application's. A file that cannot
@@ -313,12 +314,16 @@ zoom_at(app: *App, factor: float, cx: float, cy: float) {
 paint_all(app: *App, node: ptr) {
     z, dx, dy = view(app)
     paint.backdrop(node, wide(app), high(app))
-    paint.picture(node, app.drawing, z, dx, dy, app.cache)
+    paint.picture(node, app.drawing, z, dx, dy, app.cache, settings.get(app.settings, "grid"))
     if settings.get(app.settings, "ids") { paint.tags(node, app.drawing, z, dx, dy) }
     paint.selection(node, app.drawing, z, dx, dy, grip(app))
     mode, x0, y0, x1, y1 = pointer.ghost(app.pointer)
     if mode == pointer.BANDING || mode == pointer.DRAWING { paint.band(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
     if mode == pointer.CONNECTING { paint.thread(node, x0 * z + dx, y0 * z + dy, x1 * z + dx, y1 * z + dy) }
+    for (i = 0; i < 2; i++) {
+        gx0, gy0, gx1, gy1, some = pointer.guide(app.pointer, i == 0)
+        if some { paint.guide(node, gx0 * z + dx, gy0 * z + dy, gx1 * z + dx, gy1 * z + dy) }
+    }
     drawn = pointer.trail(app.pointer)
     paint.trail(node, drawn, z, dx, dy)
     floatarr.floatarr_free(drawn)
@@ -852,6 +857,16 @@ perform(app: *App, cmd: string) {
     else if cmd == "zoom-out" { zoom_at(app, 0.8, wide(app) / 2.0, high(app) / 2.0) }
     else if cmd == "zoom-in" { zoom_at(app, 1.25, wide(app) / 2.0, high(app) / 2.0) }
     else if cmd == "fit" { viewport.fit(app.view) }
+    else if cmd == "set:snap" {
+        why = flip_setting(app, "snap")
+        if why == "" && settings.get(app.settings, "snap") { why = "What is dragged lines up with other objects." }
+        else if why == "" { why = "Nothing is lined up with other objects." }
+    }
+    else if cmd == "set:grid" {
+        why = flip_setting(app, "grid")
+        if why == "" && settings.get(app.settings, "grid") { why = "What is dragged keeps to the grid." }
+        else if why == "" { why = "No grid." }
+    }
     else if cmd == "set:centred" {
         why = flip_setting(app, "centred")
         if why == "" && settings.get(app.settings, "centred") { why = "Shapes are drawn from their centre." }
@@ -904,6 +919,14 @@ grip(app: *App) -> float {
     return paint.HANDLE
 }
 
+// Where the pointer's drags land, as the settings say; nowhere special
+// while Ctrl (Command on macOS) is held.
+snapping(app: *App) {
+    free = primary_held()
+    z, _dx, _dy = view(app)
+    pointer.set_snap(app.pointer, settings.get(app.settings, "snap") && !free, settings.get(app.settings, "grid") && !free, grip(app) * SNAP_REACH / z)
+}
+
 // Give up the gesture under way on the drawing's canvas: what it changed
 // is put back, the rest of it is not the pointer's, and a drawing that was
 // saved when it began is saved still.
@@ -945,6 +968,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
                 return
             }
         }
+        snapping(app)
         // Shift held adds to the selection, or takes from it.
         pointer.press(app.pointer, d, x, y, grip(app) / z, ui.modifiers() % 2 == 1)
         // A drag is painted by the scene's frame loop, not once per event.
@@ -980,6 +1004,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
     }
     x, y = on_page(app, app.press_x + ox, app.press_y + oy)
     pointer.set_even(app.pointer, ui.modifiers() % 2 == 1)
+    snapping(app)
     if phase == 1 {
         if pointer.busy(app.pointer) { pointer.move(app.pointer, d, x, y) }
         return

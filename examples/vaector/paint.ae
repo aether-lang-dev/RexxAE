@@ -14,9 +14,10 @@ import vg
 import examples.vaector.doc
 import examples.vaector.geom
 import examples.vaector.handles
+import examples.vaector.snap
 import examples.vaector.svgout
 
-exports(picture, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
+exports(picture, guide, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
 
 const HANDLE: float = 8.0   // the side of a selection's resize handle, in canvas pixels
 const KAPPA: float = 0.5522847498
@@ -244,9 +245,36 @@ view(zoom: float, dx: float, dy: float) -> *View {
     return v
 }
 
-// The page and every object on it, back to front. `cache` is the
-// application's, from cache_new.
-picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr) {
+// The grid on the page (snap.ae's), its stronger lines alone when the
+// others would be too close to tell apart.
+ruled(node: ptr, d: ptr, v: *View) {
+    if snap.GRID * v.zoom >= 5.0 { rules(node, d, v, 1, "#e8ebe9") }
+    rules(node, d, v, snap.GRID_BOLD, "#cdd5df")
+}
+
+// Every nth of the grid's lines, as one path.
+rules(node: ptr, d: ptr, v: *View, every: int, colour: string) {
+    w = doc.page_w(d)
+    h = doc.page_h(d)
+    step = snap.GRID * every
+    path = ""
+    for (x = step; x < w; x = x + step) { path = "${path}M ${x * v.zoom + v.dx} ${v.dy} L ${x * v.zoom + v.dx} ${h * v.zoom + v.dy} " }
+    for (y = step; y < h; y = y + step) { path = "${path}M ${v.dx} ${y * v.zoom + v.dy} L ${w * v.zoom + v.dx} ${y * v.zoom + v.dy} " }
+    if path == "" { return }
+    e = vg.path(node, path)
+    vg.fill(e, "none")
+    vg.stroke(e, colour, 1.0)
+}
+
+// A line showing what a drag has lined up with, in canvas pixels.
+guide(node: ptr, x0: float, y0: float, x1: float, y1: float) {
+    l = vg.line(node, x0, y0, x1, y1)
+    vg.stroke(l, "#db2777", 1.0)
+}
+
+// The page and every object on it, back to front, with the grid between
+// them when `grid`. `cache` is the application's, from cache_new.
+picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, grid: bool) {
     v = view(zoom, dx, dy)
     page = vg.rect(node, dx, dy, doc.page_w(d) * zoom, doc.page_h(d) * zoom)
     vg.fill(page, "#fbfbf8")
@@ -257,6 +285,7 @@ picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr) {
     edge = vg.rect(node, dx + 0.5, dy + 0.5, doc.page_w(d) * zoom - 1.0, doc.page_h(d) * zoom - 1.0)
     vg.fill(edge, "none")
     vg.stroke(edge, "#cbd5e1", 1.0)
+    if grid { ruled(node, d, v) }
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
         if doc.s_kind(s) == "svg" { kept(node, s, v, cache) }

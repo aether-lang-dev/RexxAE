@@ -10,7 +10,8 @@
 //                it, or turn it; set_even keeps its proportions, or turns it by
 //                steps of EVEN_TURN
 //              on an object: select it (its group, when it is in one) and move it;
-//                with shift, add it to the selection or take it out
+//                with `extend`, add it to the selection and move them all, or,
+//                let go where it was pressed, take a selected one out
 //              on nothing: a band; what it touches is selected on release
 //                (added to the selection, with shift)
 //   a box kind (square circle triangle diamond rect ellipse)
@@ -79,7 +80,8 @@ struct Pointer {
     held_x: float   // where the press was, when x0, y0 is where a drawing starts
     held_y: float
     centred: bool   // a shape is drawn from its centre, not from a corner
-    toggled: bool   // this press was a shift-click, which only changes the selection
+    extending: bool // this press adds to the selection, or takes from it
+    leaving: int    // the selected object it takes out if it moves nothing, 0 for none
     ink: ptr        // the points of the line being drawn by hand, x and y in turn
     ink_n: int      // how many numbers of it are filled
     tap_at: int     // when the last press was, in milliseconds; -1 for none to pair with
@@ -109,7 +111,8 @@ new() -> ptr {
     p.held_x = 0.0
     p.held_y = 0.0
     p.centred = false
-    p.toggled = false
+    p.extending = false
+    p.leaving = 0
     p.ink = floatarr.floatarr_new_raw(INK_MOST * 2)
     p.ink_n = 0
     p.tap_at = -1
@@ -190,7 +193,8 @@ tapped(pointer: ptr, now: int, x: float, y: float, reach: float) -> bool {
 cancel(pointer: ptr, d: ptr) {
     p = pointer as *Pointer
     p.mode = IDLE
-    p.toggled = false
+    p.extending = false
+    p.leaving = 0
     p.tap_at = -1
     snap.forget(p.snapper)
     doc.abandon(d)
@@ -306,9 +310,10 @@ double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
 }
 
 // The button went down at (x, y). `reach` is how far from the handle's
-// centre still counts as on it, in page units. With `extend` (shift held)
-// a press on an object adds it to the selection, or takes it out, and
-// starts no drag; a press on nothing leaves the selection as it is.
+// centre still counts as on it, in page units. With `extend` (shift held,
+// or its button on) a press on an object adds it to the selection, and a
+// drag from there moves them all; one that is selected is taken out if it
+// is let go without a drag. A press on nothing leaves the selection as it is.
 press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
     p = pointer as *Pointer
     begin(p, d, x, y, reach, extend)
@@ -339,7 +344,8 @@ press(pointer: ptr, d: ptr, x: float, y: float, reach: float, extend: bool) {
 
 // What a press begins.
 begin(p: *Pointer, d: ptr, x: float, y: float, reach: float, extend: bool) {
-    p.toggled = false
+    p.extending = extend
+    p.leaving = 0
     p.x0 = x
     p.y0 = y
     p.x = x
@@ -406,14 +412,13 @@ begin(p: *Pointer, d: ptr, x: float, y: float, reach: float, extend: bool) {
         return
     }
     hit = doc.shape_at(d, x, y)
-    if hit != 0 && extend {
-        doc.select_toggle(d, doc.top_of(d, hit))
-        p.toggled = true
-        return
-    }
     if hit != 0 {
         top = doc.top_of(d, hit)
-        if !doc.s_selected(doc.shape(d, top)) { doc.select_only(d, top) }
+        if doc.s_selected(doc.shape(d, top)) {
+            if extend { p.leaving = top }
+        }
+        else if extend { doc.select_add(d, top) }
+        else { doc.select_only(d, top) }
         p.mode = MOVING
         return
     }
@@ -626,9 +631,13 @@ draw(p: *Pointer, d: ptr) -> (int, string) {
 // the gesture made nothing.
 release(pointer: ptr, d: ptr, x: float, y: float) -> string {
     p = pointer as *Pointer
-    if p.toggled {
-        p.toggled = false
-        doc.commit(d)
+    if p.leaving != 0 && small(x - p.held_x) && small(y - p.held_y) {
+        // Let go where it was pressed, but for a finger's tremble.
+        doc.abandon(d)
+        doc.select_toggle(d, p.leaving)
+        p.leaving = 0
+        p.mode = IDLE
+        snap.forget(p.snapper)
         return ""
     }
     if p.mode == MOVING || p.mode == RESIZING || p.mode == TURNING || p.mode == POINTING { move(p, d, x, y) }
@@ -653,7 +662,8 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
         // A click on a handle is for what is under it, when that is
         // something else.
         hit = doc.shape_at(d, x, y)
-        if hit != 0 && !doc.s_selected(doc.shape(d, doc.top_of(d, hit))) { doc.select_only(d, doc.top_of(d, hit)) }
+        if hit != 0 && p.extending { doc.select_toggle(d, doc.top_of(d, hit)) }
+        else if hit != 0 && !doc.s_selected(doc.shape(d, doc.top_of(d, hit))) { doc.select_only(d, doc.top_of(d, hit)) }
     }
     if p.mode == BANDING && far(p) { band_select(p, d) }
     if p.mode == DRAWING {

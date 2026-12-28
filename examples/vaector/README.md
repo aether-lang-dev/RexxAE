@@ -41,7 +41,7 @@ the status line names the cell the pointer is over.
 | Tools and the selection | Select, hand; square, circle, triangle, diamond, rect, ellipse; line, pen, text, connect. Then undo, redo; delete, duplicate; to the front, forward, backward, to the back; group, ungroup; properties. |
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. Last, Select several (below). |
 
-**The menus**, File, Edit, Arrange and View, hold what a menu classically
+**The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export; undo, redo, cut,
 copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
 spreading, turning; properties, numbers on or off, zoom, and the settings.
@@ -324,7 +324,8 @@ text, and the file stays the application's. A script is cancelled after 200000 s
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
 - [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
 - [cycle.rexx](scripts/cycle.rexx) draws a circle of arrows, each pointing
-  into the notch of the next, as many as there are shades at its top;
+  into the notch of the next: how many, between which two shades, with what
+  words and which way round is asked for (below);
 - [recolour.rexx](scripts/recolour.rexx) takes the selection as SVG, changes
   its fills as text and pastes the result below;
 - [scarlet.rexx](scripts/scarlet.rexx) turns every fill near pure red
@@ -333,9 +334,42 @@ text, and the file stays the application's. A script is cancelled after 200000 s
   where it draws the line: red 192 or more, green and blue 80 or less), and
   says how many it changed.
 
+## What a script asks for
+
+A line of a script that sets a name to a plain value may say, in a comment
+beside it, what the value is for:
+
+```rexx
+steps = 5          /* ask whole 1 to 24: How many arrows */
+first = '#e7e8e9'  /* ask colour: First shade */
+labels = ''        /* ask text: Words, with commas between */
+way = 'clockwise'  /* ask clockwise or anticlockwise: Which way */
+```
+
+`ask` takes `whole` or `number` (each perhaps with `A to B`), `colour`
+(`#rrggbb`), `text`, or words with `or` between them; what follows the colon
+is what the form says. Vaector's window shows a form before it runs such a
+script: a field each, in the script's order, with the buttons beside it that
+the properties have, then **Run** and **Cancel**. An answer that will not do
+is said in the form. The answers take the place of the values in those lines
+of the text that is run, always as a number or a quoted string, so nothing
+typed is run as Rexx; the file is not changed.
+
+To Rexx they are comments, so the script runs anywhere with the values it
+has: with `--headless`, sent from another process, or on another Rexx. An
+`ask` beside anything but a name and a plain value, or of a kind there is
+not, is said with its line and the script is not run from the window. At
+most 12 things are asked for. [ask.ae](ask.ae) reads them and knows nothing
+of windows.
+
 ## Three ways to run a script
 
-- **In the window.** `./build/vaector/vaector shapes.txt examples/vaector/scripts/row.rexx`
+- **In the window.** The Scripts menu has the samples that neither clear the
+  drawing nor save it, **Run a script...** for any other, and **Run it
+  again**, which asks again with the last answers. A sample is looked for in
+  `scripts` in Vaector's own folder (where its settings are), beside the
+  program, and in the sources. Or, as it starts:
+  `./build/vaector/vaector shapes.txt examples/vaector/scripts/row.rexx`
   runs the script once the window is up. What it says goes to stdout and the
   status line.
 - **Sent from another process.** Vaector listens on 127.0.0.1 at
@@ -494,6 +528,7 @@ no backend files or flags.
 | [vaector.ae](vaector.ae) | The application: the window, every command carried out, the file, the settings file, the in-app script and the remote listener's turn every 20 ms. |
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
+| [ask.ae](ask.ae) | What a script's comments ask for, and the script with the answers in it. |
 | [handles.ae](handles.ae) | Where the selection's handles are, which one a press is on, and what dragging one does to its size. |
 | [snap.ae](snap.ae) | Where a drag lands: in line with another object, or on the grid. |
 | [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |

@@ -14,7 +14,7 @@ const CELL: float = 30.0   // an icon's cell on the strip, square
 const GAP: float = 10.0    // between groups of cells
 
 // The menus, in order.
-menus() -> string { return "File Edit Arrange View" }
+menus() -> string { return "File Edit Arrange View Scripts" }
 
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
@@ -24,6 +24,8 @@ items(menu: string) -> string {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
     }
     if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
+    // The samples that neither clear the drawing nor save it.
+    if menu == "Scripts" { return "script:cycle script:row script:recolour script:scarlet script:report - run-script run-again" }
     return ""
 }
 
@@ -80,6 +82,13 @@ label(cmd: string) -> string {
     if cmd == "save" { return "Save" }
     if cmd == "save-as" { return "Save as..." }
     if cmd == "export" { return "Export selection..." }
+    if cmd == "script:cycle" { return "Circle of arrows..." }
+    if cmd == "script:row" { return "Row of triangles" }
+    if cmd == "script:recolour" { return "Amber copy of the selection" }
+    if cmd == "script:scarlet" { return "Turn near reds scarlet" }
+    if cmd == "script:report" { return "Count the shapes" }
+    if cmd == "run-script" { return "Run a script..." }
+    if cmd == "run-again" { return "Run it again" }
     if cmd == "undo" { return "Undo" }
     if cmd == "redo" { return "Redo" }
     if cmd == "delete" { return "Delete" }

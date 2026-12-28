@@ -7,7 +7,6 @@ import std.string
 import examples.vaector.doc
 import examples.vaector.geom
 import examples.vaector.menus
-import std.math
 
 exports(keys, label, editable, value, apply, subjects, shared, common, apply_all, step_all, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
 
@@ -141,15 +140,10 @@ stepped(d: ptr, id: int, key: string, typed: string, by: float) -> string {
         now, _ok = geom.parse_num(value(d, id, key))
         v = now
     }
-    size = by
-    if size < 0.0 { size = 0.0 - size }
     fine = 1.0
     if key == "width" { fine = 0.5 }
     if key == "opacity" { fine = 0.05 }
-    to = v + by
-    // A hair either way, for a number that is a whole step but for rounding.
-    if size == fine && by > 0.0 { to = (math.floor(v / fine + 0.001) + 1.0) * fine }
-    if size == fine && by < 0.0 { to = (math.ceil(v / fine - 0.001) - 1.0) * fine }
+    to = geom.step(v, by, fine)
     if key == "angle" { return geom.num(geom.norm_angle(to)) }
     least, most = limits(key)
     if to < least { to = least }

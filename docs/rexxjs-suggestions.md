@@ -200,6 +200,34 @@ comments as blanks there. Pinned: `pipe_in_if_condition`,
 `pipe_call_blank_arguments`, `pipe_comment_line`, `pipe_trailing_comment`
 (and `pipe_in_say`, item 2).
 
+### 14. A parenthesis after another term, outside an assignment
+
+```rexx
+a = 6
+LET r = a (a + 4)
+SAY r                  /* both: 6 10 */
+SAY a (a + 4)          /* classic and RexxAE: 6 10; RexxJS: 6 (a + 4) */
+IF a (1) = '6 1' THEN SAY 'yes'       /* RexxAE: yes; RexxJS: nothing */
+LET r = (1 + 2)(3 + 4)
+SAY r                  /* classic and RexxAE: 37; RexxJS: (1 + 2)(3 + 4) */
+```
+
+Two terms with a blank between them are joined with one, and a
+parenthesized expression is a term. RexxJS joins them in an assignment, but
+`SAY` prints the parenthesis as text and a condition sends `A(1)` to the
+default ADDRESS environment. It is
+part of item 2 (`SAY` does not evaluate operators), and worth its own test:
+`'move' id (x + 10)` is how a command is most often built. Give `SAY` and
+conditions the expression parser assignments use, and let two parentheses
+abut as a string and one do (`'a'(1+2)` is `a3`).
+
+RexxAE took any name before a parenthesis for a function until 2026-12-28.
+Now, after a blank, only a builtin or a label of the program is called
+(`LENGTH ('abc')` is 3 in both), and anything else is joined. Pinned:
+`join_parenthesis_in_say`, `join_parenthesis_in_condition`,
+`join_parentheses_abutted`; the assignments are parity
+(`tests/join_cases.json`).
+
 ## What RexxJS could take from RexxAE
 
 - **Internal routines as functions** (classic Rexx, TRL 4.3): `f(x)` in an

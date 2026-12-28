@@ -396,25 +396,18 @@ paste_in(app: *App) -> string {
     text = ui.clipboard_read()
     if string.trim(text) == "" { return "there is nothing on the clipboard to paste" }
     if !svgin.is_svg(text) { return "what is on the clipboard is not SVG" }
-    from = doc.new()
-    why, note = svgin.load(from, text)
+    from, no = doc.read_svg(app.drawing, text)
+    why = no
     if why == "" {
         same = plain_text(text)
         if same != app.clip {
             app.clip = string.copy(same)
             app.clip_steps = 1
         }
-        x, y, ours = svgin.cut_from(text)
-        ex, ey, ew, eh = doc.extent(from)
-        dx = doc.page_w(app.drawing) / 2.0 - ex - ew / 2.0
-        dy = doc.page_h(app.drawing) / 2.0 - ey - eh / 2.0
-        if ours {
-            dx = x + app.clip_steps * 20.0
-            dy = y + app.clip_steps * 20.0
-        }
+        dx, dy = edit.home(app.drawing, from, app.clip_steps * 20.0)
         why = edit.paste(app.drawing, from, dx, dy)
         app.clip_steps = app.clip_steps + 1
-        if why == "" && note != "" { why = "Pasted: ${note}." }
+        if why == "" && doc.remark(from) != "" { why = "Pasted: ${doc.remark(from)}." }
     } else { why = "what is on the clipboard is ${why}" }
     doc.free(from)
     return why
@@ -1233,6 +1226,12 @@ main() {
 
     app = heap.new(App)
     app.drawing = doc.new()
+    doc.set_reader(app.drawing) callback |text: string| {
+        read = doc.new()
+        why, _note = svgin.load(read, text)
+        doc.set_fault(read, why)
+        return read
+    }
     app.pointer = pointer.new()
     app.file = file
     app.scene = null

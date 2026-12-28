@@ -5,7 +5,7 @@
 import std.intarr
 import examples.vaector.doc
 
-exports(delete, duplicate, paste, landing, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
@@ -51,14 +51,28 @@ landing(d: ptr, x: float, y: float, w: float, h: float, dx: float, dy: float) ->
     return doc.page_w(d) / 2.0 - x - w / 2.0, doc.page_h(d) / 2.0 - y - h / 2.0
 }
 
+// How far to move what was read from SVG to put it in this drawing: a
+// selection Vaector wrote, `off` down and right of where it was; any other
+// SVG, to the middle of the page.
+home(d: ptr, from: ptr, off: float) -> (float, float) {
+    x, y, w, h = doc.extent(from)
+    dx = doc.page_w(d) / 2.0 - x - w / 2.0
+    dy = doc.page_h(d) / 2.0 - y - h / 2.0
+    ox, oy, ours = doc.origin(from)
+    if ours {
+        dx = ox + off
+        dy = oy + off
+    }
+    ax, ay = landing(d, x, y, w, h, dx, dy)
+    return ax, ay
+}
+
 // Put everything in the drawing `from` into this one, (dx, dy) away, in
 // front and selected.
 paste(d: ptr, from: ptr, dx: float, dy: float) -> string {
     if doc.count(from) == 0 { return "there is nothing in it to paste" }
-    x, y, w, h = doc.extent(from)
-    ax, ay = landing(d, x, y, w, h, dx, dy)
     doc.begin(d)
-    doc.absorb(d, from, ax, ay)
+    doc.absorb(d, from, dx, dy)
     doc.commit(d)
     return ""
 }

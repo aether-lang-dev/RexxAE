@@ -168,6 +168,10 @@ for name, source, output in json.loads(Path(__file__).with_name('each_cases.json
 for name, source, output in json.loads(Path(__file__).with_name('pipe_cases.json').read_text()):
     CASES.append(('pipe_' + name, source, output, [], 0))
 
+# A parenthesis after another term: joined to it, or a call's.
+for name, source, output in json.loads(Path(__file__).with_name('join_cases.json').read_text()):
+    CASES.append(('join_' + name, source, output, [], 0))
+
 for row in json.loads(Path(__file__).with_name('reference_migration.json').read_text()):
     CASES.append(('migration_' + row['name'], row['source'], row['latest_output'], row.get('latest_commands', []), 0))
 

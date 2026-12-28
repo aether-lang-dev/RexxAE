@@ -336,7 +336,10 @@ this boundary and OS containment of a memory-safety failure (for that, the
 
 Supported now:
 
-- Assignments, arithmetic, signs, parentheses and concatenation.
+- Assignments, arithmetic, signs, parentheses and concatenation. `f(x)` is a
+  call; after a blank, `f (x)` is one only when `f` is a builtin or a label of
+  the program, and otherwise joins the two (`'move' id (x + 10)`). A host's
+  function needs its parenthesis straight after its name, and says so.
 - Script-derived compound tails, nested property assignment, uppercase unset
   symbols, zero-based array reads and literal host property access.
 - PARSE VAR word/literal-delimiter templates and explicit PARSE VALUE
@@ -455,17 +458,17 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 584 native
+**Totals.** On the supported core compiler, `make test` runs 589 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
 20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
-compares 636 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
+compares 649 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Thirty-six documented differences are pinned in
+Thirty-nine documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: thirty compatibility differences, most of
+separately, not counted as parity: thirty-three compatibility differences, most of
 them suspected RexxJS bugs listed in
 [rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and six RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
@@ -480,11 +483,11 @@ prebuilt runtime. On 0.1039.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run elsewhere, where 0.1034.0
 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 155 specs (59 for the drawing
+**Examples.** `make remote-test` runs Vaector's 158 specs (59 for the drawing
 and its commands, 28 for the pointer, 17 for pictures, settings, the view,
-properties and the Objects table's rows, 31 for SVG, 12 for the painted
+properties and the Objects table's rows, 34 for SVG, 12 for the painted
 pixels, 8 for the commands, icons and tree-table as painted), 18 remote
-session and protocol specs, and 70 process checks with Vaector headless;
+session and protocol specs, and 73 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
 driver, 145 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and

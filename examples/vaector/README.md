@@ -247,6 +247,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
+| `'paste' part`, `'paste 300 200' part`, `'paste <svg>...</svg>'` | The objects in SVG text put into the drawing, in front and selected: what `SVG('selection')` gave goes back where it was, other SVG in the middle of the page, and with X Y the middle of it goes there. `RESULT` is the new ids; `ERRORTEXT`, with `RC` 0, says what was left out. An id is kept when no object has it. |
 | `'front 3'`, `'back 3'`, `'forward 3'`, `'backward 3'` | Its place back to front: all the way, or past one neighbour. A group's member moves among the members. |
 | `'place 3 behind 5'`, `'place 3 above 5'`, `'place 3 into 7'` | Next to another object, joining its group if it is in one; or into a group, in front of its members. A group left with no member goes. |
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
@@ -278,16 +279,18 @@ SVG says otherwise; a square's, circle's, triangle's or diamond's one size
 is 4..400, other widths and heights 1..4000. Everything else a script can
 call is a RexxAE builtin. The engine library has no file, network or
 process access, so a script reaches the outside only through the
-environment and the functions above: `SVG()` hands it text, and the file
-stays the application's. A script is cancelled after 200000 steps or
+environment and the functions above: `SVG()` hands it text, `paste` takes
+text, and the file stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has five:
+[scripts/](scripts) has six:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
 - [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
+- [recolour.rexx](scripts/recolour.rexx) takes the selection as SVG, changes
+  its fills as text and pastes the result below;
 - [scarlet.rexx](scripts/scarlet.rexx) turns every fill near pure red
   scarlet in one pipe, `SHAPES() |> ARRAY_FILTER(NEAR_RED) |> ARRAY_MAP(SCARLET)`,
   with internal routines as the filter and the painter (its comment says

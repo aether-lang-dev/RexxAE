@@ -26,6 +26,9 @@
 //   get SHAPE PROPERTY          one property; also kind x y w h size bounds z parent from to points d
 //   delete SHAPE
 //   duplicate SHAPE [DX DY]     RESULT is the copy's id
+//   paste [X Y] SVG             the objects in SVG text, such as SVG('selection')
+//                               gave: where they were, or their middle at X Y.
+//                               RESULT is their ids, and they are selected
 //   front|back|forward|backward SHAPE      its place back to front
 //   place SHAPE behind|above|into SHAPE    next to another, or into a group
 //   group SHAPE SHAPE ...       RESULT is the group's id
@@ -53,12 +56,13 @@ import std.floatarr
 import std.intarr
 import std.string
 import examples.vaector.doc
+import examples.vaector.edit
 import examples.vaector.geom
 
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
+    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -392,6 +396,55 @@ on_shapes(d: ptr, verb: string, text: string) -> (int, string, string) {
     return rc, result, why
 }
 
+const PASTE_MOST = 1048576 // characters of SVG
+
+// paste [X Y] SVG. The words of a long SVG are not counted: only what is
+// before it is looked at.
+paste(d: ptr, text: string) -> (int, string, string) {
+    svg = rest(text, 1)
+    placed = svg != "" && string.starts_with(svg, "<") == 0
+    x = 0.0
+    y = 0.0
+    if placed {
+        px, xok = geom.parse_num(word(text, 1))
+        py, yok = geom.parse_num(word(text, 2))
+        svg = rest(text, 3)
+        if !xok || !yok { return 8, "", "paste takes SVG, or X Y and SVG" }
+        x = px
+        y = py
+    }
+    if string.starts_with(svg, "<") == 0 { return 8, "", "paste takes SVG, or X Y and SVG" }
+    if string.length(svg) > PASTE_MOST { return 4, "", "paste takes at most ${PASTE_MOST} characters of SVG" }
+    if placed && (x < 0.0 || y < 0.0 || x > doc.page_w(d) || y > doc.page_h(d)) {
+        return 4, "", "the centre must be on the canvas, 0..${geom.num(doc.page_w(d))} by 0..${geom.num(doc.page_h(d))}"
+    }
+    from, no = doc.read_svg(d, svg)
+    why = no
+    if why == "" && doc.count(from) == 0 { why = "there is nothing in it to paste" }
+    if why != "" {
+        doc.free(from)
+        return 4, "", why
+    }
+    dx, dy = edit.home(d, from, 0.0)
+    if placed {
+        bx, by, w, h = doc.extent(from)
+        dx = x - bx - w / 2.0
+        dy = y - by - h / 2.0
+    }
+    doc.absorb(d, from, dx, dy)
+    left = string.copy(doc.remark(from))
+    doc.free(from)
+    ids = doc.selection(d)
+    out = ""
+    for (i = 0; i < intarr.intarr_size(ids); i++) {
+        if i > 0 { out = "${out} " }
+        out = "${out}${doc.id_text(intarr.intarr_get_raw(ids, i))}"
+    }
+    intarr.intarr_free(ids)
+    // Done, and ERRORTEXT says what of it the drawing could not take.
+    return 0, out, left
+}
+
 dispatch(d: ptr, text: string) -> (int, string, string) {
     verb = string.to_lower(word(text, 0))
     argc = words(text) - 1
@@ -481,6 +534,11 @@ run(d: ptr, text: string) -> (int, string, string) {
         return 0, "", ""
     }
     doc.begin(d)
+    if verb == "paste" {
+        prc, pasted, left = paste(d, text)
+        doc.commit(d)
+        return prc, pasted, left
+    }
     rc, result, error = dispatch(d, text)
     doc.commit(d)
     return rc, result, error

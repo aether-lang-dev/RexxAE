@@ -312,7 +312,7 @@ build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
 .PHONY: remote remote-test remote-sheet-test vaector-window-test
 # The drawing without its window: what the remote session and the specs
 # use, none of which needs aether-ui.
-VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/svgout.ae
+VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/svgout.ae
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
@@ -331,7 +331,7 @@ build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remo
 build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
 
-build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/handles.ae examples/vaector/edit.ae | build/remote
+build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/handles.ae | build/remote
 	$(AE) build $< -o $@
 
 build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) examples/vaector/svgin.ae | build/remote

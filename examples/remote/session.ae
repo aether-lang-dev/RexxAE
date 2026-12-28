@@ -209,8 +209,10 @@ answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Vaector: ${
 // RESULT or ERRORTEXT.
 answer_text(rc: int, result: string, error: string) -> string {
     if rc != 0 { return "RC ${rc}, ERRORTEXT \"${error}\"" }
-    if result == "" { return "RC 0" }
-    return "RC 0, RESULT \"${result}\""
+    out = "RC 0"
+    if result != "" { out = "${out}, RESULT \"${result}\"" }
+    if error != "" { out = "${out}, ERRORTEXT \"${error}\"" }
+    return out
 }
 
 // Run `ctx` to its end. Each SAY is emitted as it happens (or kept in

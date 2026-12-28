@@ -20,6 +20,15 @@
  },
  {
   "area": "Instructions",
+  "feature": "A parenthesis joined to the term before it, in SAY",
+  "probe": "a = 6\nSAY a (a + 4)",
+  "expect": [
+   "6 10"
+  ],
+  "note": "RexxJS joins them in an assignment, as classic Rexx does, but its SAY prints the parenthesis as text (tests/known_differences.json); suggested RexxJS fix."
+ },
+ {
+  "area": "Instructions",
   "feature": "LET assignment",
   "probe": "LET x = 2\nSAY x",
   "expect": [

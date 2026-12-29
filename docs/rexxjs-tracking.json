@@ -1,6 +1,6 @@
 {
  "rexxjsRevision": "30fce5c60b9d6000e4a1b0892bc9bb1d25517f69",
- "parityPrograms": 649,
+ "parityPrograms": 651,
  "counts": {
   "in both, tested equal by parity": 150,
   "in both, known to differ": 26,
@@ -3065,10 +3065,10 @@
   {
    "area": "Strings and literals",
    "feature": "Hex and binary literals '41'x '0100 0001'b",
-   "note": "Neither engine has hex or binary string literals (no byte strings, TODO.md).",
+   "note": "Neither engine has hex or binary string literals (no byte strings, TODO.md). RexxAE says so; RexxJS joins the digits to the unset variable X.",
    "class": "in neither (classic Rexx)",
    "probe": "SAY '41'x",
-   "observed": "both said [\"41X\"]"
+   "observed": "RexxJS said [\"41X\"]; RexxAE error: '41'x is a hexadecimal string, which is not supported"
   },
   {
    "area": "Strings and literals",

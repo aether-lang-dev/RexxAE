@@ -458,12 +458,12 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 589 native
+**Totals.** On the supported core compiler, `make test` runs 591 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
 20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
-compares 649 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
+compares 651 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
 Thirty-nine documented differences are pinned in

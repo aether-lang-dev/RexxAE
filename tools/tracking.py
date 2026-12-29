@@ -172,7 +172,8 @@ def build(library, rexxjs):
             js_status, js_said = engine_status(reference_answers[probed.index(f)], f)
             ae_status, ae_said = engine_status(engine.run(f['probe']), f)
             same_wrong = js_status == ae_status == 'differs' and js_said == ae_said
-            if same_wrong and f.get('both_wrong_means') == 'neither':
+            neither_right = js_status != 'ok' and ae_status != 'ok'
+            if neither_right and f.get('both_wrong_means') == 'neither':
                 row['class'] = NEITHER
             elif js_status != 'absent' and ae_status != 'absent':
                 if js_status == ae_status == 'ok' or same_wrong:

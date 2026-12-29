@@ -78,6 +78,7 @@ THIS REXX
   PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
   MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
   INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
+  There are no hexadecimal strings ('0A'X): a line end in a label is \\n.
   Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it
   its x, y and name are the script's too, and s.x then means something else.
   A command takes numbers of up to 12 characters: round long ones.

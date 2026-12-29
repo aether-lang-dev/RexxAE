@@ -184,6 +184,25 @@ pipe_(ctx: ptr, value: ptr, target: ptr) -> ptr {
     return result
 }
 
+// Whether a string and the name touching it are what classic Rexx reads as
+// a hexadecimal string ('0A'X) or a binary one ('1010'B).
+based_(text: string, name: string) -> bool {
+    letter = string.to_upper(name)
+    if letter != "X" && letter != "B" { return false }
+    digits = 0
+    i = 0
+    n = string.length(text)
+    while i < n {
+        c = string.char_at_n(text, n, i)
+        binary = c == 48 || c == 49
+        hex = (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+        if binary || (letter == "X" && hex) { digits = digits + 1 }
+        else if c != 32 && c != 9 { return false }
+        i = i + 1
+    }
+    return digits > 0
+}
+
 // Whether the program can be seen to have a function of this name: a
 // builtin, or a label anywhere in the source. The host's functions are not
 // known yet; evaluate.ae answers for them.
@@ -228,10 +247,17 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
         if state.integer(ctx, "quote") == 34 && (string.contains(token, "{") != 0 || string.contains(token, "\\") != 0) { state.fail(ctx, "double-quoted interpolation and escapes are not implemented") }
         left = literal(ctx, values.string_value(token))
         lex.next(ctx)
+        // '0A'X: the X is read as a variable, as in RexxJS, and marked, for
+        // evaluate.ae to say so when there is none.
+        if state.integer(ctx, "kind") == 1 && state.integer(ctx, "blank") == 0 && based_(token, state.read(ctx, "token")) {
+            state.write(ctx, "based", token)
+            state.number(ctx, "based_at", state.integer(ctx, "token_start"))
+        }
     } else if kind == 1 && (address_terms || string.to_upper(token) != "NOT") {
         // On a pipe's right a name alone is the function: UPPER 'c' there
         // is UPPER, then 'c' concatenated to its result.
         piped = string.contains(stops, "$PIPE") != 0
+        based = state.read(ctx, "based") != "" && state.integer(ctx, "based_at") == state.integer(ctx, "token_start")
         lex.next(ctx)
         spaced = lex.symbol(ctx, "(") && state.integer(ctx, "blank") != 0
         // f(x) is a call. After a blank it is one only where f is a function
@@ -262,6 +288,7 @@ expression(ctx: ptr, minimum: int, depth: int, stops: string) -> ptr {
             left = node(ctx, "var")
             json.set(left, "name", json.str(token))
             if joined { json.set(left, "joined", json.from_int(1)) }
+            if based { json.set(left, "based", json.str(state.read(ctx, "based"))) }
         }
     } else if lex.symbol(ctx, "(") {
         lex.next(ctx)

@@ -316,7 +316,7 @@ VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaecto
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
+VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_jot build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
 remote: build/remote/test_mcp build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
@@ -336,6 +336,9 @@ build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build
 
 build/remote/test_vaector_ask: tests/test_vaector_ask.ae examples/vaector/ask.ae examples/vaector/geom.ae examples/vaector/menus.ae $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
+
+build/remote/test_vaector_jot: tests/test_vaector_jot.ae $(VAECTOR_PURE) examples/vaector/jot.ae | build/remote
+	$(AE) build $< -o $@
 
 build/remote/test_vaector_layout: tests/test_vaector_layout.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
@@ -363,6 +366,7 @@ remote-test: remote
 	./build/remote/test_vaector_doc
 	./build/remote/test_vaector_ask
 	./build/remote/test_vaector_layout
+	./build/remote/test_vaector_jot
 	./build/remote/test_vaector_pointer
 	./build/remote/test_vaector_panels
 	./build/remote/test_vaector_svg

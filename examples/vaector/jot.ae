@@ -1,0 +1,171 @@
+// Plain text made into shapes, for what is pasted from another program: a
+// line is a text, and a list is a box a line. A list that is indented is a
+// tree: each line's box is joined to the one it is indented under, and they
+// are laid out (layout.ae). Nothing here knows about windows.
+import std.intarr
+import std.string
+import examples.vaector.doc
+import examples.vaector.layout
+
+exports(put, tidy, MOST)
+
+const MOST = 200               // lines there may be
+const BOX_W: float = 140.0
+const BOX_H: float = 50.0
+const BESIDE: float = 24.0     // between boxes in rows
+const MARGIN: float = 20.0     // from the page's edges
+const BELOW: float = 40.0      // from what is on the page already
+const TAB = 4                  // how many blanks a tab indents by
+
+// A line of a list as (its words, how far in it is, in blanks): its bullet
+// off, its tabs blanks, and nothing that is not a letter left in.
+tidy(line: string) -> (string, int) {
+    n = string.length(line)
+    i = 0
+    deep = 0
+    while i < n && (string.char_at_n(line, n, i) == 32 || string.char_at_n(line, n, i) == 9) {
+        if string.char_at_n(line, n, i) == 9 { deep = deep + TAB } else { deep = deep + 1 }
+        i = i + 1
+    }
+    text = string.replace_all(string.substring(line, i, n), "\t", " ")
+    marks = string.split("-|*|\u2022|\u25e6|\u25aa|\u2013", "|")
+    done = false
+    for (m = 0; m < string.string_array_size(marks) && !done; m++) {
+        mark = "${string.string_array_get(marks, m)} "
+        if string.starts_with(text, mark) == 1 {
+            text = string.substring(text, string.length(mark), string.length(text))
+            done = true
+        }
+    }
+    string.string_array_free(marks)
+    // Word's bullets of the second level are a letter o and a tab.
+    if !done && string.starts_with(string.substring(line, i, n), "o\t") == 1 { text = string.substring(text, 2, string.length(text)) }
+    out = ""
+    from = 0
+    size = string.length(text)
+    for (k = 0; k < size; k++) {
+        c = string.char_at_n(text, size, k)
+        if c >= 0 && c < 32 {
+            out = "${out}${string.substring(text, from, k)} "
+            from = k + 1
+        }
+    }
+    return string.trim("${out}${string.substring(text, from, size)}"), deep
+}
+
+// Put `text` into the drawing as one step for undo, and select it. One line
+// is the label of the one selected box when that has none, and otherwise a
+// text in the middle of the page, `off` further down and right. Several are
+// boxes below what is there, the page growing if it must. Returns ("" or
+// why not, what was done).
+put(d: ptr, text: string, off: float) -> (string, string) {
+    raw = string.split(string.replace_all(text, "\r", "\n"), "\n")
+    n = 0
+    last = ""
+    for (i = 0; i < string.string_array_size(raw); i++) {
+        words, _deep = tidy(string.string_array_get(raw, i))
+        if words != "" {
+            n = n + 1
+            last = string.copy(words)
+        }
+    }
+    why = ""
+    note = ""
+    if n == 0 { why = "there is nothing in it to paste" }
+    else if n > MOST { why = "${n} lines are too many to paste: ${MOST} is the most" }
+    else {
+        doc.begin(d)
+        if n == 1 { why, note = one(d, last, off) } else { why, note = several(d, raw, n) }
+        if why == "" { doc.commit(d) } else {
+            doc.abandon(d)
+            note = ""
+        }
+    }
+    string.string_array_free(raw)
+    return why, note
+}
+
+one(d: ptr, words: string, off: float) -> (string, string) {
+    if doc.selected_count(d) == 1 {
+        ids = doc.selection(d)
+        id = intarr.intarr_get_raw(ids, 0)
+        intarr.intarr_free(ids)
+        s = doc.shape(d, id)
+        if doc.is_box(doc.s_kind(s)) && doc.s_text(s) == "" {
+            no, _known = doc.set_prop(d, id, "text", words)
+            return no, "Pasted as its label."
+        }
+    }
+    id, why = doc.add_text(d, doc.page_w(d) / 2.0, doc.page_h(d) / 2.0, words)
+    if why != "" { return why, "" }
+    _x, _y, w, h = doc.bounds(d, id)
+    doc.move_by(d, id, off - w / 2.0, off - h / 2.0)
+    doc.select_only(d, id)
+    return "", "Pasted as a text."
+}
+
+several(d: ptr, raw: ptr, n: int) -> (string, string) {
+    // Below everything there now.
+    top = MARGIN
+    if doc.count(d) > 0 {
+        _x, y, _w, h = doc.extent(d)
+        if y + h + BELOW > top { top = y + h + BELOW }
+    }
+    ids = intarr.intarr_new_raw(n)
+    deeps = intarr.intarr_new_raw(n)
+    across = ((doc.page_w(d) - MARGIN * 2.0 + BESIDE) / (BOX_W + BESIDE)) as int
+    if across < 1 { across = 1 }
+    why = ""
+    k = 0
+    joined = 0
+    for (i = 0; i < string.string_array_size(raw) && why == ""; i++) {
+        words, deep = tidy(string.string_array_get(raw, i))
+        if words != "" {
+            id, no = doc.add_box(d, "rect", MARGIN, MARGIN, BOX_W, BOX_H)
+            why = no
+            if why == "" { why, _known = doc.set_prop(d, id, "text", words) }
+            intarr.intarr_set_raw(ids, k, id)
+            intarr.intarr_set_raw(deeps, k, deep)
+            // Under the nearest line above that is less far in.
+            p = k - 1
+            while p >= 0 && intarr.intarr_get_raw(deeps, p) >= deep { p = p - 1 }
+            if why == "" && p >= 0 {
+                _c, why = doc.connect(d, intarr.intarr_get_raw(ids, p), id, "elbow")
+                joined = joined + 1
+            }
+            k = k + 1
+        }
+    }
+    if why == "" && joined > 0 {
+        why = layout.tree(d, ids, false, true)
+        // Too wide a tree may still go the other way.
+        if why != "" { why = layout.tree(d, ids, true, true) }
+    }
+    if why == "" && joined == 0 {
+        one = intarr.intarr_new_raw(1)
+        for (i = 0; i < n; i++) {
+            intarr.intarr_set_raw(one, 0, intarr.intarr_get_raw(ids, i))
+            doc.slide(d, one, (i % across) * (BOX_W + BESIDE), (i / across) * (BOX_H + BESIDE))
+        }
+        intarr.intarr_free(one)
+    }
+    if why == "" { why = lower(d, ids, top) }
+    doc.select_none(d)
+    for (i = 0; i < n && why == ""; i++) { doc.select_add(d, intarr.intarr_get_raw(ids, i)) }
+    intarr.intarr_free(ids)
+    intarr.intarr_free(deeps)
+    note = "Pasted ${n} boxes."
+    if joined > 0 { note = "Pasted ${n} boxes, joined as they were indented." }
+    return why, note
+}
+
+// Bring the boxes down to start at `top`, on a page tall enough for them.
+lower(d: ptr, ids: ptr, top: float) -> string {
+    _x, y, _w, h = doc.around(d, ids)
+    if top + h + MARGIN > doc.page_h(d) {
+        why = doc.set_page(d, doc.page_w(d), top + h + MARGIN)
+        if why != "" { return "there is no room for it on the page" }
+    }
+    doc.slide(d, ids, 0.0, top - y)
+    return ""
+}

@@ -232,6 +232,16 @@ as Open reads it. Ctrl+X, Ctrl+C and Ctrl+V (Command on macOS) do this
 while the canvas has the keyboard, which a click on it or on the Objects
 table gives it; in a text field they are the field's own.
 
+**Pasting from other programs.** Plain text of one line is a text in the
+middle of the page, or the label of the one box selected if it has none. Of
+several lines, up to 200, each is a box, below what is there, the page
+growing if it must; bullets are left out. When some are indented, by blanks or
+tabs, each is joined to the line it is under and they are laid out as a tree:
+an org chart typed as an outline is pasted as a chart. Picture and SVG files
+copied in a file manager are placed. All of it is one step for undo. A picture
+itself, a screenshot say, cannot be: aether-ui reads text and files from the
+clipboard, not pixels.
+
 **Export as PNG** asks what (the page, or the selection alone as Export has
 it), how many times its size, 1 to 4, and whether on white or on nothing
 (`clear`), then for a name. Only the objects are in it: not the page's own
@@ -555,6 +565,7 @@ no backend files or flags.
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
+| [layout.ae](layout.ae), [jot.ae](jot.ae) | Joined shapes laid out as a tree; pasted text made into shapes. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

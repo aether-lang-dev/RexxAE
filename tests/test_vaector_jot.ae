@@ -1,0 +1,123 @@
+// Plain text made into shapes (examples/vaector/jot.ae): a line, a list,
+// and an indented list as a tree. Needs no aether-ui.
+import std.spec
+import std.string
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.jot
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+put(d: ptr, text: string) -> string {
+    why, note = jot.put(d, text, 0.0)
+    return "${why}|${note}"
+}
+
+tidied(line: string) -> string {
+    words, deep = jot.tidy(line)
+    return "${deep} ${words}"
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a line of plain text") {
+        spec.it("has its bullet and its indent told from its words") callback {
+            given = ["Ann", "  Ann Bell  ", "\tAnn", " \t Ann", "- Ann", "    * Ann", "\u2022\tAnn", "o\tAnn", "-5 degrees", "open", "Ann\tBell", "   ", "- "]
+            wanted = ["0 Ann", "2 Ann Bell", "4 Ann", "6 Ann", "0 Ann", "4 Ann", "0 Ann", "0 Ann", "0 -5 degrees", "0 open", "0 Ann Bell", "3 ", "0 "]
+            for (i = 0; i < 13; i++) { spec.assert_str_eq(tidied(given[i]), wanted[i], "line ${i}") }
+        }
+        spec.it("is a text in the middle of the page") callback {
+            d = doc.new()
+            spec.assert_str_eq(put(d, "Hello there\r\n"), "|Pasted as a text.", "put")
+            spec.assert_str_eq("${said(d, "get 1 kind")} ${said(d, "get 1 text")} ${said(d, "get 1 x")} ${said(d, "get 1 y")} ${said(d, "selection")}", "0|text| 0|Hello there| 0|320| 0|210| 0|shape-1|", "there, and selected")
+            jot.put(d, "Hello there", 20.0)
+            spec.assert_str_eq("${said(d, "get 2 x")} ${said(d, "get 2 y")} ${said(d, "get 1 text")}", "0|340| 0|230| 0|Hello there|", "the next beside it, the first left alone")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|1|", "a step for undo")
+            doc.free(d)
+        }
+        spec.it("is the label of a selected box that has none, and never replaces one") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "select 1")
+            spec.assert_str_eq("${put(d, "Ann")} ${said(d, "get 1 text")} ${said(d, "count")}", "|Pasted as its label. 0|Ann| 0|1|", "labelled")
+            spec.assert_str_eq("${put(d, "Bob")} ${said(d, "get 1 text")} ${said(d, "count")}", "|Pasted as a text. 0|Ann| 0|2|", "a text beside it")
+            said(d, "add line 10 10 90 90")
+            said(d, "select 3")
+            spec.assert_str_eq("${put(d, "Cy")} ${said(d, "count")}", "|Pasted as a text. 0|4|", "a line has none to give")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a list") {
+        spec.it("is a box a line, in rows, blank lines left out") callback {
+            d = doc.new()
+            spec.assert_str_eq(put(d, "- One\n- Two\n\n- Three\n- Four\n"), "|Pasted 4 boxes.", "put")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} ${said(d, "get 3 bounds")} ${said(d, "get 4 bounds")} ${said(d, "get 4 text")}", "0|20 20 140 50| 0|348 20 140 50| 0|20 94 140 50| 0|Four|", "three to a row on this page")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "selection")}", "0|4| 0|shape-1 shape-2 shape-3 shape-4|", "joined to nothing, and selected")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|0|", "one step for undo")
+            doc.free(d)
+        }
+        spec.it("that is indented is a tree, by blanks or tabs") callback {
+            texts = ["Priya\n  Tom\n    Dana\n  Lena\n", "Priya\n\tTom\n\t\tDana\n\tLena", "\u2022 Priya\r\n    \u2022 Tom\r\n        \u2022 Dana\r\n    \u2022 Lena"]
+            for (i = 0; i < 3; i++) {
+                d = doc.new()
+                spec.assert_str_eq(put(d, texts[i]), "|Pasted 4 boxes, joined as they were indented.", "put ${i}")
+                tree = ""
+                for (k = 0; k < doc.count(d); k++) {
+                    s = doc.nth(d, k)
+                    if doc.s_kind(s) == "connector" { tree = "${tree} ${doc.s_text(doc.shape(d, doc.s_from(s)))}>${doc.s_text(doc.shape(d, doc.s_to(s)))}" }
+                }
+                spec.assert_str_eq(tree, " Priya>Tom Tom>Dana Priya>Lena", "who is under whom ${i}")
+                spec.assert_str_eq(said(d, "bounds"), "0|20 20 304 246|", "laid out: two across, three down")
+                said(d, "undo")
+                spec.assert_str_eq(said(d, "count"), "0|0|", "one step for undo")
+                doc.free(d)
+            }
+        }
+        spec.it("may have several at the top, one with nothing under it") callback {
+            d = doc.new()
+            put(d, "Ann\n  Bob\nCy\nDi\n  Ed")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|20 20 140 50|", "the first")
+            apart = true
+            boxes = ["Ann", "Cy", "Di"]
+            left = 0.0 - 200.0
+            for (i = 0; i < doc.count(d); i++) {
+                s = doc.nth(d, i)
+                for (k = 0; k < 3; k++) {
+                    if doc.s_text(s) == boxes[k] {
+                        x, y, _w, _h = doc.bounds(d, doc.s_id(s))
+                        if x < left + 140.0 || y != 20.0 { apart = false }
+                        left = x
+                    }
+                }
+            }
+            spec.assert_true(apart, "side by side, in order, none over another")
+            doc.free(d)
+        }
+        spec.it("goes below what is there, the page growing for it") callback {
+            d = doc.new()
+            said(d, "add rect 100 300 80 40")
+            put(d, "Ann\n Bob")
+            spec.assert_str_eq("${said(d, "get 2 bounds")} ${said(d, "page")}", "0|20 380 140 50| 0|640 548|", "40 below, and 20 to the page's edge")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "count")} ${said(d, "page")}", "0|1| 0|640 420|", "and undone with it")
+            doc.free(d)
+        }
+        spec.it("too long, or of nothing, is refused and changes nothing") callback {
+            d = doc.new()
+            many = ""
+            for (i = 0; i < 201; i++) { many = "${many}line ${i}\n" }
+            spec.assert_str_eq(put(d, many), "201 lines are too many to paste: 200 is the most|", "too many")
+            spec.assert_str_eq(put(d, " \n\n"), "there is nothing in it to paste|", "nothing")
+            wide = "Top\n"
+            for (i = 0; i < 90; i++) { wide = "${wide}  leaf ${i}\n" }
+            spec.assert_str_eq("${put(d, wide)} ${said(d, "count")}", "it would need a page 640 by 6676, which is too big| 0|0|", "too wide a tree either way")
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

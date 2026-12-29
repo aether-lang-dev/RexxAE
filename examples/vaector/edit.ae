@@ -171,7 +171,7 @@ write(d: ptr, id: int, key: string, words: string) -> string {
 layout_tree(d: ptr, across: bool) -> string {
     ids = doc.selection(d)
     doc.begin(d)
-    why = layout.tree(d, ids, across)
+    why = layout.tree(d, ids, across, false)
     doc.commit(d)
     intarr.intarr_free(ids)
     return why

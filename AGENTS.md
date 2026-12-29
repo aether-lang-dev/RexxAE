@@ -24,7 +24,7 @@ language and builtins in `.ae` files.
   only part of this repo that needs an aether-ui checkout, with its `deps/ae2d` submodule (`UI_DIR`, a
   sibling by default); `make remote-test` runs its specs and the process
   tests with Vaector headless. Keep its layers apart: `doc.ae`, `geom.ae`,
-  `command.ae`, `guide.ae`, `layout.ae` and `svgout.ae` import no aether-ui (the remote session and
+  `command.ae`, `guide.ae`, `layout.ae`, `jot.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `snap.ae`, `ask.ae`, `edit.ae`, `menus.ae`,
   `settings.ae`, `props.ae`, `outline.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `photo.ae`,
   `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified

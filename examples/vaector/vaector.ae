@@ -53,6 +53,7 @@ import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
 import examples.vaector.icons
+import examples.vaector.jot
 import examples.vaector.menus
 import examples.vaector.outline
 import examples.vaector.paint
@@ -228,6 +229,11 @@ const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 place_picture(app: *App) -> string {
     path = ui.open_file_types("Place an image", "", PICTURE_TYPES)
     if path == "" { return "" }
+    return place_file(app, path, 0.0)
+}
+
+// The same with a file already named, `off` further down and right.
+place_file(app: *App, path: string, off: float) -> string {
     data, err = fs.read_bytes(path)
     if err != "" { return "${path}: ${string.copy(err)}" }
     if data.len < 1 { return "${path} is empty" }
@@ -243,7 +249,7 @@ place_picture(app: *App) -> string {
     wide = wide * fit
     high = high * fit
     doc.begin(d)
-    id, no = doc.add_svg(d, (doc.page_w(d) - wide) / 2.0, (doc.page_h(d) - high) / 2.0, wide, high, "0 0 ${w} ${h}", picture.markup(data, w, h, mime))
+    id, no = doc.add_svg(d, (doc.page_w(d) - wide) / 2.0 + off, (doc.page_h(d) - high) / 2.0 + off, wide, high, "0 0 ${w} ${h}", picture.markup(data, w, h, mime))
     if no == "" { doc.select_only(d, id) }
     doc.commit(d)
     return no
@@ -474,23 +480,63 @@ copy_out(app: *App, steps: int) -> string {
 // ends, or one more.
 plain_text(text: string) -> string { return string.trim(string.replace_all(text, "\r", "")) }
 
-// Paste the SVG on the clipboard: Vaector's own near where it was, 20
-// further down and right each time; any other in the middle of the page.
+// Paste what is on the clipboard: files, as pictures or drawings; SVG; or
+// plain text (jot.ae). What is pasted again goes 20 further down and right
+// each time.
 paste_in(app: *App) -> string {
+    files = ui.clipboard_read_files()
+    if files.len > 0 { return paste_files(app, files) }
     text = ui.clipboard_read()
-    if string.trim(text) == "" { return "there is nothing on the clipboard to paste" }
-    if !svgin.is_svg(text) { return "what is on the clipboard is not SVG" }
+    if string.trim(text) == "" { return "there is nothing on the clipboard to paste, or nothing Vaector can read" }
+    if svgin.is_svg(text) { return paste_svg(app, text) }
+    again = steps_for(app, text, 0)
+    why, note = jot.put(app.drawing, text, again * 20.0)
+    if why != "" { return why }
+    return note
+}
+
+// How many steps of 20 away this goes: `first` when it was not what was
+// last pasted or copied, one more each time after.
+steps_for(app: *App, text: string, first: int) -> int {
+    same = plain_text(text)
+    if same != app.clip {
+        app.clip = string.copy(same)
+        app.clip_steps = first
+    }
+    app.clip_steps = app.clip_steps + 1
+    return app.clip_steps - 1
+}
+
+// Files copied in a file manager: each a picture or an SVG, as one step for
+// undo. Returns what the last that could not be pasted said, or "".
+paste_files(app: *App, files: string[]) -> string {
+    why = ""
+    names = ""
+    for (i = 0; i < files.len; i++) { names = "${names}${files[i]}\n" }
+    again = steps_for(app, names, 0)
+    doc.together(app.drawing)
+    for (i = 0; i < files.len; i++) {
+        no = ""
+        if is_svg_name(files[i]) {
+            text, err = fs.read(files[i])
+            if err != "" { no = "cannot read ${files[i]}: ${err}" }
+            else if !svgin.is_svg(text) { no = "${files[i]} is not an SVG file" }
+            else { no = paste_svg(app, text) }
+        } else { no = place_file(app, string.copy(files[i]), (again + i) * 20.0) }
+        if no != "" { why = no }
+    }
+    doc.apart(app.drawing)
+    return why
+}
+
+// Vaector's own SVG goes near where it was; any other in the middle of the
+// page.
+paste_svg(app: *App, text: string) -> string {
     from, no = doc.read_svg(app.drawing, text)
     why = no
     if why == "" {
-        same = plain_text(text)
-        if same != app.clip {
-            app.clip = string.copy(same)
-            app.clip_steps = 1
-        }
-        dx, dy = edit.home(app.drawing, from, app.clip_steps * 20.0)
+        dx, dy = edit.home(app.drawing, from, steps_for(app, text, 1) * 20.0)
         why = edit.paste(app.drawing, from, dx, dy)
-        app.clip_steps = app.clip_steps + 1
         if why == "" && doc.remark(from) != "" { why = "Pasted: ${doc.remark(from)}." }
     } else { why = "what is on the clipboard is ${why}" }
     doc.free(from)

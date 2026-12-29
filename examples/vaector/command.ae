@@ -489,7 +489,7 @@ lay_out(d: ptr, text: string) -> (int, string, string) {
     for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
         if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
     }
-    if why == "" { why = layout.tree(d, ids, way == "across") }
+    if why == "" { why = layout.tree(d, ids, way == "across", false) }
     intarr.intarr_free(ids)
     if why != "" { return 4, "", why }
     return 0, "", ""

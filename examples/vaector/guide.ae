@@ -55,10 +55,14 @@ COMMANDS
   group SHAPE SHAPE ... | ungroup SHAPE
   align left|right|top|bottom|center|middle SHAPE SHAPE ...
   distribute horizontal|vertical SHAPE SHAPE SHAPE ...
-  layout tree [down|across] [SHAPE ...]    works out where joined shapes go, so
-                                   you need not: for an org chart or a tree, add
-                                   the boxes anywhere, connect each to those
-                                   below it, then 'layout tree'. The page grows
+  outline LINES                    an org chart or any tree, in one command: a
+                                   box a line, joined to the line it is indented
+                                   under and laid out, \\n between lines:
+                                   'outline Ann, Director\\n Bob\\n  Cy\\n Di'
+                                   RESULT is the boxes' ids, in that order, so
+                                   'set' WORD(RESULT, 1) 'fill #f4b400' next
+  layout tree [down|across] [SHAPE ...]    the same laying out, for shapes you
+                                   added and connected yourself. The page grows
                                    if it must
   select SHAPE ... | select all | select none | selection
   ids | count [KIND] | at X Y | bounds [SHAPE] | page [W H]
@@ -72,8 +76,9 @@ COMMANDS
   help                             this
 
 FUNCTIONS
-  SHAPES()  every object, back to front: id kind x y w h fill stroke, and
-            where it has them name text parent from to (S.NAME when not)
+  SHAPES()  every object, connectors too, back to front: id kind x y w h fill
+            stroke, and where it has them name text parent from to (S.NAME,
+            the word, when not)
   SHAPE(id) one, or null      SELECTION()  the selected ids
   SVG()     the drawing as SVG      SVG('selection')  the selected alone
 
@@ -83,7 +88,10 @@ THIS REXX
   PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
   MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
   INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
+  A clause is one line: a comma at its end does not carry it on. Build a long
+  text up: t = 'Ann\\n', then t = t || ' Bob\\n', then 'outline' t.
   There are no hexadecimal strings ('0A'X): a line end in a label is \\n.
+  RESULT and variables are gone when a script ends; ids and names stay.
   Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it
   its x, y and name are the script's too, and s.x then means something else.
   A command takes numbers of up to 12 characters: round long ones.

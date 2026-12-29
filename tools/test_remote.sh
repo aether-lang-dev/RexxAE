@@ -205,6 +205,10 @@ left out
 check "recolour.rexx puts an amber copy of the selection below it" 0 "pasted shape-7
 #f59e0b" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS VAECTOR 'select 3'\" && \"$SVGSEND\" run \"$SCRIPTS/recolour.rexx\" && \"$SVGSEND\" do \"ADDRESS VAECTOR 'get 7 fill'\" do 'SAY RESULT' do \"'undo'\""
+check "outline draws a tree from one command, its indents kept on the way" 0 "4 boxes
+Cy under Bob
+undone" -- \
+    sh -c "\"$SVGSEND\" do \"ADDRESS VAECTOR 'outline Ann\\\\n Bob\\\\n  Cy\\\\n Di'\" do \"SAY WORDS(RESULT) 'boxes'\" do \"cy = SHAPE(WORD(RESULT, 3))\" do \"DO s OVER SHAPES(); IF s.kind = 'connector' THEN IF s.to = cy.id THEN DO; b = SHAPE(s.from); SAY cy.text 'under' b.text; END; END\" do \"'undo'\" do \"SAY 'undone'\""
 check "help says how to draw, from outside" 0 "VAECTOR: a drawing of shapes, connectors and text, scripted in Rexx." -- \
     sh -c "\"$SVGSEND\" command help | head -1"
 check "a picture comes back over the connection, a PNG as wide as was asked for" 0 "png 500 328" -- \

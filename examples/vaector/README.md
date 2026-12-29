@@ -324,6 +324,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
 | `'align left 1 2 3'` | `left right top bottom center middle`, to the box around them. |
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
+| `'outline Ann\n Bob\n  Cy\n Di'` | A box a line, joined to the line it is indented under and laid out as a tree, below what is there. `RESULT` is the boxes' ids, in the lines' order. |
 | `'layout tree'` | Sets everything joined by connectors out as a tree, each shape over the middle of those below it; `layout tree across` runs it left to right. With one shape after it, that and all below it; with several, those. The page grows if it must. |
 | `'select 1 3'`, `'select all'`, `'select none'`, `'selection'` | The window's selection, set and read. |
 | `'ids'`, `'count'`, `'count circle'` | Every id, back to front; how many objects, or of one kind. |

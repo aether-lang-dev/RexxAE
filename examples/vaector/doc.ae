@@ -38,7 +38,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
-    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, LEADING, gradient_ok, gradient_line,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, LEADING, takes_text, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -324,6 +324,10 @@ is_sized(kind: string) -> bool {
 }
 
 is_box(kind: string) -> bool { return is_sized(kind) || kind == "rect" || kind == "ellipse" }
+
+// The kinds that may have words: in the middle of a box, beside a
+// connector, or all there is of a text.
+takes_text(kind: string) -> bool { return is_box(kind) || kind == "text" || kind == "connector" }
 
 is_points(kind: string) -> bool {
     return kind == "line" || kind == "polyline" || kind == "polygon" || kind == "path"
@@ -1579,7 +1583,7 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         if n < 0.0 || n > 1.0 { return "the opacity must be 0..1", true }
         s.opacity = n
     } else if prop == "text" {
-        if s.kind == "group" || is_points(s.kind) { return "a ${s.kind} has no text", true }
+        if !takes_text(s.kind) { return "a ${s.kind} has no text", true }
         why = text_ok(value)
         if why == "" && s.kind == "text" && string.length(string.trim(value)) == 0 { why = "a text needs some words" }
         if why != "" { return why, true }

@@ -101,6 +101,14 @@ there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
 
+**Writing a label.** A double click on a box, a text or a connector opens a
+field on it with its label; so do Return, and Write its label in the Edit menu,
+for the one selected. Return keeps what is typed, and so does a press or a
+command anywhere else; Escape leaves the label as it was. `\n` in it starts a
+new line. A text just placed with the text tool is there to be written. In a
+group it is the member under the pointer that is written on. Zooming or
+pushing the page keeps what is typed and closes the field.
+
 **Snapping.** Something moved lands with an edge on a line with an edge of
 another object or the page, or its middle with a middle, when it is within
 6 of the screen's pixels (16 set for touch); a side being sized, a point
@@ -111,7 +119,7 @@ macOS) leaves a drag where the pointer has it. The arrow keys, the pen,
 turning, and sizing a turned object do not snap.
 
 While the canvas has the keyboard, Delete removes the selection, the arrow
-keys nudge it by one (by ten with shift), and Escape selects nothing. The
+keys nudge it by one (by ten with shift), Escape selects nothing, and Return writes a label. The
 wheel pushes the page up and down, and sideways with shift; a pinch, or
 Ctrl with the wheel, zooms about
 the pointer; the zoom commands zoom about the canvas's middle, and Fit

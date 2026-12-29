@@ -111,6 +111,18 @@ main() {
         }
     }
     spec.describe(fw, "the view of the page") {
+        spec.it("puts a field over a label, wide enough to write in and whole on the canvas") callback {
+            at, w = viewport.field_over(300.0, 200.0, 140.0, 640.0, 4.0)
+            spec.assert_true(at == 200.0 && w == 200.0, "as wide as the box")
+            at2, w2 = viewport.field_over(300.0, 40.0, 140.0, 640.0, 4.0)
+            spec.assert_true(at2 == 230.0 && w2 == 140.0, "wider than a small one")
+            at3, w3 = viewport.field_over(630.0, 40.0, 140.0, 640.0, 4.0)
+            spec.assert_true(at3 == 496.0 && w3 == 140.0, "in from the right")
+            at4, _w4 = viewport.field_over(0.0 - 50.0, 40.0, 140.0, 640.0, 4.0)
+            spec.assert_true(at4 == 4.0, "and from the left")
+            at5, w5 = viewport.field_over(300.0, 5000.0, 140.0, 640.0, 4.0)
+            spec.assert_true(at5 == 4.0 && w5 == 632.0, "no wider than the canvas")
+        }
         spec.it("fits the page to the canvas, in the middle") callback {
             spec.assert_str_eq("${viewport.divide(1041, 401, 200)} ${viewport.divide(1500, 401, 200)} ${viewport.divide(900, 401, 200)}", "640 1099 499", "the canvas has what the panel beside it leaves of the window")
             spec.assert_eq(viewport.divide(500, 401, 200), 200, "down to the least it is given, when the panel gives way")

@@ -6,7 +6,7 @@
 // A page point (x, y) is painted at (x * z + dx, y * z + dy), in the
 // canvas's own units; `place` gives z, dx and dy. Zoom 1 fits the whole
 // page on the canvas, centred.
-exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, clear_of, MIN_ZOOM, MAX_ZOOM)
+exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, clear_of, field_over, MIN_ZOOM, MAX_ZOOM)
 
 const MIN_ZOOM: float = 0.25
 const MAX_ZOOM: float = 16.0
@@ -46,6 +46,19 @@ clear_of(x: float, w: float, wide: float, panel: float, gap: float) -> float {
     at = wide - panel - gap
     if at < gap { return gap }
     return at
+}
+
+// Where along a canvas `size` long a field goes that is to be over `middle`,
+// for something `w` long: as long as that, but no shorter than `least`, and
+// whole on the canvas, a `gap` from its edges. Returns (start, length).
+field_over(middle: float, w: float, least: float, size: float, gap: float) -> (float, float) {
+    n = w
+    if n < least { n = least }
+    if n > size - gap * 2.0 { n = size - gap * 2.0 }
+    at = middle - n / 2.0
+    if at > size - gap - n { at = size - gap - n }
+    if at < gap { at = gap }
+    return at, n
 }
 
 // The whole page again, in the middle.

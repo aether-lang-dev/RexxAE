@@ -6,9 +6,9 @@ supported toolchains and validation status.
 ## Using RexxAE
 
 - [Console REPL](repl.md): submissions, persistent variables and cancellation.
-- [Vaector and the remote wire](../examples/remote/README.md): a drawing
-  application that Rexx scripts in-app and from other processes, by name or
-  at a port.
+- [Vaector](../examples/vaector/README.md): a drawing application that Rexx
+  scripts in-app and [from outside](../examples/vaector/OUTSIDE.md), by a person
+  or an agent; [the connection](../examples/remote/README.md) it is reached by.
 - [Routines](routines.md): CALL, arguments, PROCEDURE and EXPOSE.
 - [SELECT](select.md): branches and reference parser restrictions.
 - [PARSE and compound values](parse-and-compounds.md): templates and data paths.
@@ -37,6 +37,6 @@ supported toolchains and validation status.
 - [Spraedsheet](https://github.com/aether-lang-dev/spraedsheet): a compatible
   sibling, a sae application whose interpreter is RexxJS. The remote
   example's `rexx` reaches it by name; see
-  [examples/remote](../examples/remote/README.md#see-also-spraedsheet).
+  [its page](../examples/remote/SPRAEDSHEET.md).
 
 [Dated investigations](archive/README.md) retain superseded findings and plans.

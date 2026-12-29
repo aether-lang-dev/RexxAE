@@ -148,7 +148,7 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 
 - **Remote: Rexx from one process to another.** While Vaector runs, scripts in
   other processes reach it at its port, as ARexx scripts reached an
-  application's port ([examples/remote](examples/remote/README.md)), every
+  application's port ([Vaector from outside](examples/vaector/OUTSIDE.md); [how it works](examples/remote/README.md)), every
   line each way sealed with a key. `rexx send --port:vaector` passes commands,
   lines and scripts along (and `repl` is a prompt); `rexx SCRIPT` runs a
   script on RexxAE that names what it reaches
@@ -166,7 +166,7 @@ cache under `build/cache`. Static/object packaging is a follow-up.
 a compatible sibling: a sae application whose interpreter is RexxJS. `rexx`
 reaches it at its port over sae's control bus, so one RexxAE script, or a
 `rexx repl` keeping its variables locally, can read Vaector and write into
-Spraedsheet ([examples/remote](examples/remote/README.md#see-also-spraedsheet);
+Spraedsheet ([its page](examples/remote/SPRAEDSHEET.md);
 `make remote-sheet-test`, which needs sae and spraedsheet checkouts).
 
 ## Worker process

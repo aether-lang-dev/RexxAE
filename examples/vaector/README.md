@@ -378,24 +378,13 @@ of windows.
   `./build/vaector/vaector shapes.txt examples/vaector/scripts/row.rexx`
   runs the script once the window is up. What it says goes to stdout and the
   status line.
-- **Sent from another process.** Vaector listens on 127.0.0.1 at
-  `--port:PORT`: a number, or a name made a number by the port-calculator
-  formula (`PORT_FOR`), `vaector` (13728) when not given. Every frame is sealed
-  with a key: the one `--auth:REF` names, or without it the port's name,
-  so `--port:vaector` reads `VAECTOR_KEY`. Its status line says where it
-  listens, or why it does not. `rexx send` in
-  [examples/remote](../remote/README.md) sends it Rexx:
-  ```sh
-  ./build/rexx send --port:vaector examples/vaector/scripts/report.rexx
-  ./build/rexx send --port:vaector command 'add circle 320 200 30'
-  ./build/rexx send --port:vaector repl     # a prompt: Rexx line by line, one session
-  ```
-- **Run in another process, reaching Vaector.** `./build/rexx SCRIPT` runs a
-  script on RexxAE there; the script names Vaector with
-  `ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR`.
+- **Sent from another process**, by a person at a shell or an LLM agent:
+  `./build/rexx send command 'add circle 320 200 30'`.
+- **Run in another process, reaching Vaector**: a script on RexxAE there that
+  works this and other applications.
 
-`--headless` serves other processes with no window, until it is stopped;
-the process tests use it.
+[OUTSIDE.md](OUTSIDE.md) is about the last two: starting Vaector so that it
+listens, sending it Rexx, and letting an agent draw.
 
 ## SVG
 

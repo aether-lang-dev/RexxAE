@@ -60,8 +60,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   opened SVG are kept whole.)
 - [ ] A hand-drawn line smoothed into curves; today it is a polyline.
 - [ ] A path's points added and taken away; today they are only moved.
-- [ ] Text edited in place on the canvas; today it is typed in the
-  properties overlay.
 - [ ] Font family, weight and slant. Stroke caps and joins, and fill
   rules. All are dropped, without a note, from shapes read as editable.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects

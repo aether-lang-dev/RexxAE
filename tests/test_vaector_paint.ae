@@ -253,6 +253,22 @@ main() {
             spec.assert_str_eq("${seen(small, 84, 90)} ${seen(small, 80, 90) != PAGE}", "${PAGE} true", "far out, the stronger lines alone")
             doc.free(d)
         }
+        spec.it("paints a label light on a dark fill, dark on a pale one") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 200 80")
+            command.run(d, "set 1 font 60")
+            command.run(d, "set 1 text HHHH")
+            fills = ["#000000", "#ffffff"]
+            inks = ["255 255 255", "17 24 39"]
+            for (f = 0; f < 2; f++) {
+                command.run(d, "set 1 fill ${fills[f]}")
+                off = painted(d, 1.0, 0.0, 0.0, false)
+                n = 0
+                for (x = 110; x < 290; x++) { if seen(off, x, 135) == inks[f] { n = n + 1 } }
+                spec.assert_true(n > 10, "${inks[f]} on ${fills[f]}: ${n} of its pixels")
+            }
+            doc.free(d)
+        }
         spec.it("frames the selection, with handles to size and turn it") callback {
             d = doc.new()
             command.run(d, "add square 100 100 40")

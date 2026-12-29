@@ -201,7 +201,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
             head(node, d, s, v, true)
             if doc.s_text(s) != "" {
                 lx, ly = doc.label_at(d, s)
-                words(node, v, lx, ly, doc.s_font(s), doc.s_text(s), "#111827")
+                words(node, v, lx, ly, doc.s_font(s), doc.s_text(s), doc.label_ink(s))
             }
         }
         floatarr.floatarr_free(r)
@@ -230,7 +230,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
         head(node, d, s, v, false)
         head(node, d, s, v, true)
     }
-    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.s_text(s), "#111827") }
+    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.s_text(s), doc.label_ink(s)) }
 }
 
 view(zoom: float, dx: float, dy: float) -> *View {

@@ -62,7 +62,8 @@ COMMANDS
   help                             this
 
 FUNCTIONS
-  SHAPES()  every object, back to front: id kind x y w h fill stroke text ...
+  SHAPES()  every object, back to front: id kind x y w h fill stroke, and
+            where it has them name text parent from to (S.NAME when not)
   SHAPE(id) one, or null      SELECTION()  the selected ids
   SVG()     the drawing as SVG      SVG('selection')  the selected alone
 
@@ -72,6 +73,8 @@ THIS REXX
   PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
   MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
   INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
+  Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it
+  its x, y and name are the script's too, and s.x then means something else.
   A command takes numbers of up to 12 characters: round long ones.
   A script is stopped after 2 seconds or 200000 steps, and has no files."
 }

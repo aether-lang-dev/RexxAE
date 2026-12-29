@@ -38,7 +38,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
-    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -1023,6 +1023,16 @@ arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
     }
     floatarr.floatarr_free(p)
     return head
+}
+
+// The colour a label is in: over a box, whichever ink is read better there;
+// beside a connector, dark.
+label_ink(sp: ptr) -> string {
+    s = sp as *Shape
+    if s.kind == "connector" { return geom.DARK_INK }
+    fade = ""
+    if s.fade != "" { fade = word(s.fade, 0) }
+    return geom.ink_over(s.fill, fade, s.opacity)
 }
 
 // Where a label's middle goes: a box's centre; for a connector, beside

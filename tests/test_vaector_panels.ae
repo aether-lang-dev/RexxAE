@@ -310,6 +310,14 @@ main() {
                 spec.assert_true(r2 + g2 + b2 == 0.0, "black for what is not one")
             }
         }
+        spec.it("have an ink that is read over each") callback {
+            dark = ["#000000", "#1e3a8a", "#1E293B", "#036", "#00336680", "navy", "teal"]
+            for (i = 0; i < 7; i++) { spec.assert_str_eq(geom.ink_over(dark[i], "", 1.0), geom.LIGHT_INK, "light on ${dark[i]}") }
+            pale = ["none", "#ffffff", "#dbeafe", "#fc0", "white", "yellow", "tomato", "#3b82f6", "#f07333", "#2ea666", "#a855f7", "#ef4444", "#facc15"]
+            for (i = 0; i < 13; i++) { spec.assert_str_eq(geom.ink_over(pale[i], "", 1.0), geom.DARK_INK, "dark on ${pale[i]}") }
+            spec.assert_str_eq("${geom.ink_over("#000000", "white", 1.0)} ${geom.ink_over("#000000", "navy", 1.0)}", "${geom.DARK_INK} ${geom.LIGHT_INK}", "a fade by what is half way")
+            spec.assert_str_eq("${geom.ink_over("#000000", "", 0.5)} ${geom.ink_over("#000000", "", 0.9)}", "${geom.DARK_INK} ${geom.LIGHT_INK}", "and a fill the page shows through by what is seen")
+        }
         spec.it("step a number to the next whole one, from what is typed, within its limits") callback {
             d = doc.new()
             said(d, "add rect 100 100 80 40")

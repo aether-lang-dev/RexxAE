@@ -5,14 +5,21 @@ import std.math
 import std.string
 
 exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
-    pts_text, colour_ok, norm_angle, bearing, rgb, step)
+    pts_text, colour_ok, norm_angle, bearing, rgb, step, light, ink_over, DARK_INK, LIGHT_INK)
 
-// A #rrggbb colour as its red, green and blue, each 0..1; black for
-// anything else.
+// A #rrggbb colour (or #rgb, or #rrggbbaa without its last two) as its red,
+// green and blue, each 0..1; black for anything else.
 rgb(colour: string) -> (float, float, float) {
-    if string.length(colour) != 7 || string.starts_with(colour, "#") != 1 { return 0.0, 0.0, 0.0 }
+    n = string.length(colour)
+    if (n != 4 && n != 7 && n != 9) || string.starts_with(colour, "#") != 1 { return 0.0, 0.0, 0.0 }
     digits = "0123456789abcdef"
     given = string.to_lower(colour)
+    if n == 4 {
+        a = string.substring(given, 1, 2)
+        b = string.substring(given, 2, 3)
+        c = string.substring(given, 3, 4)
+        given = "#${a}${a}${b}${b}${c}${c}"
+    }
     parts = [0.0, 0.0, 0.0]
     for (i = 0; i < 3; i++) {
         hi = string.index_of(digits, string.substring(given, 1 + i * 2, 2 + i * 2))
@@ -30,6 +37,41 @@ step(v: float, by: float, fine: float) -> float {
     if by == fine { return (math.floor(v / fine + 0.001) + 1.0) * fine }
     if by == 0.0 - fine { return (math.ceil(v / fine - 0.001) - 1.0) * fine }
     return v + by
+}
+
+const DARK_INK = "#111827"
+const LIGHT_INK = "#ffffff"
+
+// The named colours of SVG that light ink is read better on.
+const DARK_NAMES = " black blue blueviolet brown crimson darkblue darkgreen darkmagenta darkolivegreen darkorchid darkred darkslateblue darkslategray darkslategrey darkviolet dimgray dimgrey firebrick forestgreen green indigo maroon mediumblue mediumvioletred midnightblue navy purple rebeccapurple royalblue saddlebrown seagreen sienna slateblue teal "
+
+linear(c: float) -> float {
+    if c <= 0.04045 { return c / 12.92 }
+    return math.math_pow((c + 0.055) / 1.055, 2.4)
+}
+
+// How light a colour is to the eye, 0 for black to 1 for white (WCAG's
+// relative luminance). A name is known only for dark or not.
+light(colour: string) -> float {
+    if string.starts_with(colour, "#") != 1 {
+        if string.index_of(DARK_NAMES, " ${colour} ") >= 0 { return 0.05 }
+        return 0.6
+    }
+    r, g, b = rgb(colour)
+    return linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
+}
+
+// Which ink words are read better in over a fill that fades to `fade` ("" for
+// one colour) and lets the page through as `opacity` says.
+ink_over(fill: string, fade: string, opacity: float) -> string {
+    if fill == "none" { return DARK_INK }
+    under = light(fill)
+    // Words are in the middle, where a fade is half way.
+    if fade != "" { under = (under + light(fade)) / 2.0 }
+    under = under * opacity + 1.0 - opacity
+    // Where white and DARK_INK have the same contrast with it.
+    if under < 0.199 { return LIGHT_INK }
+    return DARK_INK
 }
 
 // Which way (x, y) is from (cx, cy), in degrees clockwise from the right.

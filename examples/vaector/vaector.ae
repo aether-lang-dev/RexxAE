@@ -1182,6 +1182,7 @@ perform(app: *App, cmd: string) {
     else if cmd == "ungroup" { why = edit.ungroup(d) }
     else if cmd == "turn" { why = edit.turn(d, 15.0) }
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
+    else if string.starts_with(cmd, "layout:") == 1 { why = edit.layout_tree(d, cmd == "layout:across") }
     else if string.starts_with(cmd, "spread:") == 1 { why = edit.distribute(d, rest_of(cmd)) }
     else if cmd == "select-all" { doc.select_all(d) }
     else if cmd == "select-none" { doc.select_none(d) }

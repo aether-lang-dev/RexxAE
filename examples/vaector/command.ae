@@ -35,6 +35,9 @@
 //   ungroup SHAPE
 //   align left|right|top|bottom|center|middle SHAPE SHAPE ...
 //   distribute horizontal|vertical SHAPE SHAPE SHAPE ...
+//   layout tree [down|across] [SHAPE ...]   joined shapes set out as a tree:
+//                               these, one and all below it, or with none every
+//                               one that is joined
 //   select SHAPE ... | select all | select none
 //   selection                   RESULT is the selected ids
 //   ids                         RESULT is every id, back to front
@@ -61,11 +64,12 @@ import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
 import examples.vaector.guide
+import examples.vaector.layout
 
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
+    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, layout, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -470,6 +474,27 @@ picture(d: ptr, text: string) -> (int, string, string) {
 }
 const PICTURE_TAKES = "picture takes page, numbers or selection, and a width of 16..2000"
 
+const LAYOUT_TAKES = "layout takes tree, then down or across, then shapes if not all"
+
+// layout tree [down|across] [SHAPE ...]
+lay_out(d: ptr, text: string) -> (int, string, string) {
+    if string.to_lower(word(text, 1)) != "tree" { return 8, "", LAYOUT_TAKES }
+    from = 2
+    way = string.to_lower(word(text, 2))
+    if way == "down" || way == "across" { from = 3 }
+    ids, found, stray = shapes(d, text, from)
+    if found == REF_UNKNOWN { return 4, "", unnamed(stray) }
+    if found != REF_OK { return 8, "", LAYOUT_TAKES }
+    why = ""
+    for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
+        if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
+    }
+    if why == "" { why = layout.tree(d, ids, way == "across") }
+    intarr.intarr_free(ids)
+    if why != "" { return 4, "", why }
+    return 0, "", ""
+}
+
 dispatch(d: ptr, text: string) -> (int, string, string) {
     verb = string.to_lower(word(text, 0))
     argc = words(text) - 1
@@ -532,6 +557,10 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
         if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
         x, y, w, h = doc.bounds(d, id)
         return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
+    }
+    if verb == "layout" {
+        lrc, _none, lwhy = lay_out(d, text)
+        return lrc, "", lwhy
     }
     if verb == "picture" {
         prc, png, pwhy = picture(d, text)

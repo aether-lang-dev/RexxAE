@@ -1,0 +1,171 @@
+// Joined shapes set out as a tree (examples/vaector/layout.ae), by the
+// command that asks for it and what the Arrange menu does. Needs no
+// aether-ui.
+import std.spec
+import std.string
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.edit
+import examples.vaector.geom
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+// Boxes 60 by 40, all in one place, and "1-2 1-3" joined.
+chart(boxes: int, joins: string) -> ptr {
+    d = doc.new()
+    for (i = 0; i < boxes; i++) { said(d, "add rect 300 20 60 40") }
+    pairs = string.split(joins, " ")
+    for (i = 0; i < string.string_array_size(pairs); i++) {
+        p = string.string_array_get(pairs, i)
+        at = string.index_of(p, "-")
+        said(d, "connect ${string.substring(p, 0, at)} ${string.substring(p, at + 1, string.length(p))} elbow")
+    }
+    string.string_array_free(pairs)
+    return d
+}
+
+// Where the first n boxes are: left and top of each.
+places(d: ptr, n: int) -> string {
+    out = ""
+    for (i = 1; i <= n; i++) {
+        x, y, _w, _h = doc.bounds(d, i)
+        if i > 1 { out = "${out} " }
+        out = "${out}${geom.num(x)},${geom.num(y)}"
+    }
+    return out
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a tree laid out") {
+        spec.it("has each shape over the middle of those below it, a level a row") callback {
+            d = chart(6, "1-2 1-3 3-4 3-5 3-6")
+            spec.assert_str_eq(said(d, "layout tree"), "0||", "done")
+            // 4 5 6 in a row, 3 over 5, 2 beside all that, 1 over 2 and 3.
+            spec.assert_str_eq(places(d, 6), "300,20 216,108 384,108 300,196 384,196 468,196", "24 beside, 48 between levels, the first where it was")
+            spec.assert_str_eq(said(d, "get 8 points"), "0|330,60 330,84 414,84 414,108|", "a connector from the bottom to the top")
+            said(d, "undo")
+            spec.assert_str_eq(places(d, 6), "300,20 300,20 300,20 300,20 300,20 300,20", "one step for undo")
+            spec.assert_str_eq("${said(d, "layout tree down")} ${places(d, 2)}", "0|| 300,20 216,108", "down is what it does when not told")
+            doc.free(d)
+        }
+        spec.it("across has a level a column, and its connectors side to side") callback {
+            d = chart(4, "1-2 1-3 3-4")
+            said(d, "move 1 100 200")
+            said(d, "layout tree across")
+            spec.assert_str_eq(places(d, 4), "70,180 178,148 178,212 286,212", "")
+            spec.assert_str_eq("${said(d, "get 6 from-side")} ${said(d, "get 6 to-side")} ${said(d, "get 6 points")}", "0|right| 0|left| 0|130,200 154,200 154,232 178,232|", "told their sides, for the way it runs")
+            said(d, "layout tree")
+            spec.assert_str_eq("${said(d, "get 6 from-side")} ${said(d, "get 6 to-side")}", "0|auto| 0|auto|", "and untold them when it runs down")
+            doc.free(d)
+        }
+        spec.it("keeps a level in the order it was in, and otherwise as they were made") callback {
+            d = chart(4, "1-2 1-3 1-4")
+            said(d, "layout tree")
+            spec.assert_str_eq(places(d, 4), "300,20 216,108 300,108 384,108", "as made")
+            said(d, "move 4 100 128")
+            said(d, "layout tree")
+            spec.assert_str_eq(places(d, 4), "300,20 300,108 384,108 216,108", "the one put first is first")
+            said(d, "layout tree")
+            spec.assert_str_eq(places(d, 4), "300,20 300,108 384,108 216,108", "and again changes nothing")
+            doc.free(d)
+        }
+        spec.it("makes room for one wider than what is below it, and for the tallest of a level") callback {
+            d = chart(4, "1-2 1-3 2-4")
+            said(d, "resize 2 200 40")
+            said(d, "resize 3 60 100")
+            said(d, "layout tree")
+            x2, y2, w2, _h2 = doc.bounds(d, 2)
+            x3, _y3, _w3, _h3 = doc.bounds(d, 3)
+            x4, y4, w4, _h4 = doc.bounds(d, 4)
+            spec.assert_true(x3 == x2 + w2 + 24.0, "clear of the wide one")
+            spec.assert_true(x4 + w4 / 2.0 == x2 + w2 / 2.0, "the one below in its middle")
+            spec.assert_true(y4 == y2 + 100.0 + 48.0, "and clear of the tall one's level")
+            doc.free(d)
+        }
+        spec.it("puts a shape two lead to under the first, sets out a ring, and trees side by side") callback {
+            d = chart(4, "1-2 1-3 2-4 3-4")
+            said(d, "layout tree")
+            spec.assert_str_eq(places(d, 4), "300,20 258,108 342,108 258,196", "once, under the first")
+            doc.free(d)
+            ring = chart(3, "1-2 2-3 3-1")
+            said(ring, "layout tree")
+            spec.assert_str_eq(places(ring, 3), "300,20 300,108 300,196", "a ring from its first")
+            doc.free(ring)
+            two = chart(4, "1-2 3-4")
+            said(two, "layout tree")
+            spec.assert_str_eq(places(two, 4), "300,20 300,108 400,20 400,108", "two trees")
+            doc.free(two)
+        }
+    }
+    spec.describe(fw, "what is laid out") {
+        spec.it("is everything joined, and nothing that is not") callback {
+            d = chart(3, "1-2")
+            said(d, "add text 10 10 Title")
+            said(d, "layout tree")
+            spec.assert_str_eq("${places(d, 3)} ${said(d, "get 5 bounds")}", "300,20 300,108 300,20 0|10 10 48 20|", "the third box and the title stay")
+            doc.free(d)
+        }
+        spec.it("is one shape and all below it, when it alone is named, or those named") callback {
+            d = chart(5, "1-2 2-3 2-4 1-5")
+            said(d, "move 2 100 200")
+            said(d, "layout tree 2")
+            spec.assert_str_eq(places(d, 5), "300,20 70,180 28,268 112,268 300,20", "2 where it is, 3 and 4 under it, the rest left")
+            said(d, "layout tree down 1 5 2")
+            spec.assert_str_eq(places(d, 5), "300,20 258,108 28,268 112,268 342,108", "three named, the others left")
+            doc.free(d)
+        }
+        spec.it("may be a group, which goes as one") callback {
+            d = chart(3, "1-2")
+            said(d, "move 3 400 40")
+            said(d, "group 2 3")
+            said(d, "layout tree")
+            spec.assert_str_eq("${places(d, 3)} ${said(d, "get 5 bounds")}", "300,20 265,108 335,108 0|265 108 130 40|", "its members keep their places in it")
+            doc.free(d)
+        }
+        spec.it("is what is selected, or everything, from the Arrange menu") callback {
+            d = chart(3, "1-2 1-3")
+            spec.assert_str_eq(edit.layout_tree(d, false), "", "nothing selected")
+            spec.assert_str_eq(places(d, 3), "300,20 258,108 342,108", "all of it")
+            said(d, "move 3 500 300")
+            said(d, "select 1 2 4")
+            edit.layout_tree(d, true)
+            spec.assert_str_eq(places(d, 3), "300,20 408,20 470,280", "two and their connector, across")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the page") {
+        spec.it("is stayed within, and grows for a tree too big for it") callback {
+            d = chart(3, "1-2 1-3")
+            said(d, "move 1 10 400")
+            said(d, "layout tree")
+            spec.assert_str_eq("${places(d, 3)} ${said(d, "page")}", "62,272 20,360 104,360 0|640 420|", "brought in from the corner, 20 from its edges")
+            doc.free(d)
+            wide = chart(9, "1-2 1-3 1-4 1-5 1-6 1-7 1-8 1-9")
+            said(wide, "layout tree")
+            spec.assert_str_eq("${said(wide, "page")} ${said(wide, "bounds")}", "0|688 420| 0|20 20 648 128|", "as wide as it has to be")
+            said(wide, "undo")
+            spec.assert_str_eq(said(wide, "page"), "0|640 420|", "undone with it")
+            doc.free(wide)
+        }
+        spec.it("is not made bigger than one may be, and nothing is laid out of nothing") callback {
+            d = chart(3, "1-2 1-3")
+            said(d, "resize 2 3000 40")
+            said(d, "resize 3 3000 40")
+            before = places(d, 3)
+            spec.assert_str_eq(said(d, "layout tree"), "4||it would need a page 6064 by 420, which is too big", "refused")
+            spec.assert_str_eq("${places(d, 3)} ${said(d, "page")}", "${before} 0|640 420|", "and nothing moved")
+            none_joined = chart(2, "")
+            spec.assert_str_eq(said(none_joined, "layout tree"), "4||connect some shapes first: a tree is laid out by its connectors", "no connectors")
+            usage = "8||layout takes tree, then down or across, then shapes if not all"
+            spec.assert_str_eq("${said(d, "layout")} ${said(d, "layout grid")} ${said(d, "layout tree up")}", "${usage} ${usage} 4||no shape named up", "not understood")
+            spec.assert_str_eq(said(d, "layout tree 9"), "4||no shape-9", "no such shape")
+            doc.free(none_joined)
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

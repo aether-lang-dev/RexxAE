@@ -44,7 +44,7 @@ the status line names the cell the pointer is over.
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export; undo, redo, cut,
 copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
-spreading, turning; properties, numbers on or off, zoom, and the settings.
+spreading, laying out as a tree, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
 
@@ -291,6 +291,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
 | `'align left 1 2 3'` | `left right top bottom center middle`, to the box around them. |
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
+| `'layout tree'` | Sets everything joined by connectors out as a tree, each shape over the middle of those below it; `layout tree across` runs it left to right. With one shape after it, that and all below it; with several, those. The page grows if it must. |
 | `'select 1 3'`, `'select all'`, `'select none'`, `'selection'` | The window's selection, set and read. |
 | `'ids'`, `'count'`, `'count circle'` | Every id, back to front; how many objects, or of one kind. |
 | `'at 110 110'` | `RESULT` is the front-most object at that point, or nothing. |

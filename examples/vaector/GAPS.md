@@ -83,6 +83,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] Layers by name. The back-to-front order and groups stand in.
 - [ ] Moving one point of a turned shape keeps its angle; today the turn
   goes into the points and the angle reads 0.
+- [ ] A tree too wide for the largest page (4000) is refused: a level is never
+  folded into rows. A ring, or a shape two lead to, is laid out as a tree,
+  its other connectors crossing what they cross; there is no layout for a
+  graph.
 
 ## The window
 
@@ -119,6 +123,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Joined shapes laid out as a tree, down or across, by Rexx and from the Arrange menu
 - [x] A label that fits its box, and elbow connectors joining a tree top to bottom, as two small models drawing org charts wanted
 - [x] What an agent needs from outside: help, a picture back over the connection, a script as one step for undo, and MCP
 - [x] Scripts run from a menu as one step for undo, and a form for what one asks for

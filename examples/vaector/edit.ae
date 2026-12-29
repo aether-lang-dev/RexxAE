@@ -4,8 +4,9 @@
 // why nothing was done.
 import std.intarr
 import examples.vaector.doc
+import examples.vaector.layout
 
-exports(delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(layout_tree, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
@@ -134,6 +135,17 @@ align(d: ptr, how: string) -> string {
     ids = doc.selection(d)
     doc.begin(d)
     why = doc.align(d, how, ids)
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    return why
+}
+
+// Set out as a tree what is selected, or one object and all it leads to, or
+// with nothing selected everything that is joined.
+layout_tree(d: ptr, across: bool) -> string {
+    ids = doc.selection(d)
+    doc.begin(d)
+    why = layout.tree(d, ids, across)
     doc.commit(d)
     intarr.intarr_free(ids)
     return why

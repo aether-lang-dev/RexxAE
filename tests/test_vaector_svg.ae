@@ -109,6 +109,21 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a label of several lines") {
+        spec.it("is a text each in the file, turned with its box, and one label when it is opened") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 60")
+            said(d, "set 1 text Chief Executive")
+            said(d, "rotate 1 90")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "x=\"140\" y=\"126.5\"") == 1 && string.contains(svg, "x=\"140\" y=\"143.3\"") == 1, "one above the other, about the middle")
+            spec.assert_true(string.contains(svg, "transform=\"rotate(90 140 130)\">Chief</text>") == 1, "turned")
+            back = read(svg)
+            spec.assert_str_eq("${said(back, "count")} ${said(back, "get 1 text")}", "0|1| 0|Chief Executive|", "one object, its label whole")
+            spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "a label's colour") {
         spec.it("in the file is the one read over its box, and a connector's stays dark") callback {
             d = doc.new()

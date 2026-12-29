@@ -80,11 +80,19 @@ head(s: ptr, tag: string) -> string {
     return "<${tag} id=\"${doc.written_id(s)}\" data-kind=\"${doc.s_kind(s)}\""
 }
 
-// A label, centred on (cx, cy), drawn for the object `s`.
+// A label, centred on (cx, cy), drawn for the object `s`: a text a line.
 label(s: ptr, cx: float, cy: float, pad: string) -> string {
     if doc.s_text(s) == "" { return "" }
     size = doc.s_font(s)
-    return "${pad}<text data-part-of=\"${doc.written_id(s)}\" x=\"${n(cx)}\" y=\"${n(cy + size * 0.35)}\" font-family=\"sans-serif\" font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"${doc.label_ink(s)}\"${turn(s)}>${escape(doc.s_text(s))}</text>\n"
+    lines = string.split(doc.label_lines(s), "\n")
+    rows = string.string_array_size(lines)
+    out = ""
+    for (i = 0; i < rows; i++) {
+        y = cy + (i - (rows - 1) / 2.0) * size * doc.LEADING + size * 0.35
+        out = "${out}${pad}<text data-part-of=\"${doc.written_id(s)}\" x=\"${n(cx)}\" y=\"${n(y)}\" font-family=\"sans-serif\" font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"${doc.label_ink(s)}\"${turn(s)}>${escape(string.string_array_get(lines, i))}</text>\n"
+    }
+    string.string_array_free(lines)
+    return out
 }
 
 // A connector's sides, when it was told which to use.

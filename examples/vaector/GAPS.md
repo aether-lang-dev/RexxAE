@@ -46,6 +46,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 ## Drawing
 
 - [ ] Filters other than a blur, in SVG kept whole: AeVG paints none of them.
+- [ ] A label taller than its box spills over it: it wraps to the width, and
+  the box does not grow. Where it wraps is by estimated widths.
 - [ ] A text's true box. The drawing estimates it, so selection frames and
   connectors to text are approximate. `doc.ae` has no font metrics; the
   window could measure with AeVG and hand the size in.
@@ -117,6 +119,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] A label that fits its box, and elbow connectors joining a tree top to bottom, as two small models drawing org charts wanted
 - [x] What an agent needs from outside: help, a picture back over the connection, a script as one step for undo, and MCP
 - [x] Scripts run from a menu as one step for undo, and a form for what one asks for
 - [x] Selecting several, keeping proportions and turning by steps with no shift key: the strip's Select several

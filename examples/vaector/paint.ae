@@ -143,11 +143,17 @@ head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
     floatarr.floatarr_free(p)
 }
 
-// Words centred on the page point (x, y).
+// A label's lines about (x, y) on the page, turned with its object.
 words(node: ptr, v: *View, x: float, y: float, size: float, text: string, colour: string) {
-    rx, ry = geom.rot(x, y, v.cx, v.cy, v.angle)
-    t = vg.text_anchored(node, rx * v.zoom + v.dx, (ry + size * 0.35) * v.zoom + v.dy, size * v.zoom, "middle", text)
-    vg.fill(t, colour)
+    lines = string.split(text, "\n")
+    n = string.string_array_size(lines)
+    for (i = 0; i < n; i++) {
+        down = (i - (n - 1) / 2.0) * size * doc.LEADING + size * 0.35
+        t = vg.text_anchored(node, x * v.zoom + v.dx, (y + down) * v.zoom + v.dy, size * v.zoom, "middle", string.string_array_get(lines, i))
+        vg.fill(t, colour)
+        if v.angle != 0.0 { vg.transform(t, "rotate(${v.angle} ${v.cx * v.zoom + v.dx} ${v.cy * v.zoom + v.dy})") }
+    }
+    string.string_array_free(lines)
 }
 
 // The SVG documents svg objects hold, opened once each (AeVG reads one
@@ -201,7 +207,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
             head(node, d, s, v, true)
             if doc.s_text(s) != "" {
                 lx, ly = doc.label_at(d, s)
-                words(node, v, lx, ly, doc.s_font(s), doc.s_text(s), doc.label_ink(s))
+                words(node, v, lx, ly, doc.s_font(s), doc.label_lines(s), doc.label_ink(s))
             }
         }
         floatarr.floatarr_free(r)
@@ -230,7 +236,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
         head(node, d, s, v, false)
         head(node, d, s, v, true)
     }
-    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.s_text(s), doc.label_ink(s)) }
+    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.label_lines(s), doc.label_ink(s)) }
 }
 
 view(zoom: float, dx: float, dy: float) -> *View {

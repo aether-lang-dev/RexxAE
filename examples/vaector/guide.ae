@@ -33,7 +33,9 @@ COMMANDS
   add path D                       M L C Q Z, absolute, each with its letter
   add text X Y WORDS               left and top of the words
   add svg X Y W H VX VY VW VH MARKUP    SVG kept as it is
-  connect SHAPE SHAPE [straight|elbow]
+  connect SHAPE SHAPE [straight|elbow]    from the first to the second, with an
+                                   arrow there; elbow joins one shape above
+                                   another bottom to top, as an org chart does
   move SHAPE X Y (its centre) | nudge SHAPE DX DY
   resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
   point SHAPE N [X Y] | point SHAPE N delete | point SHAPE add X Y
@@ -44,6 +46,9 @@ COMMANDS
                                    for a connector route (straight elbow)
                                    from-side to-side (auto left right top
                                    bottom center)
+                                   text is a label on a box or connector. In a
+                                   box it wraps to the width; \\n in it starts
+                                   a new line: 'set 3 text Ann\\nDirector'
   get SHAPE [PROPERTY]             also kind x y w h bounds parent from to
   delete SHAPE | duplicate SHAPE [DX DY]
   front|back|forward|backward SHAPE | place SHAPE behind|above|into SHAPE

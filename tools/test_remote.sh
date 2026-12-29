@@ -217,6 +217,7 @@ b=base64.b64decode(sys.stdin.read()); print(b[1:4].decode().lower(), *struct.unp
 # An agent that speaks MCP: rexx mcp, its messages on stdin and stdout.
 cat > "$WORK/mcp.py" <<'PY'
 import base64, json, subprocess, sys
+sys.stdout.reconfigure(newline="\n")    # Windows' Python would end lines with \r\n
 p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 def ask(method, params):
     p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"); p.stdin.flush()

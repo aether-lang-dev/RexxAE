@@ -16,11 +16,10 @@ error: error writing to -: Invalid argument` and once with `GCC not found.
 Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
 foreground. Not reproduced here, where there is no Windows.
 
-**aether-ui: an offscreen surface cannot be given back.** `vg.offscreen` has
-`offscreen(w, h)` and nothing to free one: its pixels stay for as long as
-the program does. Vaector's `picture` command keeps one and paints it again,
-and makes another only when the size asked for changes. An `offscreen_free`
-would do.
+**aether-ui: an offscreen surface cannot be given back.** Answered by
+`offscreen_free` in aether-ui 1d6408d4 (2026-12-29), which also gives back
+what each `frame` built. Vaector does not use it yet: it is on 1c9e006, and
+keeps one surface and paints it again.
 
 **aether-ui: a picture on the clipboard cannot be read.** `clipboard_read`
 gives text and `clipboard_read_files` paths; a screenshot, or a picture

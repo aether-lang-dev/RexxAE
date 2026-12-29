@@ -11,6 +11,14 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **The window's layout on Windows and macOS.** Round 10 (b3c6a72,
+  2026-12-29) found the canvas squeezed to 200 on Windows and not taking what
+  a bigger window gives on macOS, since the layout began to follow the window:
+  the panel's width was read off a divider not yet in its place. Changed
+  since, and not run there. To look at again with it, on macOS: the Objects
+  tab's label blank, a form's fields cut off at its right edge and its first
+  value not showing, and the colour buttons cut off at the right; and on
+  Windows, a window set for touch 15 too short for its status line.
 - [ ] **Writing a label, or a name in the table, with an on-screen keyboard** (the Chromebook): that
   it comes up with the field, and does not cover it low on the page; and on
   Windows and macOS that the field has the keyboard after a real double click

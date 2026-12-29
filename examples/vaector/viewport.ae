@@ -6,7 +6,7 @@
 // A page point (x, y) is painted at (x * z + dx, y * z + dy), in the
 // canvas's own units; `place` gives z, dx and dy. Zoom 1 fits the whole
 // page on the canvas, centred.
-exports(new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, clear_of, field_over, MIN_ZOOM, MAX_ZOOM)
+exports(divider, widened, moved, panel, new, free, place, zoom, zoom_about, pan_by, fit, to_page, divide, clear_of, field_over, MIN_ZOOM, MAX_ZOOM)
 
 const MIN_ZOOM: float = 0.25
 const MAX_ZOOM: float = 16.0
@@ -36,6 +36,59 @@ divide(total: int, panel: int, least: int) -> int {
     rest = total - panel
     if rest < least { return least }
     return rest
+}
+
+// The divider between the canvas and the panel beside it. The panel keeps
+// its width as the window changes, or the width a person drags it to. What
+// a toolkit says of the divider is not to be trusted until it is where it
+// was last put: on Win32 it is at 0 before the first layout, and AppKit
+// moves it a while after it is asked to, laying out its panes in between.
+struct Divider {
+    panel: int     // how wide the panel is kept, the divider with it
+    least: int     // the canvas's narrowest
+    total: int     // how wide both were when last laid out, 0 before
+    at: int        // where the divider was last put
+    there: bool    // whether it has been seen there since
+}
+
+divider(panel: int, least: int) -> ptr {
+    v = heap.new(Divider)
+    v.panel = panel
+    v.least = least
+    v.total = 0
+    v.at = 0 - 1
+    v.there = false
+    return v
+}
+
+panel(divider: ptr) -> int { return (divider as *Divider).panel }
+
+// Both are `total` wide now: where the divider goes.
+widened(divider: ptr, total: int) -> int {
+    v = divider as *Divider
+    v.total = total
+    at = divide(total, v.panel, v.least)
+    if at != v.at { v.there = false }
+    v.at = at
+    return at
+}
+
+// The toolkit has laid the panel out, the divider at `at` and both `total`
+// wide. When that is not where it was put, once it has been there and with
+// nothing else changed, a person has dragged it.
+moved(divider: ptr, total: int, at: int) {
+    v = divider as *Divider
+    if v.total == 0 || total != v.total { return }
+    off = at - v.at
+    if off < 0 { off = 0 - off }
+    // A pixel or two is the divider's own.
+    if off <= 2 {
+        v.there = true
+        return
+    }
+    if !v.there { return }
+    v.at = at
+    v.panel = total - at
 }
 
 // How far across a canvas `wide` a panel `panel` wide goes, to leave an

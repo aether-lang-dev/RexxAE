@@ -7,7 +7,7 @@ import std.intarr
 import std.string
 import examples.vaector.doc
 
-exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, drop_selected, what, called, ROW, ABOVE, INTO, BEHIND)
+exports(new, free, toggle, collapsed, rows, depth, row_at, zone_at, drop, drop_selected, what, cell, has_cell, step, first_for, row_of, ROW, ABOVE, INTO, BEHIND)
 
 const ROW: float = 20.0   // a row's height
 const ABOVE = 0           // the zones of a row a drop can land in
@@ -100,15 +100,68 @@ what(d: ptr, id: int) -> string {
     return "${doc.s_kind(s)} ${id}"
 }
 
-// What an object is called, for its row's second column: its name, and
-// its label or words, whichever it has.
-called(d: ptr, id: int) -> string {
+// What an object has in one of its row's other columns: "name", or "text",
+// which is its label or words.
+cell(d: ptr, id: int, key: string) -> string {
     s = doc.shape(d, id)
     if s == null { return "" }
-    name = doc.s_name(s)
-    words = doc.s_text(s)
-    if name != "" && words != "" { return "${name}: ${words}" }
-    return "${name}${words}"
+    if key == "name" { return doc.s_name(s) }
+    return doc.s_text(s)
+}
+
+// Whether it may have something there: anything a name, only some a label.
+has_cell(d: ptr, id: int, key: string) -> bool {
+    s = doc.shape(d, id)
+    if s == null { return false }
+    return key == "name" || doc.takes_text(doc.s_kind(s))
+}
+
+// The cell a key goes to from the one of `id` in column `key`, as (object,
+// column), or 0 and "" past the first or last: Down and Up keep to the
+// column, passing rows that have nothing there; Tab goes along the row and
+// on to the next, and back with shift.
+step(o: ptr, d: ptr, id: int, key: string, press: string, shift: bool) -> (int, string) {
+    all = rows(o, d)
+    n = intarr.intarr_size(all)
+    at = row_of(o, d, id)
+    by = 1
+    if press == "Up" || (press == "Tab" && shift) { by = -1 }
+    to = key
+    found = 0
+    if at >= 0 {
+        // Two cells a row, counted along: a name's is even, a label's odd.
+        c = at * 2
+        if key == "text" { c = c + 1 }
+        if press != "Tab" { by = by * 2 }
+        c = c + by
+        while found == 0 && c >= 0 && c < n * 2 {
+            to = "name"
+            if c % 2 == 1 { to = "text" }
+            there = intarr.intarr_get_raw(all, c / 2)
+            if has_cell(d, there, to) { found = there }
+            c = c + by
+        }
+    }
+    intarr.intarr_free(all)
+    if found == 0 { return 0, "" }
+    return found, to
+}
+
+// The row that is to be at the top for row `at` to be among the `fit` that
+// show, moving no further than it must.
+first_for(first: int, at: int, fit: int) -> int {
+    if at < first { return at }
+    if fit > 0 && at >= first + fit { return at - fit + 1 }
+    return first
+}
+
+// Where an object's row is, -1 when it has none (its group is collapsed).
+row_of(o: ptr, d: ptr, id: int) -> int {
+    all = rows(o, d)
+    at = -1
+    for (i = 0; i < intarr.intarr_size(all); i++) { if intarr.intarr_get_raw(all, i) == id { at = i } }
+    intarr.intarr_free(all)
+    return at
 }
 
 // Drop the object `moved` on the row of `target`, in `zone`: one step for

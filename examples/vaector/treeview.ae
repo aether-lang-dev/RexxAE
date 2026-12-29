@@ -1,24 +1,66 @@
 // The Objects table painted with AeVG: one row an object, front-most
 // first, a group's members indented under it (outline.ae says which rows
 // and where). Each row has a twisty for a group, the kind's icon, what
-// the object is, and what it is called; selected rows are tinted, and a
+// the object is, its name, and its label; selected rows are tinted, and a
 // drag shows where the row would land. It reads the drawing and changes
 // nothing.
 import std.intarr
+import std.string
 import vg
 import examples.vaector.doc
 import examples.vaector.icons
 import examples.vaector.outline
 
-exports(paint, INDENT, NAME_AT, twisty_hit)
+exports(paint, INDENT, column_at, column, cut, twisty_hit)
 
 const INDENT: float = 14.0    // a level of nesting
-const NAME_AT: float = 150.0  // where the second column starts
+const NAME_AT: float = 150.0  // where the names start,
+const LABEL_AT: float = 255.0 // and the labels
+
+// Which column x is in, `x` in the table's own units at any size of row:
+// "name", "text" (the labels), or "" for what the object is.
+column_at(x: float) -> string {
+    if x >= LABEL_AT { return "text" }
+    if x >= NAME_AT { return "name" }
+    return ""
+}
+
+// Where a column is in a table `width` across: (start, width).
+column(key: string, width: float) -> (float, float) {
+    if key == "text" { return LABEL_AT, width - LABEL_AT }
+    return NAME_AT, LABEL_AT - NAME_AT
+}
+
+// Text cut to its first `most` letters, with an ellipsis for the last when
+// there are more.
+cut(text: string, most: int) -> string {
+    n = 0
+    end = 0
+    for (i = 0; i < string.length(text); i++) {
+        c = string.char_at(text, i) & 255
+        if c < 128 || c >= 192 {
+            n = n + 1
+            if n == most { end = i }
+        }
+    }
+    if n <= most { return text }
+    return "${string.substring(text, 0, end)}\u2026"
+}
 
 // Whether x is on the twisty of a row `depth` levels in.
 twisty_hit(x: float, depth: int) -> bool {
     left = 2.0 + (depth * 1.0) * INDENT
     return x >= left && x < left + 14.0
+}
+
+// One of a row's words, in its column and cut to it, with a line before it.
+words(node: ptr, key: string, width: float, top: float, k: float, text: string) {
+    x, w = column(key, width)
+    edge = vg.rect(node, x - 5.0, top, 0.5, outline.ROW * k)
+    vg.fill(edge, "#e2e8f0")
+    if text == "" { return }
+    said = vg.text_anchored(node, x, top + 14.0 * k, 11.0 * k, "", cut(text, (w / (6.2 * k)) as int))
+    vg.fill(said, "#334155")
 }
 
 // Paint the table, `width` across, scrolled so the row `first` is at the
@@ -51,8 +93,8 @@ paint(node: ptr, d: ptr, o: ptr, width: float, height: float, first: int, over: 
             icons.draw(node, doc.s_kind(s), left + 15.0 * k, top + 2.0 * k, 16.0 * k)
             what = vg.text_anchored(node, left + 36.0 * k, top + 14.0 * k, 11.0 * k, "", outline.what(d, id))
             vg.fill(what, "#0f172a")
-            called = vg.text_anchored(node, NAME_AT, top + 14.0 * k, 11.0 * k, "", outline.called(d, id))
-            vg.fill(called, "#334155")
+            words(node, "name", width, top, k, outline.cell(d, id, "name"))
+            words(node, "text", width, top, k, outline.cell(d, id, "text"))
             rule = vg.rect(node, 0.0, top + row - 0.5, width, 0.5)
             vg.fill(rule, "#e2e8f0")
         }

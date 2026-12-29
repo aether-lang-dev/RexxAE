@@ -382,9 +382,40 @@ main() {
             said(d, "add triangle 300 100 40")
             said(d, "set 3 name tri")
             said(d, "add diamond 400 100 40")
-            spec.assert_str_eq("${outline.what(d, 1)}|${outline.called(d, 1)}", "square 1|start: Go", "a name and a label")
-            spec.assert_str_eq("${outline.called(d, 2)}|${outline.called(d, 3)}|${outline.called(d, 4)}", "Stop|tri|", "a label, a name, neither")
+            spec.assert_str_eq("${outline.what(d, 1)}|${outline.cell(d, 1, "name")}|${outline.cell(d, 1, "text")}", "square 1|start|Go", "a name and a label")
+            spec.assert_str_eq("${outline.cell(d, 2, "name")}|${outline.cell(d, 2, "text")} ${outline.cell(d, 3, "name")}|${outline.cell(d, 3, "text")}", "|Stop tri|", "a label alone, and a name alone")
             doc.free(d)
+        }
+        spec.it("goes from cell to cell by Down, Up and Tab, past what can have no label") callback {
+            d = doc.new()
+            o = outline.new()
+            said(d, "add square 100 100 40")
+            said(d, "add line 10 10 90 90")
+            said(d, "add circle 200 100 40")
+            // Rows: circle 3, line 2, square 1.
+            wanted = ["3 name Down", "2 name", "3 text Down", "1 text", "1 text Up", "3 text", "3 name Tab", "3 text", "3 text Tab", "2 name", "2 name Tab", "1 name", "1 text Down", "0 ", "3 name Up", "0 ", "1 text Tab", "0 "]
+            for (i = 0; i < 18; i = i + 2) {
+                parts = string.split(wanted[i], " ")
+                from = 3
+                if string.string_array_get(parts, 0) == "2" { from = 2 }
+                if string.string_array_get(parts, 0) == "1" { from = 1 }
+                id, key = outline.step(o, d, from, string.string_array_get(parts, 1), string.string_array_get(parts, 2), false)
+                spec.assert_str_eq("${id} ${key}", wanted[i + 1], wanted[i])
+                string.string_array_free(parts)
+            }
+            id1, key1 = outline.step(o, d, 1, "name", "Tab", true)
+            spec.assert_str_eq("${id1} ${key1}", "2 name", "back with shift, past a line's label")
+            id2, key2 = outline.step(o, d, 9, "name", "Down", false)
+            spec.assert_str_eq("${id2} ${key2}", "0 ", "from nowhere, nowhere")
+            spec.assert_true(outline.has_cell(d, 2, "name") && !outline.has_cell(d, 2, "text") && !outline.has_cell(d, 9, "name"), "a line has a name and no label")
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("is scrolled no further than it must be for a row to show") callback {
+            spec.assert_eq(outline.first_for(3, 5, 10), 3, "it shows")
+            spec.assert_eq(outline.first_for(3, 1, 10), 1, "above")
+            spec.assert_eq(outline.first_for(3, 13, 10), 4, "just below")
+            spec.assert_eq(outline.first_for(3, 13, 0), 3, "before it is laid out")
         }
         spec.it("finds the row and the part of it under a point") callback {
             spec.assert_eq(outline.row_at(0.0), 0, "the first row")

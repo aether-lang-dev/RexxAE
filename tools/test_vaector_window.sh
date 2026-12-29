@@ -625,6 +625,38 @@ tree_tap(1, x=5.0)
 tree_tap(2)
 check("and pressed again, shows them", "1 selected" in status(), True)
 
+# Names and labels written in the table: a double tap on the cell.
+def cell_writer():
+    return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")] or [None])[0]
+def cell_tap2(row, x):
+    time.sleep(0.6); tree_tap(row, x=x); tree_tap(row, x=x); time.sleep(0.2)
+def cell_type(text):
+    f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")][0]
+    post("/widget/%d/set_text?v=%s" % (f["id"], urllib.parse.quote(text, safe="")))
+    return f["id"]
+def cell_key(name):
+    post("/window/key?combo=%s" % urllib.parse.quote(name)); time.sleep(0.2)
+# Rows: the connector, the group, then its members sun, rect, square.
+before_cells = file()
+cell_tap2(3, 180.0)
+check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its name", ""), False))
+f = [w for w in widgets() if w.get("placeholder") == "Its name"][0]; box = canvas_box(TREE)
+check("over its cell", (abs(f["y"] + f["h"] / 2 - box["y"] - 70) < 12, f["x"] >= box["x"] + 130), (True, True), seen=(f, box))
+cell_type("plinth"); shot("cell"); cell_key("Down")
+check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its name", ""), True))
+cell_tap2(3, 180.0); cell_key("Tab")
+check("Tab goes on to its label", cell_writer(), ("Its label", ""))
+cell_type("Base"); cell_key("Escape")
+check("Escape leaves that as it was", (cell_writer(), "Base" in file()), (None, False))
+cell_tap2(4, 180.0); post("/widget/%d/submit" % cell_type("sun")); time.sleep(0.2)
+check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "already named sun" in status()), (("Its name", "sun"), True))
+cell_key("Escape")
+cell_tap2(1, 300.0)
+check("a group has no label: its properties show", (cell_writer(), "Close properties" in buttons()), (None, True))
+do("properties"); do("undo")
+check("a name is one step for undo", file() == before_cells, True)
+tree_tap(2)
+
 # Keys on the canvas, and a line's points.
 def key(name, mods=0):
     extra = "&mods=%d" % mods if mods else ""

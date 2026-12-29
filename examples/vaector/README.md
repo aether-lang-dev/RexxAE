@@ -190,8 +190,9 @@ one too. Scripts take it wherever they take `shape-N`.
 **The Objects table**, the first tab beside the canvas, is every object in
 a tree-table drawn with AeVG ([treeview.ae](treeview.ae)): the front-most
 first, a group's members indented under it, each row with its kind's icon,
-what it is, and its id and label. Click a row to select its object, with
-shift to add or take out; double click it for its properties; click a
+what it is, its id and its label. Click a row to select its object, with
+shift to add or take out; double click it for its properties, or its id or
+label to write that there; click a
 group's twisty to hide or show its
 members; turn the wheel to scroll. Drag a row onto another to move its
 object in the order, and every other selected object with it, keeping
@@ -200,6 +201,13 @@ object, the bottom third to go just behind it, and the middle of a group's
 row to join the group. Dropping by a group's member joins that group at
 that place, and dropping by something outside takes an object out of its
 group.
+
+An id or a label is written in a field over its cell, with Return, Escape and
+a press elsewhere as for a label on the page. Down and Up keep it and go on to
+the same column of the next row or the one before, and Tab to the next cell
+(with shift, the one before), passing a row that can have no label; so a whole
+drawing is named without leaving the keyboard. An id the drawing will not take
+stays in the field, with the reason on the status line.
 
 **Place an image** asks for a PNG, JPEG or GIF file (8 MiB at most) and
 puts it in the middle of the page, at its own size or as big as fits in
@@ -475,9 +483,8 @@ edges:
 
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
-keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table shows
-names and labels and does not edit them (the properties overlay, a double
-click away, does). Connectors join the middle of a side
+keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table cuts a
+long id or label to its column, by estimated widths. Connectors join the middle of a side
 or the edge facing the other shape, not any point along a side, and take
 the box of a turned object, not its outline. Moving one point of a turned
 shape puts the turn into its points: it looks the same, and its angle

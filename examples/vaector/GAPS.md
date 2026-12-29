@@ -11,7 +11,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
-- [ ] **Writing a label with an on-screen keyboard** (the Chromebook): that
+- [ ] **Writing a label, or a name in the table, with an on-screen keyboard** (the Chromebook): that
   it comes up with the field, and does not cover it low on the page; and on
   Windows and macOS that the field has the keyboard after a real double click
   and from the Edit menu. On Linux real clicks and keys do.
@@ -97,8 +97,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] A script cannot ask for anything once it is running.
 - [ ] The buttons beside a properties field: held down to go on stepping, and
   several presses as one step for undo. A colour of one's own is typed.
-- [ ] Names and labels edited in the Objects table itself; today the
-  properties overlay, a double click away, or a label on the page.
 - [ ] A label is written on one line, a line end as `\n`, and in the
   toolkit's letters and not the drawing's.
 - [ ] A dialog asking about unsaved changes on Open; today it is asked by
@@ -129,6 +127,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Names and labels written in the Objects table itself, cell to cell by key
 - [x] Labels written where they are, by a double tap, Return or the Edit menu
 - [x] Joined shapes laid out as a tree, down or across, by Rexx and from the Arrange menu
 - [x] A label that fits its box, and elbow connectors joining a tree top to bottom, as two small models drawing org charts wanted

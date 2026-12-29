@@ -1,0 +1,159 @@
+// `rexx mcp`'s side of the Model Context Protocol (examples/remote/mcp.ae),
+// with no process and no application: `reach` is a stand-in that notes what
+// it was asked and says what came of it. The live checks, on a Vaector, are
+// tools/test_remote.sh.
+import std.json
+import std.map
+import std.spec
+import std.string
+import examples.remote.mcp
+
+// What was asked of the application so far, a request a line.
+asked(log: ptr) -> string {
+    text, _e = map.get_string(log, "asked")
+    if text == null { return "" }
+    return string.copy(text)
+}
+
+// An application that has help and a picture, and whose scripts all say two
+// lines. One whose script has FAIL in it fails, and with GONE is not there.
+stand_in(log: @keep ptr) -> fn {
+    return | op: string, text: string | {
+        map.map_put_string_owned(log, "asked", "${asked(log)}${op} ${text}\n")
+        if string.contains(text, "GONE") == 1 { return mcp.outcome(true, false, 0, "nothing listening", "", "") }
+        if string.contains(text, "FAIL") == 1 { return mcp.outcome(false, true, 1, "line 2: no such function", "", "one\n") }
+        if string.contains(text, "QUIET") == 1 { return mcp.outcome(false, false, 0, "", "", "") }
+        if string.contains(text, "EXIT") == 1 { return mcp.outcome(false, false, 3, "", "", "one\n") }
+        if text == "help" { return mcp.outcome(false, false, 0, "", "How to draw.", "") }
+        if string.starts_with(text, "picture selection") == 1 { return mcp.outcome(false, false, 4, "nothing is selected", "", "") }
+        if string.starts_with(text, "picture") == 1 { return mcp.outcome(false, false, 0, "", "iVBOR", "") }
+        return mcp.outcome(false, false, 0, "", "", "one\ntwo\n")
+    }
+}
+
+const HELLO = "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}"
+const NEW_META = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}"
+
+// A tool called by an older client, with these arguments.
+use(m: ptr, reach: fn, name: string, args: string) -> string {
+    return mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"${name}\",\"arguments\":${args}}}", reach)
+}
+
+told(text: string, wrong: bool) -> string { return "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"${text}\"}],\"isError\":${wrong}}}" }
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "opening") {
+        spec.it("answers initialize in the version asked for, or its newest of that kind") callback {
+            reach = stand_in(map.map_new())
+            versions = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "1999-01-01"]
+            for (i = 0; i < 5; i++) {
+                m = mcp.new("vaector")
+                got = mcp.answer(m, string.replace(HELLO, "2025-06-18", versions[i]), reach)
+                want = versions[i]
+                if i == 4 { want = "2025-11-25" }
+                spec.assert_true(string.contains(got, "\"protocolVersion\":\"${want}\"") == 1 && string.contains(got, "\"tools\":{}") == 1, "${versions[i]} is answered ${want}")
+                mcp.free(m)
+            }
+        }
+        spec.it("needs no opening of a client that names 2026-07-28 in each request") callback {
+            reach = stand_in(map.map_new())
+            m = mcp.new("vaector")
+            got = mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":\"d\",\"method\":\"server/discover\",\"params\":{${NEW_META}}}", reach)
+            spec.assert_true(string.starts_with(got, "{\"jsonrpc\":\"2.0\",\"id\":\"d\",\"result\":{\"supportedVersions\":[\"2026-07-28\"]") == 1, "what it speaks, and the id as it came")
+            spec.assert_true(string.contains(got, "\"resultType\":\"complete\"") == 1 && string.contains(got, "\"ttlMs\":3600000") == 1 && string.contains(got, "\"cacheScope\":\"public\"") == 1, "whole, and how long it may be kept")
+            listed = mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{${NEW_META}}}", reach)
+            spec.assert_true(string.contains(listed, "\"resultType\":\"complete\"") == 1 && string.contains(listed, "\"ttlMs\"") == 1, "so are the tools")
+            called = mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{${NEW_META},\"name\":\"help\"}}", reach)
+            spec.assert_true(string.contains(called, "How to draw.") == 1 && string.contains(called, "\"resultType\":\"complete\"") == 1 && string.contains(called, "ttlMs") == 0, "and a call, which is not to be kept")
+            mcp.free(m)
+        }
+        spec.it("refuses a version it has not, one half named, and none at all") callback {
+            reach = stand_in(map.map_new())
+            m = mcp.new("vaector")
+            later = string.replace(NEW_META, "2026-07-28", "2031-01-01")
+            spec.assert_str_eq(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{${later}}}", reach), "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2031-01-01\"}}}", "with what it has")
+            half = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}"
+            spec.assert_true(string.contains(mcp.answer(m, half, reach), "-32602") == 1, "no capabilities")
+            spec.assert_true(string.contains(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", reach), "-32602") == 1, "neither initialize nor a version")
+            mcp.free(m)
+        }
+        spec.it("answers what is wrong with a line, and nothing to a notification") callback {
+            reach = stand_in(map.map_new())
+            m = mcp.new("vaector")
+            mcp.answer(m, HELLO, reach)
+            quiet = ["{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", "", "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"]
+            for (i = 0; i < 3; i++) { spec.assert_str_eq(mcp.answer(m, quiet[i], reach), "", "a notification, a blank line and an answer to nothing") }
+            spec.assert_str_eq(mcp.answer(m, "{oh", reach), "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"not JSON\"}}", "not JSON")
+            spec.assert_true(string.contains(mcp.answer(m, "[1]", reach), "-32600") == 1 && string.contains(mcp.answer(m, "{\"id\":1}", reach), "-32600") == 1, "not a request")
+            spec.assert_true(string.contains(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}", reach), "-32601") == 1, "a method it has not")
+            spec.assert_str_eq(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", reach), "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}", "ping")
+            mcp.free(m)
+        }
+    }
+    spec.describe(fw, "the tools") {
+        spec.it("are help, run and picture, each with a schema") callback {
+            m = mcp.new("vaector")
+            reach = stand_in(map.map_new())
+            mcp.answer(m, HELLO, reach)
+            v, _e = json.parse(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", reach))
+            tools = json.json_object_get_raw(json.json_object_get_raw(v, "result"), "tools")
+            names = ""
+            for (i = 0; i < json.json_array_size(tools); i++) {
+                t = json.json_array_get_raw(tools, i)
+                name, _n = json.get_string(json.json_object_get_raw(t, "name"))
+                kind, _k = json.get_string(json.json_object_get_raw(json.json_object_get_raw(t, "inputSchema"), "type"))
+                names = "${names}${name}:${kind} "
+            }
+            spec.assert_str_eq(names, "help:object run:object picture:object ", "in one order")
+            json.json_free(v)
+            mcp.free(m)
+        }
+        spec.it("run sends the script as it is, once, and gives back what it said") callback {
+            log = map.map_new()
+            reach = stand_in(log)
+            m = mcp.new("vaector")
+            mcp.answer(m, HELLO, reach)
+            spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"SAY 'one'\\nSAY 'two'\"}"), told("one\\ntwo\\n", false), "what it said")
+            spec.assert_str_eq(asked(log), "run SAY 'one'\nSAY 'two'\n", "one request, and no picture not asked for")
+            spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"QUIET\"}"), told("Done. The script said nothing.", false), "nothing said")
+            spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"EXIT 3\"}"), told("one\\nEXIT 3", false), "an exit code")
+            spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"FAIL\"}"), told("one\\nThe script failed, line 2: no such function", true), "what it said before it failed, and where")
+            spec.assert_true(string.contains(use(m, reach, "run", "{\"script\":\"GONE\"}"), "vaector was not reached: nothing listening") == 1, "not there")
+            mcp.free(m)
+        }
+        spec.it("run gives a picture after it when asked, and none of what is not there") callback {
+            log = map.map_new()
+            reach = stand_in(log)
+            m = mcp.new("vaector")
+            mcp.answer(m, HELLO, reach)
+            spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"x\",\"picture\":true}"), "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"one\\ntwo\\n\"},{\"type\":\"image\",\"data\":\"iVBOR\",\"mimeType\":\"image/png\"}],\"isError\":false}}", "both")
+            use(m, reach, "run", "{\"script\":\"GONE\",\"picture\":true}")
+            spec.assert_str_eq(asked(log), "run x\ncommand picture page\nrun GONE\n", "after the script, and not when it was not reached")
+            mcp.free(m)
+        }
+        spec.it("picture asks for what is wanted, how wide, and says why there is none") callback {
+            log = map.map_new()
+            reach = stand_in(log)
+            m = mcp.new("vaector")
+            mcp.answer(m, HELLO, reach)
+            use(m, reach, "picture", "{}")
+            use(m, reach, "picture", "{\"what\":\"numbers\",\"width\":800}")
+            spec.assert_str_eq(asked(log), "command picture page\ncommand picture numbers 800\n", "as commands")
+            spec.assert_str_eq(use(m, reach, "picture", "{\"what\":\"selection\"}"), told("no picture: nothing is selected", true), "refused")
+            spec.assert_str_eq(use(m, reach, "picture", "{\"what\":\"page\\nsave\"}"), told("what is page, numbers or selection", true), "and no other command let in by it")
+            mcp.free(m)
+        }
+        spec.it("refuses a tool there is not, and a run with no script") callback {
+            log = map.map_new()
+            reach = stand_in(log)
+            m = mcp.new("vaector")
+            mcp.answer(m, HELLO, reach)
+            spec.assert_true(string.contains(use(m, reach, "erase", "{}"), "\"code\":-32602,\"message\":\"Unknown tool: erase\"") == 1, "no such tool")
+            spec.assert_true(string.contains(use(m, reach, "run", "{\"script\":\" \"}"), "run takes a script") == 1 && string.contains(use(m, reach, "run", "{\"script\":5}"), "run takes a script") == 1, "nothing to run")
+            spec.assert_str_eq(asked(log), "", "and the application is not troubled")
+            mcp.free(m)
+        }
+    }
+    return spec.run_summary(fw)
+}

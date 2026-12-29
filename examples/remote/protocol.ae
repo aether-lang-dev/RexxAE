@@ -14,11 +14,15 @@
 //          RESULT and ERRORTEXT come back
 //   reset  the session started again, empty
 //   quit   the connection closed
+// A load or a run is one step for the application's undo: a script sent
+// whole is one request of somebody's. A request with "no_save": true has the
+// application refuse to save while it is served.
 import std.json
 import std.string
 import examples.remote.sealed
 import examples.remote.session
 import examples.remote.wire
+import examples.vaector.doc
 
 exports(open, close, opened, feed)
 
@@ -46,21 +50,24 @@ opened(conn: ptr) -> bool {
     return c.current != null
 }
 
-// The request in a frame's plaintext. Returns (op, text, error).
-request_of(plain: string) -> (string, string, string) {
+// The request in a frame's plaintext. Returns (op, text, no_save, error).
+request_of(plain: string) -> (string, string, bool, string) {
     v, err = json.parse(plain)
-    if err != "" || v == null { return "", "", "a request that is not JSON" }
+    if err != "" || v == null { return "", "", false, "a request that is not JSON" }
     defer json.json_free(v)
     op, oerr = json.get_string(json.json_object_get_raw(v, "op"))
-    if oerr != "" { return "", "", "a request with no op" }
+    if oerr != "" { return "", "", false, "a request with no op" }
     text = ""
     t = json.json_object_get_raw(v, "text")
     if t != null {
         s, serr = json.get_string(t)
-        if serr != "" { return "", "", "a request whose text is not text" }
+        if serr != "" { return "", "", false, "a request whose text is not text" }
         text = s
     }
-    return op, text, ""
+    no_save = false
+    n = json.json_object_get_raw(v, "no_save")
+    if n != null { no_save = json.json_get_bool(n) != 0 }
+    return op, text, no_save, ""
 }
 
 // Take in `data` and answer every whole frame now held. Returns
@@ -80,13 +87,20 @@ feed(drawing: ptr, conn: ptr, guard: ptr, data: string, emit: fn) -> (bool, stri
         c.pending = rest
         plain, why = sealed.open(guard, line)
         if why != "ok" { return false, "a frame that does not open with the application's key (${why})" }
-        op, text, rerr = request_of(plain)
+        op, text, no_save, rerr = request_of(plain)
         if rerr != "" { return false, rerr }
         if c.current == null {
             c.current = session.open()
             if c.current == null { return false, "no session could be started" }
         }
         if op == "quit" { return false, "" }
+        whole = op == "run" || op == "load"
+        doc.forbid_save(drawing, no_save)
+        if whole { doc.together(drawing) }
+        defer {
+            if whole { doc.apart(drawing) }
+            doc.forbid_save(drawing, false)
+        }
         if op == "reset" {
             session.close(c.current)
             c.current = session.open()

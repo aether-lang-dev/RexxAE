@@ -37,7 +37,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
-    set_reader, read_svg, set_fault, read_as, origin, remark,
+    set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
     add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
@@ -120,6 +120,9 @@ struct Doc {
     lenient: bool    // reading a file: take what is there, wherever it is
     reader: fn       // fills a drawing from SVG text: lent by the application (set_reader)
     can_read: bool
+    painter: fn      // paints it as a PNG: lent the same way (set_painter)
+    can_paint: bool
+    no_save: bool    // whoever is asking may not have it saved
     from_x: float    // where on its page a selection Vaector wrote was,
     from_y: float    // for a drawing read from one (ours)
     ours: bool
@@ -153,6 +156,8 @@ new() -> ptr {
     d.narrow = 0
     d.lenient = false
     d.can_read = false
+    d.can_paint = false
+    d.no_save = false
     d.from_x = 0.0
     d.from_y = 0.0
     d.ours = false
@@ -236,7 +241,17 @@ take_save(doc: ptr) -> bool {
     return asked
 }
 
-ask_save(doc: ptr) { (doc as *Doc).save_asked = true }
+// Ask the application to save. Returns "" or why it may not be asked.
+ask_save(doc: ptr) -> string {
+    d = doc as *Doc
+    if d.no_save { return "saving is not allowed from here" }
+    d.save_asked = true
+    return ""
+}
+
+// While set, `save` is refused: for a request from a controller that said it
+// should not be able to write the person's file.
+forbid_save(doc: ptr, on: bool) { (doc as *Doc).no_save = on }
 
 count(doc: ptr) -> int { return list.list_size((doc as *Doc).shapes) }
 
@@ -2077,6 +2092,23 @@ read_svg(doc: ptr, text: string) -> (ptr, string) {
     return out, (out as *Doc).fault
 }
 
+// Lend the drawing a way to paint itself: cb(what, width) returns a PNG in
+// base64, or "" after set_fault on this drawing says why not.
+set_painter(doc: ptr, cb: @keep fn) {
+    d = doc as *Doc
+    d.painter = cb
+    d.can_paint = true
+}
+
+// The drawing as a PNG in base64, by its painter, and "" or why not.
+painted(doc: ptr, what: string, width: int) -> (string, string) {
+    d = doc as *Doc
+    if !d.can_paint { return "", "nothing here paints pictures" }
+    d.fault = ""
+    string out = call(d.painter, what, width)
+    return out, d.fault
+}
+
 // What reading a drawing's SVG found beside its objects: where on its page
 // it was, when it is a selection Vaector wrote, and what was left out.
 read_as(doc: ptr, x: float, y: float, ours: bool, remark: string) {
@@ -2389,7 +2421,8 @@ abandon(doc: ptr) {
 // Make every change from here to apart one step for undo: a script's
 // commands, run at a person's one request. Until then the steps there were
 // are set aside. A command still is a step to the commands after it, so a
-// script may undo its own, but nothing from before it.
+// script may undo its own; and until it has changed something, the steps
+// from before it, for one sent to take back the last.
 together(doc: ptr) {
     d = doc as *Doc
     if d.whole != null { return }
@@ -2431,8 +2464,28 @@ undo(doc: ptr) -> bool {
     // a step from here.
     held = d.pending != null
     commit(doc)
-    done = undone(d)
+    done = earlier(d, true) || undone(d)
     if held { begin(doc) }
+    return done
+}
+
+// Undo or redo a step from before the changes being taken together, when
+// there are none yet: they start from there instead.
+earlier(d: *Doc, back: bool) -> bool {
+    if d.whole == null || d.edits != d.whole_at { return false }
+    own_undos = d.undos
+    own_redos = d.redos
+    d.undos = d.before_undos
+    d.redos = d.before_redos
+    done = false
+    if back { done = undone(d) } else { done = redone(d) }
+    d.undos = own_undos
+    d.redos = own_redos
+    if done {
+        free_snap(d.whole)
+        d.whole = snap(d)
+        d.whole_at = d.edits
+    }
     return done
 }
 
@@ -2451,7 +2504,7 @@ redo(doc: ptr) -> bool {
     d = doc as *Doc
     held = d.pending != null
     commit(doc)
-    done = redone(d)
+    done = earlier(d, false) || redone(d)
     if held { begin(doc) }
     return done
 }

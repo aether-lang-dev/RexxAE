@@ -203,7 +203,15 @@ shown(drawing: ptr, heading: string, source: string) {
         doc.note(drawing, string.substring(text, 1, string.index_of(text, " */\n") + 3))
     }
 }
-answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Vaector: ${what}") }
+answered(drawing: ptr, what: string) { doc.note(drawing, "       <<< Vaector: ${shortened(what)}") }
+
+// A line for the journal: a picture or a drawing as text is not read there.
+const JOURNAL_MOST = 600
+shortened(line: string) -> string {
+    n = string.length(line)
+    if n <= JOURNAL_MOST { return line }
+    return "${string.substring(line, 0, JOURNAL_MOST / 2)}... (${n} characters)"
+}
 
 // A command's reply as the script sees it: RC and, when there is one,
 // RESULT or ERRORTEXT.
@@ -228,7 +236,7 @@ drive(drawing: ptr, ctx: ptr, emit: fn, cap: *Capture) -> bool {
         status = rexxae.rexxae_step(ctx, 1)
         // A trace line is not a step of the script's: it does not count.
         if status == 6 {
-            doc.note(drawing, string.from_cstr(rexxae.rexxae_text(ctx)))
+            doc.note(drawing, shortened(string.from_cstr(rexxae.rexxae_text(ctx))))
             continue
         }
         if status == 0 {

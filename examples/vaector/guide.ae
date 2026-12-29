@@ -1,0 +1,77 @@
+// What `help` answers: how to draw here with Rexx, for whoever is sending
+// it, an agent as much as a person. All it takes to use Vaector from
+// outside, in one text. A spec holds it to the commands there are.
+exports(text)
+
+text() -> string {
+    return "VAECTOR: a drawing of shapes, connectors and text, scripted in Rexx.
+
+Send a whole Rexx script. It starts with ADDRESS VAECTOR; after that a line
+that is only an expression, such as 'add square 100 100 40', is a command to
+the drawing. After each command RC is 0 (done), 4 (refused, see ERRORTEXT,
+nothing changed) or 8 (not understood), and RESULT holds the answer. SAY what
+you want back. A script sent whole is one step for undo.
+
+  ADDRESS VAECTOR
+  'add rect 40 80 120 40'          /* left top width height */
+  start = RESULT                   /* the new object's id, such as shape-1 */
+  'set' start 'text Start'
+  'add ellipse 320 100 60 25'      /* centre and radii */
+  done = RESULT
+  'connect' start done 'elbow'     /* follows them when they move */
+  IF RC <> 0 THEN SAY ERRORTEXT
+  DO s OVER SHAPES(); SAY s.id s.kind s.x s.y s.w s.h; END
+
+The page is 640 by 420 until 'page W H' says otherwise; 0 0 is its top left,
+y goes down, angles are clockwise. A SHAPE is an id (shape-3), its number (3)
+or the name it was given ('set 3 name start').
+
+COMMANDS
+  add square|circle|triangle|diamond X Y SIZE     centre and one size, 4 to 400
+  add rect X Y W H | add ellipse CX CY RX RY | add line X1 Y1 X2 Y2
+  add polyline|polygon X Y X Y ...
+  add path D                       M L C Q Z, absolute, each with its letter
+  add text X Y WORDS               left and top of the words
+  add svg X Y W H VX VY VW VH MARKUP    SVG kept as it is
+  connect SHAPE SHAPE [straight|elbow]
+  move SHAPE X Y (its centre) | nudge SHAPE DX DY
+  resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
+  point SHAPE N [X Y] | point SHAPE N delete | point SHAPE add X Y
+  set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
+                                   dash (none, or 6 3) gradient (white 90)
+                                   opacity text font rx angle name; for a line
+                                   or connector arrow (none start end both);
+                                   for a connector route (straight elbow)
+                                   from-side to-side (auto left right top
+                                   bottom center)
+  get SHAPE [PROPERTY]             also kind x y w h bounds parent from to
+  delete SHAPE | duplicate SHAPE [DX DY]
+  front|back|forward|backward SHAPE | place SHAPE behind|above|into SHAPE
+  group SHAPE SHAPE ... | ungroup SHAPE
+  align left|right|top|bottom|center|middle SHAPE SHAPE ...
+  distribute horizontal|vertical SHAPE SHAPE SHAPE ...
+  select SHAPE ... | select all | select none | selection
+  ids | count [KIND] | at X Y | bounds [SHAPE] | page [W H]
+  paste [X Y] SVG                  the objects in SVG text
+  picture [page|numbers|selection] [WIDTH]    RESULT is a PNG, in base64:
+                                   numbers shows each object's number, and
+                                   selection what is around the selected ones
+  undo | redo | clear              a script of just 'undo' takes back the last
+                                   script; after changes, undo is of its own
+  save                             the application writes its open file
+  help                             this
+
+FUNCTIONS
+  SHAPES()  every object, back to front: id kind x y w h fill stroke text ...
+  SHAPE(id) one, or null      SELECTION()  the selected ids
+  SVG()     the drawing as SVG      SVG('selection')  the selected alone
+
+THIS REXX
+  Quote with single quotes. Write a function's ( straight after its name.
+  Terms with a blank between are joined with one: 'move' id x + 10 y.
+  PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
+  MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
+  INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
+  A command takes numbers of up to 12 characters: round long ones.
+  A script is stopped after 2 seconds or 200000 steps, and has no files."
+}

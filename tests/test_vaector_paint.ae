@@ -2,12 +2,16 @@
 // AeVG surface (vg.offscreen): the pixels a drawing comes out as. Needs an
 // aether-ui checkout on the module path, and its text-metrics stub linked
 // in place of a toolkit; nothing here opens a window.
+import std.encoding
 import std.spec
+import std.string
 import vg
 import vg.offscreen
 import examples.vaector.doc
 import examples.vaector.command
 import examples.vaector.paint
+import examples.vaector.photo
+import examples.vaector.picture
 import examples.vaector.svgin
 
 // The colour painted at a canvas pixel, as "r g b".
@@ -28,6 +32,15 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
     }
     _p = offscreen.pixels(off)
     return off
+}
+
+// A base64 PNG's size, as its own header has it.
+size_of(text: string) -> string {
+    raw = encoding.base64_decode(text)!
+    w, h, mime, why = picture.measure(string.bytes(raw))
+    if why != "" { return why }
+    if mime != "image/png" { return mime }
+    return "${w}x${h}"
 }
 
 const PAGE = "251 251 248"
@@ -262,6 +275,36 @@ main() {
             off3 = painted(d, 1.0, 0.0, 0.0, true)
             spec.assert_str_eq(seen(off3, 100, 67), "255 255 255", "a turned object's are turned with it: a corner is at the top")
             spec.assert_str_eq(seen(off3, 123, 123), PAGE, "and none where it was")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a photo of the drawing") {
+        spec.it("is a PNG in base64, as big as is asked for") callback {
+            d = doc.new()
+            camera = photo.new()
+            command.run(d, "add square 100 100 40")
+            sizes = [0, 320, 1280, 5000]
+            wants = ["640x420", "320x210", "1280x840", "2000x1313"]
+            for (i = 0; i < 4; i++) {
+                text, why = photo.take(camera, d, "page", sizes[i])
+                spec.assert_str_eq("${why}|${size_of(text)}", "|${wants[i]}", "asked for ${sizes[i]}")
+            }
+            doc.free(d)
+        }
+        spec.it("of the selection is of what is around it, and there is none of nothing") callback {
+            d = doc.new()
+            camera = photo.new()
+            command.run(d, "add rect 100 100 80 40")
+            _t, none_yet = photo.take(camera, d, "selection", 0)
+            spec.assert_str_eq(none_yet, "nothing is selected", "why")
+            command.run(d, "select 1")
+            text, why = photo.take(camera, d, "selection", 0)
+            spec.assert_str_eq("${why}|${size_of(text)}", "|104x64", "12 more each way")
+            numbered, _n = photo.take(camera, d, "numbers", 0)
+            plain, _p = photo.take(camera, d, "page", 0)
+            spec.assert_true(numbered != plain, "numbers are painted when asked for")
+            again, _a = photo.take(camera, d, "page", 0)
+            spec.assert_true(again == plain, "and are gone from the next")
             doc.free(d)
         }
     }

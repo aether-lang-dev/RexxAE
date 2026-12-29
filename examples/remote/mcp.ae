@@ -1,0 +1,354 @@
+// The Model Context Protocol, for an agent that speaks it and has no shell:
+// a thin front to what `rexx send` does. The agent sends Rexx, and gets back
+// what the script said; nothing here knows what the application is. It
+// needs two commands of it, both optional: `help`, whose RESULT says how to
+// use it, and `picture`, whose RESULT is a PNG in base64.
+//
+// MCP is JSON-RPC, a message a line, so there is JSON here and in this
+// envelope alone. No process and no socket: `reach` carries one request to
+// the application and brings back an Outcome, so this is specified without
+// either. Versions 2024-11-05 to 2025-11-25 open with `initialize`;
+// 2026-07-28 opens with nothing, and names itself in each request.
+import std.json
+import std.string
+
+exports(new, free, answer, outcome, OPENED_WITH, MODERN)
+
+const MODERN = "2026-07-28"
+const OPENED_WITH = "2024-11-05 2025-03-26 2025-06-18 2025-11-25"
+const VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+const ABLE_KEY = "io.modelcontextprotocol/clientCapabilities"
+
+const PARSE = -32700
+const INVALID = -32600
+const NO_METHOD = -32601
+const BAD_PARAMS = -32602
+const NO_VERSION = -32022
+
+struct Mcp {
+    app: string     // what the application is called, for the agent
+    opened: bool    // initialize was sent: an older client's connection
+}
+
+// What came of one request to the application.
+struct Outcome {
+    lost: bool      // it was not reached, or hung up
+    failed: bool    // the script failed
+    code: int       // the script's exit code, or the command's RC
+    reason: string  // why, for any of those
+    result: string  // a command's RESULT
+    said: string    // what the script said, a line each
+}
+
+outcome(lost: bool, failed: bool, code: int, reason: string, result: string, said: string) -> ptr {
+    o = heap.new(Outcome)
+    o.lost = lost
+    o.failed = failed
+    o.code = code
+    o.reason = string.copy(reason)
+    o.result = string.copy(result)
+    o.said = string.copy(said)
+    return o
+}
+
+new(app: string) -> ptr {
+    m = heap.new(Mcp)
+    m.app = string.copy(app)
+    m.opened = false
+    return m
+}
+
+free(mcp: ptr) { heap.free(mcp as *Mcp) }
+
+// ---- messages ----
+
+encoded(what: ptr) -> string {
+    out, _e = json.encode(what)
+    json.json_free(what)
+    return out
+}
+
+// The id a request came with, to go back as it was: a number or a string.
+id_of(request: ptr) -> ptr {
+    id = json.json_object_get_raw(request, "id")
+    if id == null { return json.null_value() }
+    copy, err = json.clone(id)
+    if err != "" { return json.null_value() }
+    return copy
+}
+
+refused(request: ptr, code: int, why: string, data: @keep ptr) -> string {
+    o = json.obj()
+    json.set(o, "jsonrpc", json.str("2.0"))
+    json.set(o, "id", id_of(request))
+    e = json.obj()
+    json.set(e, "code", json.from_int(code))
+    json.set(e, "message", json.str(why))
+    if data != null { json.set(e, "data", data) }
+    json.set(o, "error", e)
+    return encoded(o)
+}
+
+// `result` is taken. A modern client is told in each that it is whole.
+replied(request: ptr, result: @keep ptr, modern: bool) -> string {
+    if modern { json.set(result, "resultType", json.str("complete")) }
+    o = json.obj()
+    json.set(o, "jsonrpc", json.str("2.0"))
+    json.set(o, "id", id_of(request))
+    json.set(o, "result", result)
+    return encoded(o)
+}
+
+text_of(v: ptr, key: string) -> string {
+    if v == null { return "" }
+    f = json.json_object_get_raw(v, key)
+    if f == null || json.json_type(f) != json.JSON_STRING { return "" }
+    s, err = json.get_string(f)
+    if err != "" { return "" }
+    return s
+}
+
+has(words: string, one: string) -> bool { return one != "" && string.index_of(" ${words} ", " ${one} ") >= 0 }
+
+// ---- the tools ----
+
+property(kind: string, about: string) -> ptr {
+    p = json.obj()
+    json.set(p, "type", json.str(kind))
+    json.set(p, "description", json.str(about))
+    return p
+}
+
+// One tool. `properties` is taken; `needs` is the one it must have, or "".
+tool(name: string, title: string, about: string, properties: @keep ptr, needs: string, reads: bool) -> ptr {
+    t = json.obj()
+    json.set(t, "name", json.str(name))
+    json.set(t, "description", json.str(about))
+    s = json.obj()
+    json.set(s, "type", json.str("object"))
+    json.set(s, "properties", properties)
+    if needs != "" {
+        r = json.arr()
+        json.push(r, json.str(needs))
+        json.set(s, "required", r)
+    }
+    json.set(s, "additionalProperties", json.boolean(false))
+    json.set(t, "inputSchema", s)
+    a = json.obj()
+    json.set(a, "title", json.str(title))
+    json.set(a, "readOnlyHint", json.boolean(reads))
+    json.set(t, "annotations", a)
+    return t
+}
+
+tools(m: *Mcp) -> ptr {
+    out = json.arr()
+    json.push(out, tool("help", "How to use ${m.app}", "How to work ${m.app} with Rexx: its commands, its functions and an example. Read it once before the first run.", json.obj(), "", true))
+    p = json.obj()
+    json.set(p, "script", property("string", "A whole Rexx script. SAY what you want back."))
+    json.set(p, "picture", property("boolean", "Send a picture of how it looks afterwards too."))
+    json.push(out, tool("run", "Run Rexx in ${m.app}", "Run a Rexx script in the running ${m.app}, and get what it SAYs. Do a whole piece of work in one script, with loops and routines, not a call for each step: a script is one step for undo.", p, "script", false))
+    q = json.obj()
+    what = property("string", "page; numbers, the page with each object's number on it; or selection, what is around the selected objects. page when left out.")
+    kinds = json.arr()
+    json.push(kinds, json.str("page"))
+    json.push(kinds, json.str("numbers"))
+    json.push(kinds, json.str("selection"))
+    json.set(what, "enum", kinds)
+    json.set(q, "what", what)
+    json.set(q, "width", property("integer", "How many pixels across, 16 to 2000."))
+    json.push(out, tool("picture", "Look at ${m.app}", "A picture of what ${m.app} shows, as it is now.", q, "", true))
+    return out
+}
+
+words(text: string) -> ptr {
+    c = json.obj()
+    json.set(c, "type", json.str("text"))
+    json.set(c, "text", json.str(text))
+    return c
+}
+
+// A tool's result: its content is taken.
+gave(content: @keep ptr, wrong: bool) -> ptr {
+    r = json.obj()
+    json.set(r, "content", content)
+    json.set(r, "isError", json.boolean(wrong))
+    return r
+}
+
+unreached(m: *Mcp, why: string) -> string { return "${m.app} was not reached: ${why}. Ask whoever is at the computer whether it is running and listening." }
+
+// A picture into `content`, or why there is none as text. Returns whether
+// there is one.
+look(m: *Mcp, what: string, width: int, content: ptr, reach: fn) -> bool {
+    text = "picture ${what}"
+    if width > 0 { text = "${text} ${width}" }
+    ptr got = call(reach, "command", text)
+    o = got as *Outcome
+    fine = !o.lost && !o.failed && o.code == 0 && o.result != ""
+    if fine {
+        c = json.obj()
+        json.set(c, "type", json.str("image"))
+        json.set(c, "data", json.str(o.result))
+        json.set(c, "mimeType", json.str("image/png"))
+        json.push(content, c)
+    } else if o.lost { json.push(content, words(unreached(m, o.reason))) }
+    else { json.push(content, words("no picture: ${o.reason}")) }
+    heap.free(o)
+    return fine
+}
+
+// tools/call. Returns the result, or null and why the call is not one.
+called(m: *Mcp, params: ptr, reach: fn) -> (ptr, string) {
+    name = text_of(params, "name")
+    args = json.json_object_get_raw(params, "arguments")
+    content = json.arr()
+    if name == "help" {
+        ptr got = call(reach, "command", "help")
+        o = got as *Outcome
+        wrong = o.lost || o.failed || o.code != 0
+        if o.lost { json.push(content, words(unreached(m, o.reason))) }
+        else if wrong { json.push(content, words("${m.app} has no help to give: ${o.reason}")) }
+        else { json.push(content, words(o.result)) }
+        heap.free(o)
+        return gave(content, wrong), ""
+    }
+    if name == "picture" {
+        what = text_of(args, "what")
+        if what == "" { what = "page" }
+        width = 0
+        if args != null {
+            w = json.json_object_get_raw(args, "width")
+            if w != null { width = json.json_get_int(w) }
+        }
+        if !has("page numbers selection", what) {
+            json.push(content, words("what is page, numbers or selection"))
+            return gave(content, true), ""
+        }
+        fine = look(m, what, width, content, reach)
+        return gave(content, !fine), ""
+    }
+    if name == "run" {
+        script = text_of(args, "script")
+        if string.trim(script) == "" {
+            json.json_free(content)
+            return null, "run takes a script"
+        }
+        ptr got = call(reach, "run", script)
+        o = got as *Outcome
+        told = o.said
+        if o.lost { told = "${told}${unreached(m, o.reason)}" }
+        else if o.failed { told = "${told}The script failed, ${o.reason}" }
+        else if o.code != 0 { told = "${told}EXIT ${o.code}" }
+        else if told == "" { told = "Done. The script said nothing." }
+        wrong = o.lost || o.failed
+        json.push(content, words(told))
+        lost = o.lost
+        heap.free(o)
+        shown = json.json_object_get_raw(args, "picture")
+        if shown != null && json.json_get_bool(shown) != 0 && !lost { look(m, "page", 0, content, reach) }
+        return gave(content, wrong), ""
+    }
+    json.json_free(content)
+    return null, "Unknown tool: ${name}"
+}
+
+// ---- the conversation ----
+
+// What a server says of itself, in the shape both ways of opening share.
+able() -> ptr {
+    c = json.obj()
+    json.set(c, "tools", json.obj())
+    return c
+}
+
+itself() -> ptr {
+    i = json.obj()
+    json.set(i, "name", json.str("rexx"))
+    json.set(i, "version", json.str("1"))
+    return i
+}
+
+advice(m: *Mcp) -> string { return "${m.app} is an application running on this computer, worked by sending it Rexx. Call help first: it lists the commands. Then do each piece of work as one script with run, and look at it with picture." }
+
+// Results a modern client may keep: the tools are the same for as long as
+// this runs.
+keepable(r: ptr) {
+    json.set(r, "ttlMs", json.from_int(3600000))
+    json.set(r, "cacheScope", json.str("public"))
+}
+
+// One line from the client. Returns the line to send back, "" for none.
+answer(mcp: ptr, line: string, reach: fn) -> string {
+    m = mcp as *Mcp
+    if string.trim(line) == "" { return "" }
+    request, err = json.parse(line)
+    if err != "" || request == null { return refused(null, PARSE, "not JSON", null) }
+    defer json.json_free(request)
+    if json.json_type(request) != json.JSON_OBJECT { return refused(null, INVALID, "one request a line", null) }
+    method = text_of(request, "method")
+    if method == "" {
+        // An answer to something never asked, or no message at all.
+        if json.json_object_has(request, "result") == 1 || json.json_object_has(request, "error") == 1 { return "" }
+        return refused(request, INVALID, "a request has a method", null)
+    }
+    // A notification is not answered, whatever it is.
+    if json.json_object_has(request, "id") != 1 { return "" }
+    params = json.json_object_get_raw(request, "params")
+
+    if method == "initialize" {
+        m.opened = true
+        version = text_of(params, "protocolVersion")
+        if !has(OPENED_WITH, version) { version = "2025-11-25" }
+        r = json.obj()
+        json.set(r, "protocolVersion", json.str(version))
+        json.set(r, "capabilities", able())
+        json.set(r, "serverInfo", itself())
+        json.set(r, "instructions", json.str(advice(m)))
+        return replied(request, r, false)
+    }
+
+    meta = null
+    if params != null { meta = json.json_object_get_raw(params, "_meta") }
+    version = text_of(meta, VERSION_KEY)
+    modern = version != ""
+    if modern {
+        if version != MODERN {
+            d = json.obj()
+            s = json.arr()
+            json.push(s, json.str(MODERN))
+            json.set(d, "supported", s)
+            json.set(d, "requested", json.str(version))
+            return refused(request, NO_VERSION, "Unsupported protocol version", d)
+        }
+        if json.json_object_has(meta, ABLE_KEY) != 1 { return refused(request, BAD_PARAMS, "_meta has no ${ABLE_KEY}", null) }
+    } else if !m.opened { return refused(request, BAD_PARAMS, "initialize first, or give ${VERSION_KEY} in _meta", null) }
+
+    if method == "server/discover" && modern {
+        r = json.obj()
+        s = json.arr()
+        json.push(s, json.str(MODERN))
+        json.set(r, "supportedVersions", s)
+        json.set(r, "capabilities", able())
+        who = json.obj()
+        json.set(who, "io.modelcontextprotocol/serverInfo", itself())
+        json.set(r, "_meta", who)
+        json.set(r, "instructions", json.str(advice(m)))
+        keepable(r)
+        return replied(request, r, true)
+    }
+    if method == "ping" && !modern { return replied(request, json.obj(), false) }
+    if method == "tools/list" {
+        r = json.obj()
+        json.set(r, "tools", tools(m))
+        if modern { keepable(r) }
+        return replied(request, r, modern)
+    }
+    if method == "tools/call" {
+        if params == null { return refused(request, BAD_PARAMS, "tools/call takes a name", null) }
+        r, why = called(m, params, reach)
+        if why != "" { return refused(request, BAD_PARAMS, why, null) }
+        return replied(request, r, modern)
+    }
+    return refused(request, NO_METHOD, "Method not found: ${method}", null)
+}

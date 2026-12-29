@@ -312,12 +312,12 @@ build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
 .PHONY: remote remote-test remote-sheet-test vaector-window-test
 # The drawing without its window: what the remote session and the specs
 # use, none of which needs aether-ui.
-VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/svgout.ae
+VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/guide.ae examples/vaector/svgout.ae
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
 VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
-remote: build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
+remote: build/remote/test_mcp build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
 	mkdir -p $@
@@ -327,6 +327,9 @@ build/rexx: examples/remote/rexx.ae $(REMOTE_SRC) $(LIB)
 
 build/remote/test_remote: tests/test_remote.ae $(REMOTE_SRC) $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
+
+build/remote/test_mcp: tests/test_mcp.ae examples/remote/mcp.ae | build/remote
+	$(AE) build $< -o $@
 
 build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
@@ -342,7 +345,7 @@ build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) example
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) -o $@
 
 # AeVG with no toolkit linked wants its text-metrics stub.
-build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae examples/vaector/handles.ae examples/vaector/snap.ae | build/remote
+build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/paint.ae examples/vaector/photo.ae examples/vaector/picture.ae examples/vaector/handles.ae examples/vaector/snap.ae | build/remote
 	@$(UI_CHECK)
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
@@ -361,6 +364,7 @@ remote-test: remote
 	./build/remote/test_vaector_svg
 	./build/remote/test_vaector_paint
 	./build/remote/test_vaector_icons
+	./build/remote/test_mcp
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/vaector/vaector
 

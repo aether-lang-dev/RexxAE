@@ -16,6 +16,12 @@ error: error writing to -: Invalid argument` and once with `GCC not found.
 Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
 foreground. Not reproduced here, where there is no Windows.
 
+**aether-ui: an offscreen surface cannot be given back.** `vg.offscreen` has
+`offscreen(w, h)` and nothing to free one: its pixels stay for as long as
+the program does. Vaector's `picture` command keeps one and paints it again,
+and makes another only when the size asked for changes. An `offscreen_free`
+would do.
+
 ## Resolved
 
 | Issue | How |

@@ -11,6 +11,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **`rexx mcp` with a real MCP client**, and it and `picture` on Windows
+  and macOS. Checked here with a client written for the test.
 - [ ] **A script's form, and the Scripts menu, on Windows and macOS**, and
   whether the samples are found there.
 - [ ] **The buttons beside a properties field, on Windows and macOS, and under
@@ -115,6 +117,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] What an agent needs from outside: help, a picture back over the connection, a script as one step for undo, and MCP
 - [x] Scripts run from a menu as one step for undo, and a form for what one asks for
 - [x] Selecting several, keeping proportions and turning by steps with no shift key: the strip's Select several
 - [x] Properties of several objects at once

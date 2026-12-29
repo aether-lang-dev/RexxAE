@@ -83,10 +83,10 @@ has(ids: ptr, n: int, id: int) -> bool {
 
 // The nodes there are to set out: of the objects `given`, those joined to
 // another of them; of one alone, it and all it leads to; of none, all that
-// are joined. Sorted by where they are along a level now, so that what a
+// are joined; or, `alone`, just those given, joined or not. Sorted by where they are along a level now, so that what a
 // person has put first stays first; otherwise by which is further back.
 // Returns (ids, how many).
-nodes(d: ptr, given: ptr, across: bool) -> (ptr, int) {
+nodes(d: ptr, given: ptr, across: bool, alone: bool) -> (ptr, int) {
     most = doc.count(d) + 1
     want = intarr.intarr_new_raw(most)
     wanted = 0
@@ -98,7 +98,7 @@ nodes(d: ptr, given: ptr, across: bool) -> (ptr, int) {
         }
     }
     every = wanted == 0
-    if wanted == 1 {
+    if wanted == 1 && !alone {
         // One: follow its connectors for as length as they lead to more.
         grown = true
         while grown {
@@ -115,7 +115,11 @@ nodes(d: ptr, given: ptr, across: bool) -> (ptr, int) {
     }
     out = intarr.intarr_new_raw(most)
     n = 0
-    for (i = 0; i < doc.count(d); i++) {
+    for (i = 0; alone && i < wanted; i++) {
+        intarr.intarr_set_raw(out, i, intarr.intarr_get_raw(want, i))
+        n = n + 1
+    }
+    for (i = 0; !alone && i < doc.count(d); i++) {
         a, b = leads(d, doc.nth(d, i))
         if a != 0 && (every || (has(want, wanted, a) && has(want, wanted, b))) {
             for (k = 0; k < 2; k++) {
@@ -256,11 +260,12 @@ measure(t: *Tree) {
 }
 
 // Set out as trees the objects `given`, or one and all it leads to, or with
-// none given everything that is joined. The first root stays where it is
+// none given everything that is joined; `alone`, all that are given, one
+// that is not joined being a tree of its own. The first root stays where it is
 // when there is room; the page is made bigger when it is too small for it
 // all. Returns "" or why nothing was done.
-tree(d: ptr, given: ptr, across: bool) -> string {
-    ids, n = nodes(d, given, across)
+tree(d: ptr, given: ptr, across: bool, alone: bool) -> string {
+    ids, n = nodes(d, given, across, alone)
     if n < 2 {
         intarr.intarr_free(ids)
         return "connect some shapes first: a tree is laid out by its connectors"

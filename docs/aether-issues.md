@@ -22,6 +22,12 @@ the program does. Vaector's `picture` command keeps one and paints it again,
 and makes another only when the size asked for changes. An `offscreen_free`
 would do.
 
+**aether-ui: a picture on the clipboard cannot be read.** `clipboard_read`
+gives text and `clipboard_read_files` paths; a screenshot, or a picture
+copied from a browser, is neither, and nothing says it is there. Vaector
+would place one as it places a picture file, from PNG bytes. As of
+aether-ui b5fa34b.
+
 ## Resolved
 
 | Issue | How |

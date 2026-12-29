@@ -170,9 +170,12 @@ struct App {
     sheet_on: bool  // whether the overlay is wanted
     writing: int    // the field a label is written in, 0 for none
     writing_id: int // whose label it is,
+    writing_key: string // or name: "text" or "name",
+    writing_row: bool // and whether it is in the Objects table,
     writing_was: string // what it was,
     writing_typed: int // and the state its text is in now
     writes: int     // the object to write on when the press under way is let go: it was a double tap
+    writes_key: string // and, on the Objects table, whether its name or its label
     several: bool   // the strip's button for shift is on
     tree_adds: bool // the press on a row adds to the selection,
     tree_leaves: bool // or takes the row out, if it is let go there
@@ -957,14 +960,18 @@ aid_button(app: *App, title: string, kind: int, label: string, value: string, ta
     }
 }
 
-// ---- writing a label where it is ------------------------------------------------
-// A field over the object, with its label in it. Return keeps what was
-// typed, and so does a press or a command anywhere else, for a touch
-// keyboard has no Return worth finding; Escape leaves the label as it was.
+// ---- writing a label or a name where it is --------------------------------------
+// A field over the object, with its label in it, or over its row of the
+// Objects table with its label or its name. Return keeps what was typed,
+// and so does a press or a command anywhere else, for a touch keyboard has
+// no Return worth finding; Escape leaves it as it was. In the table Down,
+// Up and Tab keep it and go on to another cell. What the drawing refuses
+// stays in the field, but for a press elsewhere.
 
 const WRITING_LEAST: float = 140.0 // the field's narrowest,
 const WRITING_HIGH: float = 34.0   // and about how high a toolkit makes it
 
+// On the page, an object's label.
 start_writing(app: *App, id: int) {
     d = app.drawing
     s = doc.shape(d, id)
@@ -974,17 +981,46 @@ start_writing(app: *App, id: int) {
     if doc.s_kind(s) == "connector" { bw = 0.0 }
     x, w = viewport.field_over(mx * z + dx, bw * z, WRITING_LEAST, wide(app), 4.0)
     y, _h = viewport.field_over(my * z + dy, WRITING_HIGH, WRITING_HIGH, high(app), 4.0)
-    cx, cy, _cw, _ch = ui.widget_rect(ui.canvas_widget(app.canvas))
-    was = string.copy(doc.s_text(s))
+    open_writing(app, id, "text", ui.canvas_widget(app.canvas), x, y, w)
+    app.writing_row = false
+}
+
+// In the Objects table, the cell of an object's row that `key` names: the
+// table is scrolled for its row to show, and its object selected.
+start_cell(app: *App, id: int, key: string) {
+    d = app.drawing
+    table = ui.canvas_widget(app.tree_canvas)
+    tw = ui.canvas_width(app.tree_canvas) * 1.0
+    th = ui.canvas_height(app.tree_canvas) * 1.0
+    row = outline.ROW * touch_scale(app)
+    at = outline.row_of(app.outline, d, id)
+    if at < 0 { return }
+    app.tree_first = outline.first_for(app.tree_first, at, (th / row) as int)
+    doc.select_only(d, id)
+    cx, cw = treeview.column(key, tw)
+    x, w = viewport.field_over(cx + cw / 2.0 - 4.0, cw, 100.0, tw, 2.0)
+    y, _h = viewport.field_over(((at - app.tree_first) * 1.0 + 0.5) * row, WRITING_HIGH, WRITING_HIGH, th, 0.0)
+    acted(app, "")
+    open_writing(app, id, key, table, x, y, w)
+    app.writing_row = true
+}
+
+// The field, `w` wide at (x, y) of a canvas.
+open_writing(app: *App, id: int, key: string, over: ui.Widget, x: float, y: float, w: float) {
+    cx, cy, _cw, _ch = ui.widget_rect(over)
+    was = string.copy(outline.cell(app.drawing, id, key))
     typed = ui.ui_state_s(was)
     held = ui.ui_state_i(0)
+    blank = "Its label"
+    if key == "name" { blank = "Its name" }
     card = ui.root_vstack(0) {
-        ui.ui_set_i(held, ui.textfield_bound("Its label", typed) {
+        ui.ui_set_i(held, ui.textfield_bound(blank, typed) {
             ui.width(w as int)
-            ui.onsubmit() callback |_t: string| { acted(app, keep_writing(app)) }
+            ui.onsubmit() callback |_t: string| { enter_writing(app) }
         } as int)
     }
     app.writing_id = id
+    app.writing_key = string.copy(key)
     app.writing_was = was
     app.writing_typed = typed
     app.writing = ui.overlay(0, card, "top-start", cx + (x as int), cy + (y as int))
@@ -1002,14 +1038,47 @@ stop_writing(app: *App) {
     if ui.overlay_is_live(was) == 1 { ui.dismiss_overlay(was) }
 }
 
-// Take what was typed, if there is a field and it was changed. Returns ""
-// or why the drawing refused it.
+// Take what is in the field, if it was changed. Returns "" or why the
+// drawing refused it.
+take_writing(app: *App) -> string {
+    typed = string.copy(ui.ui_get_s(app.writing_typed))
+    if typed == app.writing_was { return "" }
+    return edit.write(app.drawing, app.writing_id, app.writing_key, typed)
+}
+
+// The same, if there is a field, which goes whatever comes of it.
 keep_writing(app: *App) -> string {
     if app.writing == 0 { return "" }
-    typed = string.copy(ui.ui_get_s(app.writing_typed))
+    why = take_writing(app)
     stop_writing(app)
-    if typed == app.writing_was { return "" }
-    return edit.write(app.drawing, app.writing_id, typed)
+    return why
+}
+
+// Return in the field. Returns whether the drawing took what was typed;
+// when it did not, the field stays for it to be put right.
+enter_writing(app: *App) -> bool {
+    if app.writing == 0 { return true }
+    why = take_writing(app)
+    if why == "" { stop_writing(app) }
+    acted(app, why)
+    return why == ""
+}
+
+// A key while the field is up. Returns whether it was one for it.
+key_writing(app: *App, key: string, shift: bool) -> bool {
+    if app.writing == 0 { return false }
+    if key == "Escape" {
+        stop_writing(app)
+        acted(app, "")
+        return true
+    }
+    // GTK has a name of its own for Tab with shift.
+    press = key
+    if key == "ISO_Left_Tab" { press = "Tab" }
+    if !app.writing_row || (press != "Down" && press != "Up" && press != "Tab") { return false }
+    id, to = outline.step(app.outline, app.drawing, app.writing_id, app.writing_key, press, shift || press != key)
+    if enter_writing(app) && id != 0 { start_cell(app, id, to) }
+    return true
 }
 
 // ---- what a script asks for ----------------------------------------------------
@@ -1517,8 +1586,16 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
         app.press_x = ox
         app.press_y = oy
         tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), extending(app))
-        // A double tap on a row shows its object's properties.
-        if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 && !extending(app) { app.sheet_on = true }
+        // A double tap on an object's name or label writes it, once it is
+        // let go; elsewhere on its row it shows its properties.
+        app.writes = 0
+        if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 && !extending(app) {
+            key = treeview.column_at(vg.scene_px_to_vb_x(app.tree, ox))
+            if key != "" && outline.has_cell(app.drawing, app.tree_drag, key) {
+                app.writes = app.tree_drag
+                app.writes_key = string.copy(key)
+            } else { app.sheet_on = true }
+        }
         // The keys that act on the selection are the canvas's.
         ui.focus(ui.canvas_widget(app.canvas))
         acted(app, unkept)
@@ -1539,7 +1616,11 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
         acted(app, "")
         return
     }
+    _id, let_go = tree_row(app, y)
+    here = let_go == app.tree_from
     acted(app, tree_release(app, y))
+    if app.writes != 0 && here { start_cell(app, app.writes, app.writes_key) }
+    app.writes = 0
 }
 
 // How many times their usual size things pressed with a finger are.
@@ -1783,9 +1864,12 @@ main() {
     app.sheet_on = false
     app.writing = 0
     app.writing_id = 0
+    app.writing_key = ""
+    app.writing_row = false
     app.writing_was = ""
     app.writing_typed = 0
     app.writes = 0
+    app.writes_key = ""
     app.several = false
     app.tree_adds = false
     app.tree_leaves = false
@@ -1953,13 +2037,14 @@ main() {
                                 live.region_set_animated(rows, 0)
                                 ui.on_drag(ui.canvas_widget(app.tree_canvas)) callback |phase: int, ox: float, oy: float| { tree_drag(app, phase, ox, oy) }
                                 ui.canvas_on_scroll(app.tree_canvas) callback |_dx: float, dy: float| {
+                                    unkept = keep_writing(app)
                                     step = 1
                                     if dy < 0.0 { step = -1 }
                                     last = doc.count(d) - 1
                                     app.tree_first = app.tree_first + step
                                     if app.tree_first > last { app.tree_first = last }
                                     if app.tree_first < 0 { app.tree_first = 0 }
-                                    vg.scene_refresh(app.tree)
+                                    acted(app, unkept)
                                 }
                             }
                         }
@@ -2012,13 +2097,10 @@ main() {
         if style != "buttons" { ui.set_hidden(app.menu_row, 1) }
         if style != "popups" { ui.set_hidden(app.label_row, 1) }
 
-        // Escape in the field a label is written in: the label stays as it was.
-        ui.window_on_key(|k: string, _m: int| {
-            if k == "Escape" && app.writing != 0 {
-                ui.key_claim()
-                stop_writing(app)
-                acted(app, "")
-            }
+        // Escape in the field a label is written in, and in the table Up,
+        // Down and Tab.
+        ui.window_on_key(|k: string, m: int| {
+            if key_writing(app, k, m % 2 == 1) { ui.key_claim() }
         })
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }

@@ -35,9 +35,7 @@ named(ctx: ptr) -> bool {
     return string.char_at_n(source, n, i) == 61 && string.char_at_n(source, n, i + 1) != 61
 }
 following(ctx: ptr) -> string {
-    source = state.read(ctx, "source")
-    tail = string.substring(source, state.integer(ctx, "pos"), string.length(source))
-    look = lex.new(tail)
+    look = lex.ahead(ctx)
     defer release_lexer_(&look)
     result = string.to_upper(state.read(look, "token"))
     // A lexer is a map containing strings only.
@@ -47,9 +45,7 @@ following(ctx: ptr) -> string {
 
 // The kind of the token after the current one (lex's kinds: 2 a string).
 following_kind_(ctx: ptr) -> int {
-    source = state.read(ctx, "source")
-    tail = string.substring(source, state.integer(ctx, "pos"), string.length(source))
-    look = lex.new(tail)
+    look = lex.ahead(ctx)
     defer release_lexer_(&look)
     result = state.integer(look, "kind")
     free_lexer(state.take_ptr(&look))
@@ -586,9 +582,7 @@ parse_template(ctx: ptr, delimiters: bool) -> ptr {
 
 // Whether this EXIT clause is RexxJS's EXIT [code] UNLESS condition, message.
 unless_follows_(ctx: ptr) -> bool {
-    source = state.read(ctx, "source")
-    tail = string.substring(source, state.integer(ctx, "pos"), string.length(source))
-    look = lex.new(tail)
+    look = lex.ahead(ctx)
     defer release_lexer_(&look)
     found = false
     steps = 0

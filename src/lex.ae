@@ -4,7 +4,7 @@ import std.strbuilder
 import std.mem
 import src.state
 
-exports(new, next, symbol, keyword, pipe_next)
+exports(new, ahead, next, symbol, keyword, pipe_next, carry)
 
 release_unpublished_(slot: ptr) { map.map_free(mem.get_ptr(slot, 0)) }
 
@@ -13,6 +13,22 @@ new(source: string) -> ptr {
     defer release_unpublished_(&ctx)
     state.write(ctx, "source", source)
     state.number(ctx, "scan_line", 1)
+    next(ctx)
+    result = ctx
+    ctx = null
+    return result
+}
+// A lexer of its own on what is after the current token, in the same
+// brackets: for looking further than one token.
+ahead(from: ptr) -> ptr {
+    ctx = map.map_new()
+    defer release_unpublished_(&ctx)
+    source = state.read(from, "source")
+    state.write(ctx, "source", string.substring(source, state.integer(from, "pos"), string.length(source)))
+    state.number(ctx, "scan_line", 1)
+    state.number(ctx, "nest", state.integer(from, "nest"))
+    state.number(ctx, "kind", state.integer(from, "kind"))
+    state.write(ctx, "token", state.read(from, "token"))
     next(ctx)
     result = ctx
     ctx = null
@@ -46,6 +62,61 @@ pipe_next(source: ptr, n: int, i: int) -> int {
 }
 pipe_follows(source: ptr, n: int, i: int) -> bool { return pipe_next(source, n, i) >= 0 }
 
+// Past the blanks and comments from `i`, but not a line end outside a
+// comment: (where that is, how many line ends the comments held).
+past_(source: ptr, n: int, from: int) -> (int, int) {
+    i = from
+    lines = 0
+    while i < n {
+        c = string.char_at_n(source, n, i)
+        d = string.char_at_n(source, n, i + 1)
+        if c == 32 || c == 9 || c == 13 { i = i + 1 }
+        else if (c == 45 && d == 45) || (c == 47 && d == 47) {
+            while i < n && string.char_at_n(source, n, i) != 10 { i = i + 1 }
+        } else if c == 47 && d == 42 {
+            i = i + 2
+            while i < n && !(string.char_at_n(source, n, i) == 42 && string.char_at_n(source, n, i + 1) == 47) {
+                if string.char_at_n(source, n, i) == 10 { lines = lines + 1 }
+                i = i + 1
+            }
+            i = i + 2
+        } else { break }
+    }
+    return i, lines
+}
+
+// A comma is just before `i`. When it ends its line, but for blanks and
+// comments, the clause carries on to the next, as in classic Rexx: (where
+// that line starts, how many line ends are before it). A line of comments
+// alone is passed over. (-1, 0) when the comma does not end its line, or
+// what follows is an empty line or nothing, so that a comma left by mistake
+// is still an error.
+carry(source: ptr, n: int, i: int) -> (int, int) {
+    end, lines = past_(source, n, i)
+    while end < n && string.char_at_n(source, n, end) == 10 {
+        start = end + 1
+        lines = lines + 1
+        next_end, more = past_(source, n, start)
+        if next_end >= n { return -1, 0 }
+        if string.char_at_n(source, n, next_end) != 10 { return start, lines }
+        blank = string.trim(string.substring_n(source, n, start, next_end)) == ""
+        if blank { return -1, 0 }
+        end = next_end
+        lines = lines + more
+    }
+    return -1, 0
+}
+
+// Whether a comma now would part two things in brackets: arguments, or an
+// array's or a map's. One after another comma, an operator or the bracket
+// itself has nothing to part.
+parts_(ctx: ptr) -> bool {
+    if state.integer(ctx, "nest") == 0 { return false }
+    if state.integer(ctx, "kind") != 3 { return true }
+    token = state.read(ctx, "token")
+    return token == ")" || token == "]" || token == "}"
+}
+
 // One token of lookahead. Kinds: eof=0, word=1, literal=2, op=3, clause=4.
 // Preserve whitespace: blank concatenation differs from || concatenation.
 next(ctx: ptr) {
@@ -62,6 +133,13 @@ next(ctx: ptr) {
         if c == 32 || c == 9 || c == 13 {
             blank = 1
             i = i + 1
+        } else if c == 44 && !parts_(ctx) {
+            // The comma that carries a clause on is a blank.
+            to, ends = carry(source, n, i + 1)
+            if to < 0 { break }
+            blank = 1
+            line = line + ends
+            i = to
         } else if c == 10 && pipe_follows(source, n, i + 1) {
             // A line starting with |> continues the clause before it
             // (RexxJS's mergePipeContinuationLines): the line end is a blank.
@@ -99,6 +177,7 @@ next(ctx: ptr) {
         c = string.char_at_n(source, n, i)
         if c == 10 || c == 59 {
             kind = 4
+            state.number(ctx, "nest", 0)
             i = i + 1
             if c == 10 { line = line + 1 }
         } else if c == 39 || c == 34 {
@@ -145,6 +224,17 @@ next(ctx: ptr) {
                 if c == 92 && string.char_at_n(source, n, i) == 61 { i = i + 1 }
             }
             text = string.substring_n(source, n, start, i)
+            if c == 40 || c == 91 || c == 123 { state.number(ctx, "nest", state.integer(ctx, "nest") + 1) }
+            if (c == 41 || c == 93 || c == 125) && state.integer(ctx, "nest") > 0 { state.number(ctx, "nest", state.integer(ctx, "nest") - 1) }
+            if c == 44 {
+                // Between things in brackets it is a comma still, and they
+                // go on over the line end.
+                to, ends = carry(source, n, i)
+                if to >= 0 {
+                    line = line + ends
+                    i = to
+                }
+            }
         }
     }
     state.number(ctx, "pos", i)

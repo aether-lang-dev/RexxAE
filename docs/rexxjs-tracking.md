@@ -12,8 +12,8 @@ An expected answer is the classic (ANSI) Rexx one, or RexxJS's where the dialect
 |---|---|
 | in both, tested equal by parity | 150 |
 | in both, not covered by a parity program | 13 |
-| in both, known to differ | 26 |
-| RexxJS only | 178 |
+| in both, known to differ | 27 |
+| RexxJS only | 177 |
 | RexxAE only | 5 |
 | in neither (classic Rexx) | 17 |
 | host-specific to RexxJS, not tracked | 132 |
@@ -427,7 +427,7 @@ The ANSI builtins, and which engine has each. Most are not in RexxJS's registry 
 | NUMERIC FUZZ | RexxJS only | RexxJS said ["ne"]; RexxAE error: unsupported statement (expected assignment) |  |
 | NUMERIC FORM | RexxJS only | RexxJS said ["123450"]; RexxAE error: unsupported statement (expected assignment) |  |
 | Clause separator ; | in both, tested equal by parity |  |  |
-| Continuation: a comma at the end of a line | RexxJS only | RexxJS said ["'a',", "b"]; RexxAE error: unexpected token or unsupported syntax | RexxJS prints the two lines separately. |
+| Continuation: a comma at the end of a line | in both, known to differ | RexxJS said ["'a',", "b"] | Classic Rexx. In brackets a comma at a line's end still parts arguments, and ,, carries on after one. RexxJS prints the two lines separately (docs/rexxjs-suggestions.md, item 15). |
 | Labels end the main program (RexxJS dialect) | in both, not covered by a parity program | both said ["a"] | Classic Rexx falls through a label (a, b). Both engines end the main program at the first label (a): RexxJS's dialect, kept. |
 | REQUIRE "module" [AS prefix] | in both, tested equal by parity |  | In both; RexxAE passes it to a host-mounted resolver. tests/test_require_reference.py compares six REQUIRE/AS requests with RexxJS. |
 

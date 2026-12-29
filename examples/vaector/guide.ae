@@ -88,8 +88,10 @@ THIS REXX
   PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
   MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
   INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
-  A clause is one line: a comma at its end does not carry it on. Build a long
-  text up: t = 'Ann\\n', then t = t || ' Bob\\n', then 'outline' t.
+  A comma at a line's end carries the clause on to the next line:
+    'outline Ann\\n' || ,
+            ' Bob\\n' || ,
+            ' Cy'
   There are no hexadecimal strings ('0A'X): a line end in a label is \\n.
   RESULT and variables are gone when a script ends; ids and names stay.
   Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it

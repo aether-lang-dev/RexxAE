@@ -234,5 +234,48 @@ main() {
             }
         }
     }
+    spec.describe(fw, "a comma that ends a line") {
+        spec.it("carries the clause on to the next, as a blank") callback {
+            sources = ["SAY 'a',\n 'b'", "SAY 'a' || ,\n 'b' || ,\n 'c'", "SAY 'a', /* why */\n  -- and\n 'b'", "x = 1,\r\n + 2\nSAY x", "IF 1 = 1 & ,\n 2 = 2 THEN SAY 'yes'", "PARSE VALUE 'a-b' WITH x '-',\n y\nSAY y x", "SAY 'a',  \n\t'b'; SAY 'c'", "SAY 'a,'\nSAY 'b'"]
+            wanted = ["a b", "abc", "a b", "3", "yes", "b a", "a b", "a,"]
+            for (i = 0; i < 8; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), wanted[i], sources[i])
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("in brackets still parts what it is between, and one after it carries on") callback {
+            sources = ["SAY MAX(1,\n 2,\n 3)", "SAY MAX(1,,\n 2)", "SAY MAX(1 + ,\n 4, 3)", "LET a = [1,\n 2, -- two\n 3]\nSAY ARRAY_LENGTH(a)", "LET m = {\"a\": 1,\n \"b\": 2}\nSAY m.b", "SAY MAX(1, (2), ,\n 7)", "CALL f 1,,\n 2\nEXIT\nf: PROCEDURE\nPARSE ARG a, b\nSAY a'-'b"]
+            wanted = ["3", "2", "5", "3", "2", "7", "1-2"]
+            for (i = 0; i < 7; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), wanted[i], sources[i])
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("with nothing on the next line is an error where it is") callback {
+            sources = ["SAY 'a',", "SAY 'a',\n", "SAY 'a',\n\nSAY 'b'", "SAY 'a',\n   \nSAY 'b'", "SAY 'a',\n/* only this */"]
+            for (i = 0; i < 5; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), -1, sources[i])
+                spec.assert_eq(engine.rexxae_line(ctx), 1, "line 1")
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("leaves the lines after it their numbers") callback {
+            ctx = engine.rexxae_create("x = 'a',\n /* two\n three */ 'b'\n)")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "a clause that will not do")
+            spec.assert_eq(engine.rexxae_line(ctx), 4, "on the fourth line")
+        }
+        spec.it("carries a command to the host whole") callback {
+            ctx = engine.rexxae_create("ADDRESS APP\n'set' 3 ,\n 'text Hello'")
+            defer engine.rexxae_destroy(ctx)
+            spec.assert_eq(engine.rexxae_step(ctx, 100), 2, "a command")
+            spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), "set 3 text Hello", "one")
+        }
+    }
     return spec.run_summary(fw)
 }

@@ -3,8 +3,8 @@
  "parityPrograms": 651,
  "counts": {
   "in both, tested equal by parity": 150,
-  "in both, known to differ": 26,
-  "RexxJS only": 178,
+  "in both, known to differ": 27,
+  "RexxJS only": 177,
   "RexxAE-specific (embedding)": 20,
   "in both, not covered by a parity program": 13,
   "in neither (classic Rexx)": 17,
@@ -2415,10 +2415,10 @@
   {
    "area": "Instructions",
    "feature": "Continuation: a comma at the end of a line",
-   "note": "RexxJS prints the two lines separately.",
-   "class": "RexxJS only",
+   "note": "Classic Rexx. In brackets a comma at a line's end still parts arguments, and ,, carries on after one. RexxJS prints the two lines separately (docs/rexxjs-suggestions.md, item 15).",
+   "class": "in both, known to differ",
    "probe": "SAY 'a',\n'b'",
-   "observed": "RexxJS said [\"'a',\", \"b\"]; RexxAE error: unexpected token or unsupported syntax"
+   "observed": "RexxJS said [\"'a',\", \"b\"]"
   },
   {
    "area": "Instructions",

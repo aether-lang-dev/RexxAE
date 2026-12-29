@@ -420,8 +420,7 @@
   "expect": [
    "a b"
   ],
-  "corpus": ",\\n",
-  "note": "RexxJS prints the two lines separately."
+  "note": "Classic Rexx. In brackets a comma at a line's end still parts arguments, and ,, carries on after one. RexxJS prints the two lines separately (docs/rexxjs-suggestions.md, item 15)."
  },
  {
   "area": "Instructions",

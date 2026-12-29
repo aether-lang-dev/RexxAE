@@ -133,6 +133,9 @@ main() {
                 "1 *-* do i = 1 to 2|2 *-* call twice i|5 *-* twice: procedure|6 *-* arg x|7 *-* return x * 2|2 *-* call twice i|5 *-* twice: procedure|6 *-* arg x|7 *-* return x * 2|4 *-* exit|DONE", "A")
             spec.assert_str_eq(events(source, "L"), "5 *-* twice: procedure|5 *-* twice: procedure|DONE", "L: labels only")
         }
+        spec.it("shows a clause carried on by commas as one, those between arguments kept") callback {
+            spec.assert_str_eq(events("x = 'a' || ,\n 'b' MAX(1,\n 2, ,\n 3)", "A"), "1 *-* x = 'a' || 'b' MAX(1, 2, 3)|DONE", "A")
+        }
         spec.it("shows a clause once though a FUNCTION reply runs it again") callback {
             spec.assert_str_eq(events("x = testecho(7) + 1\nsay x", "R"),
                 "1 *-* x = testecho(7) + 1|CALL TESTECHO|1:>>>   \"8\"|2 *-* say x|2:>>>   \"8\"|SAY 8|DONE", "R")

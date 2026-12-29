@@ -553,7 +553,53 @@
       "no"
     ],
     "native_commands": [],
-    "reference_commands": [["default", null]],
+    "reference_commands": [
+      [
+        "default",
+        null
+      ]
+    ],
     "reason": "Classic Rexx joins before it compares. RexxJS joins a (1) in an assignment but in a condition sends A(1) to the default ADDRESS environment as a function. A suspected RexxJS bug (docs/rexxjs-suggestions.md)."
+  },
+  {
+    "name": "comma_carries_say",
+    "source": "SAY 'a',\n 'b'",
+    "native_output": [
+      "a b"
+    ],
+    "reference_output": [
+      "'a',",
+      "b"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "Classic Rexx: a comma that ends its line carries the clause on to the next, as a blank. RexxJS does not, and says nothing. A suspected RexxJS bug (docs/rexxjs-suggestions.md)."
+  },
+  {
+    "name": "comma_carries_expression",
+    "source": "LET x = 'a' || ,\n 'b'\nSAY x",
+    "native_output": [
+      "ab"
+    ],
+    "reference_output": [
+      "b",
+      "a,"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "Classic Rexx: a comma that ends its line carries the clause on to the next, as a blank. RexxJS does not, and says nothing. A suspected RexxJS bug (docs/rexxjs-suggestions.md)."
+  },
+  {
+    "name": "comma_ends_argument_line",
+    "source": "SAY MAX(1,\n 2)",
+    "native_output": [
+      "2"
+    ],
+    "reference_output": [
+      "0"
+    ],
+    "native_commands": [],
+    "reference_commands": [],
+    "reason": "Between arguments the comma is a comma still, and the call goes on over the line end; classic Rexx would make it a blank, MAX(1 2), and wants ,, there, which RexxAE takes too. RexxJS loses the arguments."
   }
 ]

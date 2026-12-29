@@ -617,6 +617,14 @@ run_uncached(ctx: ptr, expr: ptr, depth: int) -> ptr {
                     return null
                 }
             }
+            // '0A'X with no variable X: joined, it would be 0AX.
+            digits = state.text(expr, "based")
+            if digits != "" {
+                sort = "hexadecimal"
+                if string.to_upper(name) == "B" { sort = "binary" }
+                state.fail(ctx, string.concat(string.concat(string.concat(string.concat("'", digits), "'"), name), string.concat(string.concat(" is a ", sort), " string, which is not supported")))
+                return null
+            }
             return values.string_value(variables.unset(ctx, name))
         }
         return result

@@ -212,5 +212,27 @@ main() {
             spec.assert_eq(engine.rexxae_step(ctx, 100), -1, "a call of a function 2, which there is not")
         }
     }
+    spec.describe(fw, "hexadecimal and binary strings") {
+        spec.it("are said not to be supported, and not joined to an X or a B") callback {
+            sources = ["SAY '0A'X", "LET r = 'a' || '41 42'x || 'b'", "SAY \"ff\"X", "IF '1010 1'B = 21 THEN SAY 'yes'", "ADDRESS APP 'line' '0a'X"]
+            wanted = ["'0A'X is a hexadecimal string", "'41 42'x is a hexadecimal string", "'ff'X is a hexadecimal string", "'1010 1'B is a binary string", "'0a'X is a hexadecimal string"]
+            for (i = 0; i < 5; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), -1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_error(ctx)), "${wanted[i]}, which is not supported", "why")
+                engine.rexxae_destroy(ctx)
+            }
+        }
+        spec.it("are not what only looks like one") callback {
+            sources = ["x = 5\nSAY 'a'x", "SAY 'a' x", "SAY 'n='x", "SAY '12'b", "SAY ''x", "SAY '0A'xy", "SAY '0A' || X", "x.k = 3\nSAY 'a'x.k"]
+            wanted = ["a5", "a X", "n=X", "12B", "X", "0AXY", "0AX", "a3"]
+            for (i = 0; i < 8; i++) {
+                ctx = engine.rexxae_create(sources[i])
+                spec.assert_eq(engine.rexxae_step(ctx, 100), 1, sources[i])
+                spec.assert_str_eq(string.from_cstr(engine.rexxae_text(ctx)), wanted[i], sources[i])
+                engine.rexxae_destroy(ctx)
+            }
+        }
+    }
     return spec.run_summary(fw)
 }

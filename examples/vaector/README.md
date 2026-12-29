@@ -281,7 +281,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
 | `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
 | `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words; a box's label is dark or white, whichever is read better on its fill, and wraps to the box's width; `\n` in it starts a new line), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -378,24 +378,13 @@ of windows.
   `./build/vaector/vaector shapes.txt examples/vaector/scripts/row.rexx`
   runs the script once the window is up. What it says goes to stdout and the
   status line.
-- **Sent from another process.** Vaector listens on 127.0.0.1 at
-  `--port:PORT`: a number, or a name made a number by the port-calculator
-  formula (`PORT_FOR`), `vaector` (13728) when not given. Every frame is sealed
-  with a key: the one `--auth:REF` names, or without it the port's name,
-  so `--port:vaector` reads `VAECTOR_KEY`. Its status line says where it
-  listens, or why it does not. `rexx send` in
-  [examples/remote](../remote/README.md) sends it Rexx:
-  ```sh
-  ./build/rexx send --port:vaector examples/vaector/scripts/report.rexx
-  ./build/rexx send --port:vaector command 'add circle 320 200 30'
-  ./build/rexx send --port:vaector repl     # a prompt: Rexx line by line, one session
-  ```
-- **Run in another process, reaching Vaector.** `./build/rexx SCRIPT` runs a
-  script on RexxAE there; the script names Vaector with
-  `ADDRESS "port:vaector" AUTH "vaector" AS VAECTOR`.
+- **Sent from another process**, by a person at a shell or an LLM agent:
+  `./build/rexx send command 'add circle 320 200 30'`.
+- **Run in another process, reaching Vaector**: a script on RexxAE there that
+  works this and other applications.
 
-`--headless` serves other processes with no window, until it is stopped;
-the process tests use it.
+[OUTSIDE.md](OUTSIDE.md) is about the last two: starting Vaector so that it
+listens, sending it Rexx, and letting an agent draw.
 
 ## SVG
 

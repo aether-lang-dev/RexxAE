@@ -38,7 +38,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
-    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, gradient_ok, gradient_line,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, LEADING, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -892,6 +892,8 @@ side_near(x: float, y: float, w: float, h: float, px: float, py: float) -> strin
     return "bottom"
 }
 
+const CLEAR: float = 16.0      // room enough between two shapes for a connector to turn in
+
 // A connector's route on the page, as points. Straight: two, from edge to
 // edge along the line between the centres, or from the middle of a side
 // it is told to use. Elbow: three or four, leaving and arriving square to
@@ -934,9 +936,15 @@ route(doc: ptr, sp: ptr) -> ptr {
     if adx < 0.0 { adx = 0.0 - adx }
     ady = dy
     if ady < 0.0 { ady = 0.0 - ady }
-    // Left to itself, an end takes the side that faces the other shape.
+    // Left to itself, an end takes the side that faces the other shape. With
+    // both ends so, one shape clear above the other is joined top to bottom
+    // however far across it is, as in a tree or an org chart.
     from = s.from_side
     to = s.to_side
+    if from == "auto" && to == "auto" {
+        if by >= ay + ah + CLEAR { adx = 0.0 - 1.0 }
+        if ay >= by + bh + CLEAR { adx = 0.0 - 1.0 }
+    }
     if from == "auto" {
         if adx >= ady {
             from = "right"
@@ -1025,6 +1033,67 @@ arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
     return head
 }
 
+const LEADING: float = 1.2     // from one line of a label to the next, in font sizes
+const A_LETTER: float = 0.55   // about how wide a letter is, in font sizes
+
+// How many letters are in some text: bytes that begin one.
+letters(text: string) -> int {
+    n = 0
+    for (i = 0; i < string.length(text); i++) {
+        c = string.char_at(text, i) & 255
+        if c < 128 || c >= 192 { n = n + 1 }
+    }
+    return n
+}
+
+// How wide a line of a box's label may be, clear of its outline.
+label_room(s: *Shape) -> float {
+    if s.kind == "circle" || s.kind == "ellipse" { return s.w * 0.75 }
+    if s.kind == "diamond" || s.kind == "triangle" { return s.w * 0.6 }
+    return s.w - 8.0
+}
+
+// A label's lines, a line end between them. A backslash and an n in the
+// text start a new one; in a box, so does a word that would not fit beside
+// those before it. (A word alone may be too wide: it is not broken.) Widths
+// are estimated, for nothing here has a font.
+label_lines(sp: ptr) -> string {
+    s = sp as *Shape
+    text = string.replace_all(s.text, "\\n", "\n")
+    if s.kind == "connector" { return text }
+    most = label_room(s) / (s.font * A_LETTER)
+    out = ""
+    given = string.split(text, "\n")
+    for (i = 0; i < string.string_array_size(given); i++) {
+        if i > 0 { out = "${out}\n" }
+        words = string.split(string.string_array_get(given, i), " ")
+        line = ""
+        for (k = 0; k < string.string_array_size(words); k++) {
+            w = string.string_array_get(words, k)
+            longer = w
+            if k > 0 { longer = "${line} ${w}" }
+            if k > 0 && string.trim(line) != "" && letters(longer) > most {
+                out = "${out}${line}\n"
+                line = string.copy(w)
+            } else { line = string.copy(longer) }
+        }
+        out = "${out}${line}"
+        string.string_array_free(words)
+    }
+    string.string_array_free(given)
+    return out
+}
+
+// The colour a label is in: over a box, whichever ink is read better there;
+// beside a connector, dark.
+label_ink(sp: ptr) -> string {
+    s = sp as *Shape
+    if s.kind == "connector" { return geom.DARK_INK }
+    fade = ""
+    if s.fade != "" { fade = word(s.fade, 0) }
+    return geom.ink_over(s.fill, fade, s.opacity)
+}
+
 // Where a label's middle goes: a box's centre; for a connector, beside
 // the middle of its route's middle stretch (above a level stretch, to the
 // right of an upright one), clear of the line.
@@ -1043,12 +1112,18 @@ label_at(doc: ptr, sp: ptr) -> (float, float) {
     x2 = floatarr.floatarr_get_raw(p, k + 2)
     y2 = floatarr.floatarr_get_raw(p, k + 3)
     floatarr.floatarr_free(p)
+    // As wide as its longest line, and as tall as they all are.
+    lines = string.split(label_lines(sp), "\n")
+    rows = string.string_array_size(lines)
+    longest = 0
+    for (i = 0; i < rows; i++) { if letters(string.string_array_get(lines, i)) > longest { longest = letters(string.string_array_get(lines, i)) } }
+    string.string_array_free(lines)
     across = x2 - x1
     if across < 0.0 { across = 0.0 - across }
     down = y2 - y1
     if down < 0.0 { down = 0.0 - down }
-    if down > across { return (x1 + x2) / 2.0 + s.font * 0.3 * string.length(s.text) + 6.0, (y1 + y2) / 2.0 }
-    return (x1 + x2) / 2.0, (y1 + y2) / 2.0 - s.font * 0.6
+    if down > across { return (x1 + x2) / 2.0 + s.font * 0.3 * longest + 6.0, (y1 + y2) / 2.0 }
+    return (x1 + x2) / 2.0, (y1 + y2) / 2.0 - s.font * (0.6 + (rows - 1) * LEADING / 2.0)
 }
 
 // An object's place back to front, 1 for the one at the back; 0 for none.

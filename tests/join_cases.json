@@ -89,5 +89,19 @@
     [
       "5 3"
     ]
+  ],
+  [
+    "string_touching_x",
+    "x = 5\nLET r = 'a'x\nSAY r",
+    [
+      "a5"
+    ]
+  ],
+  [
+    "string_touching_a_name",
+    "LET r = 'n='x\nSAY r",
+    [
+      "n=X"
+    ]
   ]
 ]

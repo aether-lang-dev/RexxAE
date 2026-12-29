@@ -163,6 +163,10 @@ Pinned: `exit_unless_message_expression`.
 
 ### 12. Smaller ones
 
+- `SAY '0A'X` prints `0AX`: the hexadecimal string of classic Rexx is taken
+  for a string and an unset variable `X`. Neither engine has such strings;
+  RexxAE says so (`'0A'X is a hexadecimal string, which is not supported`),
+  and where a variable `X` is set joins it, as RexxJS does.
 - Nested comments: `SAY 'a' /* x /* y */ z */ 'b'` gives `a Z */ b`; classic
   comments nest.
 - A comma at the end of a line continues the clause in classic Rexx;

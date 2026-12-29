@@ -109,6 +109,40 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a label of several lines") {
+        spec.it("is a text each in the file, turned with its box, and one label when it is opened") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 60")
+            said(d, "set 1 text Chief Executive")
+            said(d, "rotate 1 90")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "x=\"140\" y=\"126.5\"") == 1 && string.contains(svg, "x=\"140\" y=\"143.3\"") == 1, "one above the other, about the middle")
+            spec.assert_true(string.contains(svg, "transform=\"rotate(90 140 130)\">Chief</text>") == 1, "turned")
+            back = read(svg)
+            spec.assert_str_eq("${said(back, "count")} ${said(back, "get 1 text")}", "0|1| 0|Chief Executive|", "one object, its label whole")
+            spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a label's colour") {
+        spec.it("in the file is the one read over its box, and a connector's stays dark") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add rect 300 100 80 40")
+            said(d, "connect 1 2")
+            said(d, "set 1 text one")
+            said(d, "set 2 text two")
+            said(d, "set 3 text three")
+            said(d, "set 1 fill #1e3a8a")
+            said(d, "set 3 stroke #000000")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "fill=\"#ffffff\">one</text>") == 1, "light on dark blue")
+            spec.assert_true(string.contains(svg, "fill=\"#111827\">two</text>") == 1, "dark on the usual blue")
+            spec.assert_true(string.contains(svg, "fill=\"#111827\">three</text>") == 1, "and on the page")
+            spec.assert_str_eq(svgout.text(read(svg)), svg, "opened again, it is the same")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "writing the selection alone") {
         spec.it("writes only what is selected, on a page that just holds it") callback {
             d = doc.new()

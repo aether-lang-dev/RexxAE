@@ -1161,7 +1161,7 @@
    "A"
   ],
   "corpus": "'x\\b",
-  "note": "Neither engine has hex or binary string literals (no byte strings, TODO.md).",
+  "note": "Neither engine has hex or binary string literals (no byte strings, TODO.md). RexxAE says so; RexxJS joins the digits to the unset variable X.",
   "both_wrong_means": "neither"
  },
  {

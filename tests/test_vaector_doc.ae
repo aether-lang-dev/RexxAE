@@ -262,6 +262,45 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a label's lines") {
+        spec.it("are as many as it takes to fit the box, whole words on each") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 130 50")
+            said(d, "set 1 text Priya Shah, Chief Executive")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 1)), "Priya Shah,\nChief Executive", "two")
+            spec.assert_str_eq(said(d, "get 1 text"), "0|Priya Shah, Chief Executive|", "the text is as it was given")
+            said(d, "resize 1 240 50")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 1)), "Priya Shah, Chief Executive", "one, in a wider box")
+            said(d, "resize 1 60 50")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 1)), "Priya\nShah,\nChief\nExecutive", "a word too wide is left whole")
+            said(d, "resize 1 130 50")
+            said(d, "set 1 font 8")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 1)), "Priya Shah, Chief Executive", "and one in smaller letters")
+            said(d, "add diamond 300 100 130")
+            said(d, "set 2 text Is it ready now?")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 2)), "Is it\nready now?", "a diamond has less room")
+            said(d, "add rect 400 100 60 50")
+            said(d, "set 3 text \u00e9\u00e9\u00e9 \u00e9\u00e9")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 3)), "\u00e9\u00e9\u00e9 \u00e9\u00e9", "letters are counted, not their bytes")
+            doc.free(d)
+        }
+        spec.it("may be told where to break, on a connector too") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 130 50")
+            said(d, "add rect 100 300 130 50")
+            said(d, "set 1 text Ann\\nDirector")
+            spec.assert_str_eq("${doc.label_lines(doc.shape(d, 1))} ${said(d, "get 1 text")}", "Ann\nDirector 0|Ann\\nDirector|", "shown as two, kept as given")
+            said(d, "connect 1 2")
+            said(d, "set 3 text one line however long it is")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 3)), "one line however long it is", "a connector's is not wrapped")
+            said(d, "set 3 text yes")
+            x, y = doc.label_at(d, doc.shape(d, 3))
+            said(d, "set 3 text yes\\nno")
+            x2, y2 = doc.label_at(d, doc.shape(d, 3))
+            spec.assert_true(x == x2 && y == y2, "as wide as its longest line, beside an upright stretch")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "gradients") {
         spec.it("fade a fill to a second colour, at an angle") callback {
             d = doc.new()
@@ -515,12 +554,27 @@ main() {
             spec.assert_str_eq(said(d, "get 3 points"), "0|135.36,135.36 264.64,264.64|", "on the circles")
             doc.free(d)
         }
+        spec.it("take an elbow by the sides that suit where the shapes are") callback {
+            d = doc.new()
+            said(d, "add rect 300 40 100 40")
+            said(d, "add rect 20 200 100 40")
+            said(d, "connect 1 2 elbow")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|350,80 350,140 70,140 70,200|", "below, and far to one side: bottom to top")
+            said(d, "connect 2 1 elbow")
+            spec.assert_str_eq(said(d, "get 4 points"), "0|70,200 70,140 350,140 350,80|", "the other way about, top to bottom")
+            said(d, "move 2 70 110")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|300,60 210,60 210,110 120,110|", "with no room between them to turn in, by the sides")
+            said(d, "move 2 70 200")
+            said(d, "set 3 from-side left")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|300,60 210,60 210,200 120,200|", "one side told, the other suits it as it did")
+            doc.free(d)
+        }
         spec.it("take an elbow route, square to the sides") callback {
             d = doc.new()
             said(d, "add square 100 100 40")
             said(d, "add square 300 200 40")
             spec.assert_str_eq(said(d, "connect 1 2 elbow"), "0|shape-3|", "connect")
-            spec.assert_str_eq(said(d, "get 3 points"), "0|120,100 200,100 200,200 280,200|", "out of the side, across, in at the side")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|100,120 100,150 300,150 300,180|", "one clear below the other: out of the bottom, across, in at the top")
             spec.assert_str_eq(said(d, "move 2 150 350"), "0||", "now mostly below")
             spec.assert_str_eq(said(d, "get 3 points"), "0|100,120 100,225 150,225 150,330|", "out of the bottom, in at the top")
             spec.assert_str_eq(said(d, "set 3 route straight"), "0||", "change the route")

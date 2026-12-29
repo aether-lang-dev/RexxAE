@@ -19,9 +19,9 @@ menus() -> string { return "File Edit Arrange View Scripts" }
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
     if menu == "File" { return "open place save save-as export" }
-    if menu == "Edit" { return "undo redo - cut copy paste - delete duplicate - select-all" }
+    if menu == "Edit" { return "undo redo - cut copy paste - delete duplicate - label select-all" }
     if menu == "Arrange" {
-        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - turn"
+        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - turn"
     }
     if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
@@ -42,7 +42,7 @@ for_primary(key: string) -> string {
 
 // The command a key on the canvas means, "" for a key that means none:
 // Delete or BackSpace deletes, an arrow nudges the selection by 1 (by 10
-// with shift), Escape selects nothing. These reach Vaector only while the
+// with shift), Escape selects nothing, Return writes the selected object's label. These reach Vaector only while the
 // canvas has the keyboard, so typing in a field is never one of them.
 for_key(key: string, shift: bool) -> string {
     step = 1
@@ -53,6 +53,7 @@ for_key(key: string, shift: bool) -> string {
     if key == "Up" { return "nudge:0:-${step}" }
     if key == "Down" { return "nudge:0:${step}" }
     if key == "Escape" { return "select-none" }
+    if key == "Return" { return "label" }
     return ""
 }
 
@@ -96,6 +97,7 @@ label(cmd: string) -> string {
     if cmd == "copy" { return "Copy" }
     if cmd == "paste" { return "Paste" }
     if cmd == "duplicate" { return "Duplicate" }
+    if cmd == "label" { return "Write its label" }
     if cmd == "select-all" { return "Select all" }
     if cmd == "several" { return "Select several, one at a time; keep proportions" }
     if cmd == "select-none" { return "Select nothing" }
@@ -114,6 +116,8 @@ label(cmd: string) -> string {
     if cmd == "align:bottom" { return "Align bottom" }
     if cmd == "spread:horizontal" { return "Spread across" }
     if cmd == "spread:vertical" { return "Spread down" }
+    if cmd == "layout:down" { return "Lay out as a tree" }
+    if cmd == "layout:across" { return "Lay out as a tree, across" }
     if cmd == "turn" { return "Turn 15 degrees" }
     if cmd == "properties" { return "Properties" }
     if cmd == "ids" { return "Show numbers" }

@@ -11,6 +11,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **Writing a label with an on-screen keyboard** (the Chromebook): that
+  it comes up with the field, and does not cover it low on the page; and on
+  Windows and macOS that the field has the keyboard after a real double click
+  and from the Edit menu. On Linux real clicks and keys do.
 - [ ] **`rexx mcp` with a real MCP client**, and it and `picture` on Windows
   and macOS. Checked here with a client written for the test.
 - [ ] **A script's form, and the Scripts menu, on Windows and macOS**, and
@@ -83,6 +87,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] Layers by name. The back-to-front order and groups stand in.
 - [ ] Moving one point of a turned shape keeps its angle; today the turn
   goes into the points and the angle reads 0.
+- [ ] A tree too wide for the largest page (4000) is refused: a level is never
+  folded into rows. A ring, or a shape two lead to, is laid out as a tree,
+  its other connectors crossing what they cross; there is no layout for a
+  graph.
 
 ## The window
 
@@ -90,7 +98,9 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] The buttons beside a properties field: held down to go on stepping, and
   several presses as one step for undo. A colour of one's own is typed.
 - [ ] Names and labels edited in the Objects table itself; today the
-  properties overlay, a double click away.
+  properties overlay, a double click away, or a label on the page.
+- [ ] A label is written on one line, a line end as `\n`, and in the
+  toolkit's letters and not the drawing's.
 - [ ] A dialog asking about unsaved changes on Open; today it is asked by
   being asked twice.
 - [ ] The icon strip reachable by keyboard and screen reader. It is one
@@ -119,6 +129,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Labels written where they are, by a double tap, Return or the Edit menu
+- [x] Joined shapes laid out as a tree, down or across, by Rexx and from the Arrange menu
 - [x] A label that fits its box, and elbow connectors joining a tree top to bottom, as two small models drawing org charts wanted
 - [x] What an agent needs from outside: help, a picture back over the connection, a script as one step for undo, and MCP
 - [x] Scripts run from a menu as one step for undo, and a form for what one asks for

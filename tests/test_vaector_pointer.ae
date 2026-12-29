@@ -194,6 +194,28 @@ main() {
             pointer.free(p)
             doc.free(d)
         }
+        spec.it("is to write the label of what it is on, when that may have one") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add line 200 200 300 200")
+            said(d, "add text 20 20 Hello")
+            said(d, "add rect 400 100 80 40")
+            said(d, "add rect 420 110 20 20")
+            said(d, "group 4 5")
+            said(d, "add rect 100 300 80 40")
+            said(d, "connect 1 7")
+            spec.assert_eq(pointer.words_at(p, d, 140.0, 120.0), 1, "a box")
+            spec.assert_eq(pointer.words_at(p, d, 30.0, 30.0), 3, "a text")
+            spec.assert_eq(pointer.words_at(p, d, 140.0, 220.0), 8, "a connector")
+            spec.assert_eq(pointer.words_at(p, d, 430.0, 120.0), 5, "the front-most, in a group")
+            spec.assert_eq(pointer.words_at(p, d, 250.0, 200.0), 0, "not a line")
+            spec.assert_eq(pointer.words_at(p, d, 600.0, 400.0), 0, "nor nothing")
+            pointer.set_tool(p, "rect")
+            spec.assert_eq(pointer.words_at(p, d, 140.0, 120.0), 0, "nor with another tool")
+            pointer.free(p)
+            doc.free(d)
+        }
         spec.it("knows a double tap: two presses close in time and place") callback {
             p = pointer.new()
             spec.assert_false(pointer.tapped(p, 1000, 100.0, 100.0, 12.0), "the first press is not one")
@@ -893,6 +915,39 @@ main() {
             spec.assert_str_eq(edit.distribute(d, "horizontal"), "distribute needs three shapes or more", "two cannot be spread")
             said(d, "select none")
             spec.assert_str_eq(edit.nudge(d, 1.0, 1.0), "nothing is selected", "nothing selected")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "writing a label") {
+        spec.it("is for one selected object that may have one") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add line 200 200 300 200")
+            said(d, "select none")
+            id, why = edit.wordable(d)
+            spec.assert_str_eq("${id} ${why}", "0 Select an object to write its label.", "none")
+            said(d, "select 1 2")
+            id2, why2 = edit.wordable(d)
+            spec.assert_str_eq("${id2} ${why2}", "0 Select one object to write its label.", "two")
+            said(d, "select 2")
+            id3, why3 = edit.wordable(d)
+            spec.assert_str_eq("${id3} ${why3}", "0 a line has no text", "a line")
+            said(d, "select 1")
+            id4, why4 = edit.wordable(d)
+            spec.assert_str_eq("${id4} ${why4}", "1 ", "a box")
+            doc.free(d)
+        }
+        spec.it("is one step for undo, and none when it is what it was or is refused") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add text 20 20 Hello")
+            spec.assert_str_eq(edit.write(d, 1, "Ann"), "", "written")
+            spec.assert_str_eq(edit.write(d, 1, "Ann"), "", "the same again")
+            spec.assert_str_eq(edit.write(d, 2, " "), "a text needs some words", "refused")
+            spec.assert_str_eq(edit.write(d, 9, "x"), "it is no longer there", "gone")
+            spec.assert_str_eq(said(d, "get 1 text"), "0|Ann|", "kept")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1 text")} ${said(d, "count")}", "0|| 0|2|", "one step takes it back, and only that")
             doc.free(d)
         }
     }

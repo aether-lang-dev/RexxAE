@@ -49,7 +49,7 @@ main() {
             }
             string.string_array_free(parts)
             spec.assert_str_eq(unnamed, "", "none shows its own command word")
-            spec.assert_eq(count, 92, "5 File, 8 Edit, 15 Arrange, 11 View, 7 Scripts, 23 and 23 cells")
+            spec.assert_eq(count, 95, "5 File, 9 Edit, 17 Arrange, 11 View, 7 Scripts, 23 and 23 cells")
             spec.assert_str_eq(menus.menus(), "File Edit Arrange View Scripts", "the menus")
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
@@ -64,7 +64,8 @@ main() {
             spec.assert_str_eq("${menus.for_key("Left", false)} ${menus.for_key("Right", false)} ${menus.for_key("Up", false)} ${menus.for_key("Down", false)}", "nudge:-1:0 nudge:1:0 nudge:0:-1 nudge:0:1", "an arrow nudges by one")
             spec.assert_str_eq("${menus.for_key("Left", true)} ${menus.for_key("Down", true)}", "nudge:-10:0 nudge:0:10", "by ten with shift")
             spec.assert_str_eq(menus.for_key("Escape", false), "select-none", "Escape selects nothing")
-            spec.assert_str_eq("${menus.for_key("a", false)}${menus.for_key("Return", false)}", "", "other keys mean nothing")
+            spec.assert_str_eq(menus.for_key("Return", false), "label", "Return writes a label")
+            spec.assert_str_eq("${menus.for_key("a", false)}${menus.for_key("Tab", false)}", "", "other keys mean nothing")
         }
         spec.it("finds the cell under a point of the strip, and a command's cell") callback {
             spec.assert_str_eq(menus.cell_at(5.0, 5.0), "tool:select", "the first cell")

@@ -1,0 +1,400 @@
+// Setting joined shapes out as a tree: whoever draws a chart says what is
+// joined to what, and this works out where it all goes. Each shape is
+// centred over what its connectors lead to, a level a row; or, across, a
+// level a column. Nothing here knows about windows.
+import std.floatarr
+import std.intarr
+import examples.vaector.doc
+import examples.vaector.geom
+
+exports(tree)
+
+const BESIDE: float = 24.0   // between two shapes of a level
+const APART: float = 40.0    // between two trees
+const LEVEL: float = 48.0    // from one level to the next: room for an elbow to turn
+const MARGIN: float = 20.0   // from the page's edge
+
+const NONE = -1
+
+// What is being set out. A node is a shape, or a group whole; its place in
+// these arrays is its number here. "Along" is the way a level runs, across
+// the page for a tree that goes down it.
+struct Tree {
+    n: int
+    ids: ptr       // each node's object
+    parent: ptr    // the node it hangs from, NONE for a root
+    depth: ptr
+    order: ptr     // nodes, each after the one it hangs from
+    wide: ptr      // its size along its level, and
+    deep: ptr      // the other way
+    span: ptr      // how much of the level it and all below it need
+    mid: ptr       // where in that its own middle is
+    at: ptr        // where its span starts
+    joins: int     // how many connectors there are between nodes,
+    froms: ptr     // and the nodes each is from and to
+    tos: ptr
+}
+
+ints(n: int, v: int) -> ptr {
+    a = intarr.intarr_new_raw(n)
+    for (i = 0; i < n; i++) { intarr.intarr_set_raw(a, i, v) }
+    return a
+}
+floats(n: int) -> ptr {
+    a = floatarr.floatarr_new_raw(n)
+    for (i = 0; i < n; i++) { floatarr.floatarr_set_raw(a, i, 0.0) }
+    return a
+}
+
+node_of(t: *Tree, id: int) -> int {
+    for (i = 0; i < t.n; i++) { if intarr.intarr_get_raw(t.ids, i) == id { return i } }
+    return NONE
+}
+
+free_tree(t: *Tree) {
+    intarr.intarr_free(t.ids)
+    intarr.intarr_free(t.parent)
+    intarr.intarr_free(t.depth)
+    intarr.intarr_free(t.order)
+    floatarr.floatarr_free(t.wide)
+    floatarr.floatarr_free(t.deep)
+    floatarr.floatarr_free(t.span)
+    floatarr.floatarr_free(t.mid)
+    floatarr.floatarr_free(t.at)
+    intarr.intarr_free(t.froms)
+    intarr.intarr_free(t.tos)
+    heap.free(t)
+}
+
+// Where a connector leads, as objects at the top level: (from, to), or 0, 0
+// for one within a group or that is no connector.
+leads(d: ptr, s: ptr) -> (int, int) {
+    if doc.s_kind(s) != "connector" { return 0, 0 }
+    a = doc.top_of(d, doc.s_from(s))
+    b = doc.top_of(d, doc.s_to(s))
+    if a == b { return 0, 0 }
+    return a, b
+}
+
+has(ids: ptr, n: int, id: int) -> bool {
+    for (i = 0; i < n; i++) { if intarr.intarr_get_raw(ids, i) == id { return true } }
+    return false
+}
+
+// The nodes there are to set out: of the objects `given`, those joined to
+// another of them; of one alone, it and all it leads to; of none, all that
+// are joined. Sorted by where they are along a level now, so that what a
+// person has put first stays first; otherwise by which is further back.
+// Returns (ids, how many).
+nodes(d: ptr, given: ptr, across: bool) -> (ptr, int) {
+    most = doc.count(d) + 1
+    want = intarr.intarr_new_raw(most)
+    wanted = 0
+    for (i = 0; i < intarr.intarr_size(given); i++) {
+        id = intarr.intarr_get_raw(given, i)
+        if doc.s_kind(doc.shape(d, id)) != "connector" && !has(want, wanted, doc.top_of(d, id)) {
+            intarr.intarr_set_raw(want, wanted, doc.top_of(d, id))
+            wanted = wanted + 1
+        }
+    }
+    every = wanted == 0
+    if wanted == 1 {
+        // One: follow its connectors for as length as they lead to more.
+        grown = true
+        while grown {
+            grown = false
+            for (i = 0; i < doc.count(d); i++) {
+                a, b = leads(d, doc.nth(d, i))
+                if a != 0 && has(want, wanted, a) && !has(want, wanted, b) {
+                    intarr.intarr_set_raw(want, wanted, b)
+                    wanted = wanted + 1
+                    grown = true
+                }
+            }
+        }
+    }
+    out = intarr.intarr_new_raw(most)
+    n = 0
+    for (i = 0; i < doc.count(d); i++) {
+        a, b = leads(d, doc.nth(d, i))
+        if a != 0 && (every || (has(want, wanted, a) && has(want, wanted, b))) {
+            for (k = 0; k < 2; k++) {
+                id = a
+                if k == 1 { id = b }
+                if !has(out, n, id) {
+                    intarr.intarr_set_raw(out, n, id)
+                    n = n + 1
+                }
+            }
+        }
+    }
+    intarr.intarr_free(want)
+    for (i = 1; i < n; i++) {
+        id = intarr.intarr_get_raw(out, i)
+        k = i
+        while k > 0 && before(d, id, intarr.intarr_get_raw(out, k - 1), across) {
+            intarr.intarr_set_raw(out, k, intarr.intarr_get_raw(out, k - 1))
+            k = k - 1
+        }
+        intarr.intarr_set_raw(out, k, id)
+    }
+    return out, n
+}
+
+before(d: ptr, a: int, b: int, across: bool) -> bool {
+    ax, ay, aw, ah = doc.bounds(d, a)
+    bx, by, bw, bh = doc.bounds(d, b)
+    pa = ax + aw / 2.0
+    pb = bx + bw / 2.0
+    if across {
+        pa = ay + ah / 2.0
+        pb = by + bh / 2.0
+    }
+    if pa != pb { return pa < pb }
+    return doc.z_of(d, a) < doc.z_of(d, b)
+}
+
+// Hang every node from the first that leads to it, from the nodes nothing
+// leads to down; in a ring of them, from the first there is.
+hang(t: *Tree) {
+    placed = 0
+    done = 0
+    for (pass = 0; pass < 2; pass++) {
+        for (r = 0; r < t.n; r++) {
+            if intarr.intarr_get_raw(t.depth, r) == NONE && (pass == 1 || !led_to(t, r)) {
+                intarr.intarr_set_raw(t.depth, r, 0)
+                intarr.intarr_set_raw(t.order, placed, r)
+                placed = placed + 1
+                while done < placed {
+                    p = intarr.intarr_get_raw(t.order, done)
+                    done = done + 1
+                    for (c = 0; c < t.n; c++) {
+                        if intarr.intarr_get_raw(t.depth, c) == NONE && joined(t, p, c) {
+                            intarr.intarr_set_raw(t.parent, c, p)
+                            intarr.intarr_set_raw(t.depth, c, intarr.intarr_get_raw(t.depth, p) + 1)
+                            intarr.intarr_set_raw(t.order, placed, c)
+                            placed = placed + 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+joined(t: *Tree, p: int, c: int) -> bool {
+    for (i = 0; i < t.joins; i++) {
+        if intarr.intarr_get_raw(t.froms, i) == p && intarr.intarr_get_raw(t.tos, i) == c { return true }
+    }
+    return false
+}
+
+led_to(t: *Tree, c: int) -> bool {
+    for (i = 0; i < t.joins; i++) { if intarr.intarr_get_raw(t.tos, i) == c { return true } }
+    return false
+}
+
+// Note which nodes the connectors join, once.
+note_joins(t: *Tree, d: ptr) {
+    t.froms = ints(doc.count(d), NONE)
+    t.tos = ints(doc.count(d), NONE)
+    t.joins = 0
+    for (i = 0; i < doc.count(d); i++) {
+        a, b = leads(d, doc.nth(d, i))
+        if a != 0 {
+            p = node_of(t, a)
+            c = node_of(t, b)
+            if p != NONE && c != NONE {
+                intarr.intarr_set_raw(t.froms, t.joins, p)
+                intarr.intarr_set_raw(t.tos, t.joins, c)
+                t.joins = t.joins + 1
+            }
+        }
+    }
+}
+
+// How much of its level each needs, from the leaves up: as much as those
+// below it side by side, or as itself. Its middle is over the middle of the
+// first and last of them.
+measure(t: *Tree) {
+    for (k = t.n - 1; k >= 0; k = k - 1) {
+        i = intarr.intarr_get_raw(t.order, k)
+        w = floatarr.floatarr_get_raw(t.wide, i)
+        sum = 0.0
+        first = 0.0
+        last = 0.0
+        some = false
+        for (m = k + 1; m < t.n; m++) {
+            c = intarr.intarr_get_raw(t.order, m)
+            if intarr.intarr_get_raw(t.parent, c) == i {
+                if some { sum = sum + BESIDE }
+                last = sum + floatarr.floatarr_get_raw(t.mid, c)
+                if !some { first = last }
+                some = true
+                floatarr.floatarr_set_raw(t.at, c, sum)
+                sum = sum + floatarr.floatarr_get_raw(t.span, c)
+            }
+        }
+        mid = w / 2.0
+        span = w
+        if some {
+            mid = (first + last) / 2.0
+            // Wider than what is below it, that moves along to stay under it.
+            pad = w / 2.0 - mid
+            if pad < 0.0 { pad = 0.0 }
+            mid = mid + pad
+            span = sum + pad
+            if mid + w / 2.0 > span { span = mid + w / 2.0 }
+            for (m = k + 1; m < t.n; m++) {
+                c = intarr.intarr_get_raw(t.order, m)
+                if intarr.intarr_get_raw(t.parent, c) == i { floatarr.floatarr_set_raw(t.at, c, floatarr.floatarr_get_raw(t.at, c) + pad) }
+            }
+        }
+        floatarr.floatarr_set_raw(t.mid, i, mid)
+        floatarr.floatarr_set_raw(t.span, i, span)
+    }
+}
+
+// Set out as trees the objects `given`, or one and all it leads to, or with
+// none given everything that is joined. The first root stays where it is
+// when there is room; the page is made bigger when it is too small for it
+// all. Returns "" or why nothing was done.
+tree(d: ptr, given: ptr, across: bool) -> string {
+    ids, n = nodes(d, given, across)
+    if n < 2 {
+        intarr.intarr_free(ids)
+        return "connect some shapes first: a tree is laid out by its connectors"
+    }
+    t = heap.new(Tree)
+    t.n = n
+    t.ids = ids
+    t.parent = ints(n, NONE)
+    t.depth = ints(n, NONE)
+    t.order = ints(n, 0)
+    t.wide = floats(n)
+    t.deep = floats(n)
+    t.span = floats(n)
+    t.mid = floats(n)
+    t.at = floats(n)
+    for (i = 0; i < n; i++) {
+        _x, _y, w, h = doc.bounds(d, intarr.intarr_get_raw(ids, i))
+        if across {
+            floatarr.floatarr_set_raw(t.wide, i, h)
+            floatarr.floatarr_set_raw(t.deep, i, w)
+        } else {
+            floatarr.floatarr_set_raw(t.wide, i, w)
+            floatarr.floatarr_set_raw(t.deep, i, h)
+        }
+    }
+    note_joins(t, d)
+    hang(t)
+    measure(t)
+
+    // Each level is as deep as its deepest, and starts after those before.
+    starts = floats(n + 1)
+    for (level = 0; level < n; level++) {
+        most = 0.0
+        some = false
+        for (i = 0; i < n; i++) {
+            if intarr.intarr_get_raw(t.depth, i) == level {
+                some = true
+                if floatarr.floatarr_get_raw(t.deep, i) > most { most = floatarr.floatarr_get_raw(t.deep, i) }
+            }
+        }
+        next = floatarr.floatarr_get_raw(starts, level)
+        if some { next = next + most + LEVEL }
+        floatarr.floatarr_set_raw(starts, level + 1, next)
+    }
+    length = floatarr.floatarr_get_raw(starts, n) - LEVEL
+    // The trees side by side; then every node from the one it hangs from.
+    total = 0.0
+    for (k = 0; k < n; k++) {
+        i = intarr.intarr_get_raw(t.order, k)
+        p = intarr.intarr_get_raw(t.parent, i)
+        if p == NONE {
+            if k > 0 { total = total + APART }
+            floatarr.floatarr_set_raw(t.at, i, total)
+            total = total + floatarr.floatarr_get_raw(t.span, i)
+        } else { floatarr.floatarr_set_raw(t.at, i, floatarr.floatarr_get_raw(t.at, i) + floatarr.floatarr_get_raw(t.at, p)) }
+    }
+
+    pw = doc.page_w(d)
+    ph = doc.page_h(d)
+    need_w = total + MARGIN * 2.0
+    need_h = length + MARGIN * 2.0
+    if across {
+        need_w = length + MARGIN * 2.0
+        need_h = total + MARGIN * 2.0
+    }
+    why = ""
+    if need_w > pw || need_h > ph {
+        if need_w > pw { pw = need_w }
+        if need_h > ph { ph = need_h }
+        why = doc.set_page(d, pw, ph)
+        if why != "" { why = "it would need a page ${geom.num(pw)} by ${geom.num(ph)}, which is too big" }
+    }
+    if why == "" {
+        root = intarr.intarr_get_raw(t.order, 0)
+        rx, ry, rw, rh = doc.bounds(d, intarr.intarr_get_raw(ids, root))
+        along = rx + rw / 2.0
+        down = ry
+        room = pw
+        room_down = ph
+        if across {
+            along = ry + rh / 2.0
+            down = rx
+            room = ph
+            room_down = pw
+        }
+        along = within(along - floatarr.floatarr_get_raw(t.at, root) - floatarr.floatarr_get_raw(t.mid, root), total, room)
+        down = within(down, length, room_down)
+        one = intarr.intarr_new_raw(1)
+        for (i = 0; i < n; i++) {
+            id = intarr.intarr_get_raw(ids, i)
+            x, y, w, h = doc.bounds(d, id)
+            // Its middle along its level, and where its level starts.
+            m = along + floatarr.floatarr_get_raw(t.at, i) + floatarr.floatarr_get_raw(t.mid, i)
+            s = down + floatarr.floatarr_get_raw(starts, intarr.intarr_get_raw(t.depth, i))
+            intarr.intarr_set_raw(one, 0, id)
+            if across { doc.slide(d, one, s - x, m - h / 2.0 - y) } else { doc.slide(d, one, m - w / 2.0 - x, s - y) }
+        }
+        intarr.intarr_free(one)
+        sides(t, d, across)
+    }
+    floatarr.floatarr_free(starts)
+    free_tree(t)
+    return why
+}
+
+// Where something of this size starts, brought within the page and its margin.
+within(at: float, size: float, room: float) -> float {
+    if at + size > room - MARGIN { return keep(room - MARGIN - size) }
+    return keep(at)
+}
+keep(at: float) -> float {
+    if at < MARGIN { return MARGIN }
+    return at
+}
+
+// The connectors of the tree leave and arrive the way it goes. Down, that is
+// what they do left to themselves; one that leads back up is left alone.
+sides(t: *Tree, d: ptr, across: bool) {
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        a, b = leads(d, s)
+        if a != 0 {
+            p = node_of(t, a)
+            c = node_of(t, b)
+            if p != NONE && c != NONE && intarr.intarr_get_raw(t.depth, c) > intarr.intarr_get_raw(t.depth, p) {
+                from = "auto"
+                to = "auto"
+                if across {
+                    from = "right"
+                    to = "left"
+                }
+                doc.set_prop(d, doc.s_id(s), "from-side", from)
+                doc.set_prop(d, doc.s_id(s), "to-side", to)
+            }
+        }
+    }
+}

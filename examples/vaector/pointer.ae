@@ -37,7 +37,7 @@ import examples.vaector.geom
 import examples.vaector.handles
 import examples.vaector.snap
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, mode, set_even, set_snap, guide, press, move, release, busy, double,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, mode, set_even, set_snap, guide, press, move, release, busy, double, words_at,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING, TURNING)
 
@@ -307,6 +307,16 @@ double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
     if spot >= 0 { why = doc.delete_point(d, id, spot) } else { why = doc.insert_point(d, id, stretch + 1, x, y) }
     doc.commit(d)
     return why
+}
+
+// The object a double click at (x, y) is to write the label of: with the
+// select tool, the front-most one there, in a group or not, if it may have
+// one; otherwise 0.
+words_at(pointer: ptr, d: ptr, x: float, y: float) -> int {
+    if (pointer as *Pointer).tool != "select" { return 0 }
+    id = doc.shape_at(d, x, y)
+    if id == 0 || !doc.takes_text(doc.s_kind(doc.shape(d, id))) { return 0 }
+    return id
 }
 
 // The button went down at (x, y). `reach` is how far from the handle's

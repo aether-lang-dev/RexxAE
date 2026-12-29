@@ -312,11 +312,11 @@ build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
 .PHONY: remote remote-test remote-sheet-test vaector-window-test
 # The drawing without its window: what the remote session and the specs
 # use, none of which needs aether-ui.
-VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/guide.ae examples/vaector/svgout.ae
+VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/guide.ae examples/vaector/layout.ae examples/vaector/svgout.ae
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
+VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
 remote: build/remote/test_mcp build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
@@ -336,6 +336,9 @@ build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build
 
 build/remote/test_vaector_ask: tests/test_vaector_ask.ae examples/vaector/ask.ae examples/vaector/geom.ae examples/vaector/menus.ae $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
+
+build/remote/test_vaector_layout: tests/test_vaector_layout.ae $(VAECTOR_PURE) | build/remote
+	$(AE) build $< -o $@
 
 build/remote/test_vaector_pointer: tests/test_vaector_pointer.ae $(VAECTOR_PURE) examples/vaector/pointer.ae examples/vaector/handles.ae examples/vaector/snap.ae | build/remote
 	$(AE) build $< -o $@
@@ -359,6 +362,7 @@ build/remote/test_vaector_icons: tests/test_vaector_icons.ae $(VAECTOR_PURE) exa
 remote-test: remote
 	./build/remote/test_vaector_doc
 	./build/remote/test_vaector_ask
+	./build/remote/test_vaector_layout
 	./build/remote/test_vaector_pointer
 	./build/remote/test_vaector_panels
 	./build/remote/test_vaector_svg

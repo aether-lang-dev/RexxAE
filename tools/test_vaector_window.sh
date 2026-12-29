@@ -321,7 +321,7 @@ check("as it starts, the menus are popup menus: labels that pop their menus up",
 press("Arrange")
 up_now = popped()
 menu = [m for m in json.loads(get("/menus")) if m["handle"] == up_now["menu"]][0]
-check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 15, 4, 30))
+check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 17, 5, 30))
 view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
 check("a setting that is on has its check mark there too", sorted(view_menu.get("checked", [])), ["Line up with other objects", "Show numbers"])
 
@@ -421,6 +421,13 @@ check("and the solid cell takes the dashes away", "stroke-dasharray" in file(), 
 do("route:elbow")
 check("and the elbow cell turns the connector square", 'data-route="elbow"' in file(), True)
 do("route:straight")
+as_was = file()
+do("layout:down", "Lay out as a tree")
+laid = file()
+shot("laid-out")
+check("Lay out as a tree moves what is joined", laid != as_was, True)
+do("undo")
+check("and one undo puts it all back", file() == as_was, True)
 
 click(300, 300)
 do("fill:#ef4444")
@@ -643,6 +650,52 @@ gesture(MAIN, px, py); gesture(MAIN, px, py)
 check("and on a point, takes it away", 'points="41,390 200,340"' in file(), True)
 key("Delete")
 check("and with the line selected, Delete deletes it", 'data-kind="polyline"' in file(), False)
+
+# A label written where it is: a double tap opens a field on the object.
+def writer():
+    return ([w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") == "Its label"] or [None])[0]
+def tap2(x, y):
+    qx, qy = at(x, y)
+    time.sleep(0.6)     # so that a press before is no part of it
+    gesture(MAIN, qx, qy); gesture(MAIN, qx, qy); time.sleep(0.2)
+def write(text):
+    post("/widget/%d/set_text?v=%s" % (writer()["id"], urllib.parse.quote(text, safe="")))
+do("tool:rect"); drag(300, 340, 420, 390); do("tool:select")
+unwritten = file()
+tap2(360, 365)
+box, canvas = writer(), canvas_box(MAIN)
+check("a double tap on a box opens a field on it", box is not None, True)
+ex, ey = at(360, 365)
+check("over its middle", (abs(box["x"] + box["w"] / 2 - canvas["x"] - ex) < 8, abs(box["y"] + box["h"] / 2 - canvas["y"] - ey) < 12), (True, True), seen=(box, canvas, ex, ey))
+check("which has the keyboard", json.loads(get("/focus"))["handle"], box["id"])
+write("Ann Bell"); shot("writing")
+post("/widget/%d/submit" % writer()["id"]); time.sleep(0.2)
+check("Return keeps what was typed, and the field goes", ('data-label="Ann Bell"' in file(), writer()), (True, None))
+do("undo")
+check("one undo takes it back", file() == unwritten, True)
+do("redo")
+tap2(360, 365); write("Someone else")
+post("/window/key?combo=Escape"); time.sleep(0.2)
+check("Escape leaves the label as it was", (writer(), 'data-label="Ann Bell"' in file()), (None, True))
+tap2(360, 365); write("Cy Dunn")
+click(600, 20)
+check("a press elsewhere keeps it too", (writer(), 'data-label="Cy Dunn"' in file()), (None, True))
+click(360, 365); key("Return"); time.sleep(0.2)
+check("Return on the canvas writes the selected object's", (writer() or {}).get("text"), "Cy Dunn")
+write("Di Eames"); do("undo")
+check("undo while writing undoes the writing", (writer(), 'data-label="Cy Dunn"' in file()), (None, True))
+time.sleep(0.6); click(360, 365); drag(360, 365, 380, 365)
+check("a press and then a drag is a drag, not a double tap", (writer(), 'x="320" y="340"' in file()), (None, True))
+do("undo")
+click(360, 365); do("label", "Write its label"); time.sleep(0.2)
+check("and the Edit menu has it", writer() is not None, True)
+key("Delete")
+check("deleting the object takes the field away", (writer(), "Cy Dunn" in file()), (None, False))
+do("tool:text"); click(500, 380); time.sleep(0.2)
+check("a text just placed is there to be written", (writer() or {}).get("text"), "Text")
+write("A note"); do("tool:select")
+check("and choosing a tool keeps it", ">A note</text>" in file(), True)
+click(505, 385); key("Delete")
 
 # The selection's handles, dragged: a corner, a side with the corner across
 # staying put, and the round one above that turns it.
@@ -1015,7 +1068,7 @@ titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the five menus, each with its commands",
       sorted(m["items"][0] for m in bar), ["Bring to front", "Circle of arrows...", "Open...", "Properties", "Undo"])
 arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
-check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (15, 4))
+check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (17, 5))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
 check("a setting that is on has a check mark on its item, and one that is off has none",

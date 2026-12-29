@@ -55,6 +55,11 @@ COMMANDS
   group SHAPE SHAPE ... | ungroup SHAPE
   align left|right|top|bottom|center|middle SHAPE SHAPE ...
   distribute horizontal|vertical SHAPE SHAPE SHAPE ...
+  layout tree [down|across] [SHAPE ...]    works out where joined shapes go, so
+                                   you need not: for an org chart or a tree, add
+                                   the boxes anywhere, connect each to those
+                                   below it, then 'layout tree'. The page grows
+                                   if it must
   select SHAPE ... | select all | select none | selection
   ids | count [KIND] | at X Y | bounds [SHAPE] | page [W H]
   paste [X Y] SVG                  the objects in SVG text

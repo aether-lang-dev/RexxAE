@@ -168,6 +168,11 @@ struct App {
     sheet_ids: ptr  // the objects it shows, null for none
     sheet_at: int   // the drawing's edit count when it was built
     sheet_on: bool  // whether the overlay is wanted
+    writing: int    // the field a label is written in, 0 for none
+    writing_id: int // whose label it is,
+    writing_was: string // what it was,
+    writing_typed: int // and the state its text is in now
+    writes: int     // the object to write on when the press under way is let go: it was a double tap
     several: bool   // the strip's button for shift is on
     tree_adds: bool // the press on a row adds to the selection,
     tree_leaves: bool // or takes the row out, if it is let go there
@@ -375,6 +380,8 @@ refresh(app: *App) {
     }
     if doc.version(app.drawing) != app.painted { repaint(app) }
     if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
+    // What was being written on may have been deleted by a script.
+    if app.writing != 0 && !doc.has(app.drawing, app.writing_id) { stop_writing(app) }
     show_sheet(app)
     show_prefs(app)
     if app.trace_view != ui.NO_WIDGET {
@@ -950,6 +957,61 @@ aid_button(app: *App, title: string, kind: int, label: string, value: string, ta
     }
 }
 
+// ---- writing a label where it is ------------------------------------------------
+// A field over the object, with its label in it. Return keeps what was
+// typed, and so does a press or a command anywhere else, for a touch
+// keyboard has no Return worth finding; Escape leaves the label as it was.
+
+const WRITING_LEAST: float = 140.0 // the field's narrowest,
+const WRITING_HIGH: float = 34.0   // and about how high a toolkit makes it
+
+start_writing(app: *App, id: int) {
+    d = app.drawing
+    s = doc.shape(d, id)
+    z, dx, dy = view(app)
+    mx, my = doc.label_at(d, s)
+    _bx, _by, bw, _bh = doc.bounds(d, id)
+    if doc.s_kind(s) == "connector" { bw = 0.0 }
+    x, w = viewport.field_over(mx * z + dx, bw * z, WRITING_LEAST, wide(app), 4.0)
+    y, _h = viewport.field_over(my * z + dy, WRITING_HIGH, WRITING_HIGH, high(app), 4.0)
+    cx, cy, _cw, _ch = ui.widget_rect(ui.canvas_widget(app.canvas))
+    was = string.copy(doc.s_text(s))
+    typed = ui.ui_state_s(was)
+    held = ui.ui_state_i(0)
+    card = ui.root_vstack(0) {
+        ui.ui_set_i(held, ui.textfield_bound("Its label", typed) {
+            ui.width(w as int)
+            ui.onsubmit() callback |_t: string| { acted(app, keep_writing(app)) }
+        } as int)
+    }
+    app.writing_id = id
+    app.writing_was = was
+    app.writing_typed = typed
+    app.writing = ui.overlay(0, card, "top-start", cx + (x as int), cy + (y as int))
+    field = ui.ui_get_i(held) as ui.Widget
+    ui.focus(field)
+    ui.textfield_select(field, 0, -1)
+}
+
+// The field goes, and the canvas has the keyboard again.
+stop_writing(app: *App) {
+    if app.writing == 0 { return }
+    was = app.writing
+    app.writing = 0
+    ui.focus(ui.canvas_widget(app.canvas))
+    if ui.overlay_is_live(was) == 1 { ui.dismiss_overlay(was) }
+}
+
+// Take what was typed, if there is a field and it was changed. Returns ""
+// or why the drawing refused it.
+keep_writing(app: *App) -> string {
+    if app.writing == 0 { return "" }
+    typed = string.copy(ui.ui_get_s(app.writing_typed))
+    stop_writing(app)
+    if typed == app.writing_was { return "" }
+    return edit.write(app.drawing, app.writing_id, typed)
+}
+
 // ---- what a script asks for ----------------------------------------------------
 // A script whose comments ask for something (ask.ae) is run from a form
 // over the canvas: a field an ask, with the same buttons beside it as the
@@ -1137,6 +1199,7 @@ rest_of(cmd: string) -> string {
 // strip, the menus, the popups and the shortcuts come to.
 perform(app: *App, cmd: string) {
     d = app.drawing
+    unkept = keep_writing(app)
     why = ""
     if string.starts_with(cmd, "tool:") == 1 {
         pointer.set_tool(app.pointer, rest_of(cmd))
@@ -1182,7 +1245,13 @@ perform(app: *App, cmd: string) {
     else if cmd == "ungroup" { why = edit.ungroup(d) }
     else if cmd == "turn" { why = edit.turn(d, 15.0) }
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
+    else if string.starts_with(cmd, "layout:") == 1 { why = edit.layout_tree(d, cmd == "layout:across") }
     else if string.starts_with(cmd, "spread:") == 1 { why = edit.distribute(d, rest_of(cmd)) }
+    else if cmd == "label" {
+        id, no = edit.wordable(d)
+        why = no
+        if id != 0 { start_writing(app, id) }
+    }
     else if cmd == "select-all" { doc.select_all(d) }
     else if cmd == "select-none" { doc.select_none(d) }
     else if string.starts_with(cmd, "nudge:") == 1 {
@@ -1254,6 +1323,7 @@ perform(app: *App, cmd: string) {
         edit.style(d, "route", rest_of(cmd))
     }
     else { why = "no command ${cmd}" }
+    if why == "" { why = unkept }
     acted(app, why)
 }
 
@@ -1293,6 +1363,9 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
     d = app.drawing
     if phase == 0 {
         close_aid(app)
+        unkept = keep_writing(app)
+        if unkept != "" { app.said = unkept }
+        app.writes = 0
         app.press_x = ox
         app.press_y = oy
         app.press_edits = doc.edits(d)
@@ -1306,7 +1379,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         z, _dx, _dy = view(app)
         if app.panning { return }
         // The second of two quick presses in one place is a double tap:
-        // it adds or removes a point, and then is no drag.
+        // it adds or removes a point, and then is no drag, or writes a label.
         // When it does neither (the place has no point to take or stretch
         // to add one to), it is a press like any other: a click on a shape
         // and then a drag from the same spot still drags.
@@ -1318,6 +1391,9 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
                 acted(app, why)
                 return
             }
+            // On an object that may have a label it is to write it, once it
+            // is let go: unless it is dragged first.
+            app.writes = pointer.words_at(app.pointer, d, x, y)
         }
         snapping(app)
         // Shift held adds to the selection, or takes from it.
@@ -1361,9 +1437,15 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
         return
     }
     app.held = false
+    placing = pointer.tool(app.pointer) == "text"
     why = pointer.release(app.pointer, d, x, y)
     vg.scene_set_refreshing(app.scene, 0)
     acted(app, why)
+    changed = doc.edits(d) != app.press_edits
+    // A text just placed is there to be written.
+    if placing && changed && why == "" { app.writes, _no = edit.wordable(d) }
+    if app.writes != 0 && changed == placing && doc.has(d, app.writes) { start_writing(app, app.writes) }
+    app.writes = 0
 }
 
 // A pinch on the drawing's canvas, or Ctrl with the wheel: zoom about
@@ -1372,6 +1454,7 @@ canvas_drag(app: *App, phase: int, ox: float, oy: float) {
 // drag was called off leaves it under way when the pinch begins, and it
 // is given up here.
 canvas_pinch(app: *App, scale: float, px: float, py: float) {
+    unkept = keep_writing(app)
     cx = vg.scene_px_to_vb_x(app.scene, px)
     cy = vg.scene_px_to_vb_y(app.scene, py)
     if app.held && !app.swallow {
@@ -1389,26 +1472,28 @@ canvas_pinch(app: *App, scale: float, px: float, py: float) {
         app.pinch_y = cy
     }
     zoom_at(app, scale, cx, cy)
-    acted(app, "")
+    acted(app, unkept)
 }
 
 // A long press on the drawing's canvas, or a right click: the object
 // there is selected and its properties shown.
 canvas_hold(app: *App, px: float, py: float) {
+    unkept = keep_writing(app)
+    app.writes = 0
     if app.held && !app.swallow {
         give_up(app)
     }
     x, y = on_page(app, px, py)
     hit = doc.shape_at(app.drawing, x, y)
     if hit == 0 {
-        acted(app, "")
+        acted(app, unkept)
         return
     }
     // One of several selected keeps them all: the properties are of them all.
     top = doc.top_of(app.drawing, hit)
     if !doc.s_selected(doc.shape(app.drawing, top)) { doc.select_only(app.drawing, top) }
     app.sheet_on = true
-    acted(app, "")
+    acted(app, unkept)
 }
 
 // A press and release on the icon strip, without much of a drag between:
@@ -1428,6 +1513,7 @@ strip_drag(app: *App, phase: int, ox: float, oy: float) {
 tree_drag(app: *App, phase: int, ox: float, oy: float) {
     if phase == 0 {
         close_aid(app)
+        unkept = keep_writing(app)
         app.press_x = ox
         app.press_y = oy
         tree_press(app, vg.scene_px_to_vb_x(app.tree, ox) / touch_scale(app), vg.scene_px_to_vb_y(app.tree, oy) / touch_scale(app), extending(app))
@@ -1435,7 +1521,7 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
         if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 && !extending(app) { app.sheet_on = true }
         // The keys that act on the selection are the canvas's.
         ui.focus(ui.canvas_widget(app.canvas))
-        acted(app, "")
+        acted(app, unkept)
         return
     }
     y = vg.scene_px_to_vb_y(app.tree, app.press_y + oy) / touch_scale(app)
@@ -1695,6 +1781,11 @@ main() {
     app.sheet_ids = null
     app.sheet_at = 0
     app.sheet_on = false
+    app.writing = 0
+    app.writing_id = 0
+    app.writing_was = ""
+    app.writing_typed = 0
+    app.writes = 0
     app.several = false
     app.tree_adds = false
     app.tree_leaves = false
@@ -1823,8 +1914,9 @@ main() {
                             across = sy
                             down = 0.0
                         }
+                        unkept = keep_writing(app)
                         viewport.pan_by(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), 0.0 - across * WHEEL, 0.0 - down * WHEEL)
-                        acted(app, "")
+                        acted(app, unkept)
                     }
                     ui.on_pinch(ui.canvas_widget(app.canvas)) callback |scale: float, px: float, py: float| { canvas_pinch(app, scale, px, py) }
                     // Keys, while the canvas has the keyboard: Delete,
@@ -1920,6 +2012,14 @@ main() {
         if style != "buttons" { ui.set_hidden(app.menu_row, 1) }
         if style != "popups" { ui.set_hidden(app.label_row, 1) }
 
+        // Escape in the field a label is written in: the label stays as it was.
+        ui.window_on_key(|k: string, _m: int| {
+            if k == "Escape" && app.writing != 0 {
+                ui.key_claim()
+                stop_writing(app)
+                acted(app, "")
+            }
+        })
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }
         ui.shortcut("Primary+D") callback { perform(app, "duplicate") }

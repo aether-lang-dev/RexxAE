@@ -23,22 +23,18 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   it comes up with the field, and does not cover it low on the page; and on
   Windows and macOS that the field has the keyboard after a real double click
   and from the Edit menu. On Linux real clicks and keys do.
-- [ ] **`rexx mcp` with a real MCP client**, and it and `picture` on Windows
-  and macOS. Checked here with a client written for the test.
-- [ ] **A script's form, and the Scripts menu, on Windows and macOS**, and
-  whether the samples are found there.
+- [ ] **`rexx mcp` with a real MCP client.** Checked with a client written for
+  the test, on Linux, Windows and macOS (round 10).
+- [ ] **A script's form on macOS**, with the layout mended. The Scripts menu and
+  its samples, and the form, are fine on Windows (round 10).
 - [ ] **The buttons beside a properties field, on Windows and macOS, and under
   a finger:** that they stay while pressed, and a touch keyboard coming up
   with them.
 - [ ] **Snapping on Windows and macOS:** Command held on macOS (Ctrl
   elsewhere) letting go of it.
-- [ ] **Cut, copy and paste on Windows and macOS:** the keys on the canvas
-  (Command on macOS), a text field keeping its own, and SVG text to and
-  from another program.
-- [ ] **The layout following the window, on Windows and macOS.** Built and
-  checked on Linux. It rests on aether-ui's `on_layout` for a split view
-  and its panes, and on `vg_px` scenes taking a new size; the window test
-  asks the same six things there.
+- [ ] **Cut, copy and paste on macOS, by hand**, with Command. Seen on Windows
+  (round 10): the canvas's keys, the system's clipboard, and a text field
+  keeping its own.
 - [ ] **The window test on macOS, whole.** Round 9 failed one check of 130
   there, three runs of three: it read the icon strip's size for touch
   before AppKit had laid it out. It waits for it now; not re-run.
@@ -135,6 +131,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] On Windows: the clipboard from the canvas, the Scripts menu's samples, `picture` and `rexx mcp` (round 10)
 - [x] A tree from an indented list by one command, `outline`, for scripts and agents
 - [x] Plain text pasted: a line, a list, or an indented list as a joined tree; and copied files
 - [x] Export as PNG: the page or the selection, on white or on nothing

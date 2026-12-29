@@ -19,7 +19,7 @@ import std.string
 import examples.vaector.doc
 import examples.vaector.geom
 
-exports(text, selection, escape, gradient, MARGIN)
+exports(text, selection, extent, written, escape, gradient, MARGIN)
 
 const MARGIN: float = 8.0 // around an exported selection
 
@@ -243,6 +243,15 @@ text(d: ptr) -> string {
 // is selected with a margin of MARGIN; "" when nothing is selected. A
 // selected connector is written only with both the objects it joins.
 selection(d: ptr) -> string {
+    x, y, w, h, some = extent(d)
+    if !some { return "" }
+    return document(x, y, w, h, lines(d, true))
+}
+
+// The part of the page an export of the selection is of: what holds all
+// that is written, and MARGIN around it. Returns (x, y, w, h, whether there
+// is anything).
+extent(d: ptr) -> (float, float, float, float, bool) {
     seen = false
     x0 = 0.0
     y0 = 0.0
@@ -259,6 +268,5 @@ selection(d: ptr) -> string {
             seen = true
         }
     }
-    if !seen { return "" }
-    return document(x0 - MARGIN, y0 - MARGIN, x1 - x0 + MARGIN * 2.0, y1 - y0 + MARGIN * 2.0, lines(d, true))
+    return x0 - MARGIN, y0 - MARGIN, x1 - x0 + MARGIN * 2.0, y1 - y0 + MARGIN * 2.0, seen
 }

@@ -91,6 +91,7 @@ const TREE_H = 380       // the Objects table as the window opens; it fills its 
 const WHEEL: float = 30.0 // canvas units the page moves for one notch of the wheel
 
 struct App {
+    camera: ptr     // photo.ae's, for pictures of the drawing
     drawing: ptr
     pointer: ptr    // the tool, and the gesture under way
     file: string
@@ -147,6 +148,7 @@ struct App {
     sheet_rows: string // every property shown, as props.keys had them
     form: int       // what a script asks for, shown before it runs; 0 for none
     form_asks: ptr  // ask.ae's reading of it, null for none
+    form_png: bool  // it is Export as PNG's, not a script's
     form_typed: ptr // the state each field's text is in
     form_said: ui.Widget // why it is not run yet
     ran: string     // the script last run, or asked about: its name
@@ -289,6 +291,44 @@ export_selection(app: *App) -> string {
     err = fs.write(path, text)
     if err != "" { return "cannot write ${path}: ${err}" }
     return "Exported ${doc.selected_count(app.drawing)} selected to ${path}."
+}
+
+// Export as PNG: what of, how big and on what, asked for with the form a
+// script's asks are; then a name.
+ask_png(app: *App) -> string {
+    if doc.count(app.drawing) == 0 { return "there is nothing to export" }
+    what = "'page' /* ask page or selection: What */"
+    if doc.selected_count(app.drawing) > 0 { what = "'selection' /* ask selection or page: What */" }
+    asks = ask.read("what = ${what}\nsize = 2 /* ask whole 1 to 4: Times its size */\nground = 'white' /* ask white or clear: Background */")
+    show_form(app, "Export as PNG", asks, true)
+    return ""
+}
+
+export_png(app: *App, answers: ptr) -> string {
+    what, _a = list.get_string(answers, 0)
+    size, _b = list.get_string(answers, 1)
+    ground, _c = list.get_string(answers, 2)
+    times, _n = geom.parse_num(size)
+    data, length, w, h, why = photo.develop(app.camera, app.drawing, what == "selection", times, ground == "clear")
+    if why != "" { return why }
+    path = ui.save_file_types("Export as PNG", "drawing.png", "PNG: png")
+    if path == "" {
+        string.free(data)
+        return ""
+    }
+    // Some systems' dialogs leave the ending off; then nobody was asked
+    // about a file already there.
+    if string.ends_with(string.to_lower(path), ".png") != 1 {
+        path = "${path}.png"
+        if fs.exists(path) == 1 {
+            string.free(data)
+            return "${path} is there already: give its whole name to replace it"
+        }
+    }
+    err = fs.write_binary(path, string.bytes(data)[0..length])
+    string.free(data)
+    if err != "" { return "cannot write ${path}: ${err}" }
+    return "Exported ${path}, ${w} by ${h}."
 }
 
 save(app: *App) -> string {
@@ -541,7 +581,7 @@ start_script(app: *App, name: string, source: string, asking: bool) -> string {
     }
     app.ran = string.copy(name)
     app.ran_source = string.copy(source)
-    show_form(app, name, asks)
+    show_form(app, name, asks, false)
     return "${name} asks for ${n} things: Run when they are right."
 }
 
@@ -1095,10 +1135,13 @@ close_form(app: *App) {
     app.form_asks = null
 }
 
-show_form(app: *App, name: string, asks: @keep ptr) {
+show_form(app: *App, name: string, asks: @keep ptr, png: bool) {
     close_form(app)
     app.sheet_on = false
     app.form_asks = asks
+    app.form_png = png
+    go = "Run"
+    if png { go = "Export" }
     card = ui.root_vstack(0) {
         ui.bg_color(0.96, 0.97, 0.99, 1.0)
         ui.corner_radius(8.0)
@@ -1110,7 +1153,7 @@ show_form(app: *App, name: string, asks: @keep ptr) {
             }
             app.form_said = ui.text("")
             ui.hstack(8) {
-                ui.btn("Run") callback { run_form(app) }
+                ui.btn(go) callback { run_form(app) }
                 ui.btn("Cancel") callback {
                     close_form(app)
                     acted(app, "")
@@ -1149,7 +1192,7 @@ form_row(app: *App, i: int) {
     }
 }
 
-// Run the script with what the form holds, or say what will not do and
+// Run the script, or export the picture, with what the form holds, or say what will not do and
 // leave the form up.
 run_form(app: *App) {
     asks = app.form_asks
@@ -1163,6 +1206,12 @@ run_form(app: *App) {
     }
     if why != "" {
         ui.set_text(app.form_said, why)
+        list.list_free(answers)
+        return
+    }
+    if app.form_png {
+        close_form(app)
+        acted(app, export_png(app, answers))
         list.list_free(answers)
         return
     }
@@ -1335,6 +1384,7 @@ perform(app: *App, cmd: string) {
     else if cmd == "save" { why = save(app) }
     else if cmd == "save-as" { why = save_as(app) }
     else if cmd == "export" { why = export_selection(app) }
+    else if cmd == "export-png" { why = ask_png(app) }
     else if cmd == "properties" {
         // Closing takes what was typed, and says why if it is refused.
         if app.sheet_on { why = keep_typed(app) }
@@ -1775,9 +1825,9 @@ main() {
 
     app = heap.new(App)
     app.drawing = doc.new()
-    camera = photo.new()
+    app.camera = photo.new()
     doc.set_painter(app.drawing) callback |what: string, width: int| {
-        png, why = photo.take(camera, app.drawing, what, width)
+        png, why = photo.take(app.camera, app.drawing, what, width)
         doc.set_fault(app.drawing, why)
         return png
     }
@@ -1841,6 +1891,7 @@ main() {
     app.sheet_rows = ""
     app.form = 0
     app.form_asks = null
+    app.form_png = false
     app.form_typed = intarr.intarr_new_raw(FORM_MOST)
     app.form_said = ui.NO_WIDGET
     app.ran = ""

@@ -17,7 +17,7 @@ import examples.vaector.handles
 import examples.vaector.snap
 import examples.vaector.svgout
 
-exports(picture, guide, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
+exports(objects, picture, guide, selection, tags, band, thread, trail, backdrop, cache_new, HANDLE)
 
 const HANDLE: float = 8.0   // the side of a selection's resize handle, in canvas pixels
 const KAPPA: float = 0.5522847498
@@ -292,10 +292,18 @@ picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, grid: 
     vg.fill(edge, "none")
     vg.stroke(edge, "#cbd5e1", 1.0)
     if grid { ruled(node, d, v) }
+    heap.free(v)
+    objects(node, d, zoom, dx, dy, cache, |_s: ptr| { return true })
+}
+
+// The objects alone, with no page behind them: those `wanted(object)` says.
+objects(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, wanted: fn) {
+    v = view(zoom, dx, dy)
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
-        if doc.s_kind(s) == "svg" { kept(node, s, v, cache) }
-        else if doc.s_kind(s) != "group" { object(node, d, s, v) }
+        bool this = call(wanted, s)
+        if this && doc.s_kind(s) == "svg" { kept(node, s, v, cache) }
+        else if this && doc.s_kind(s) != "group" { object(node, d, s, v) }
     }
     heap.free(v)
 }

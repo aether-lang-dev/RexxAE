@@ -1,17 +1,21 @@
 // The drawing as a PNG, painted in memory: no window, no display and no
 // file. What the `picture` command answers with, by way of the application
-// (doc.set_painter). It is painted as the window paints it (paint.ae).
+// (doc.set_painter), painted as the window paints it (paint.ae); and what
+// Export as PNG writes, which is the objects alone.
 import std.encoding
 import std.intarr
 import std.string
 import contrib.png
+import vg
 import vg.offscreen
 import examples.vaector.doc
 import examples.vaector.paint
+import examples.vaector.svgout
 
-exports(new, take, MOST_WIDE, MOST_TEXT)
+exports(new, take, expose, develop, MOST_WIDE, MOST_EXPORTED, MOST_TEXT)
 
 const MOST_WIDE = 2000
+const MOST_EXPORTED = 4000 // a file's most, either way: 64 MB while it is painted
 // The longest answer the remote wire carries whole: a sealed line is twice
 // its text, and at most a megabyte (wire.FRAME_LIMIT).
 const MOST_TEXT = 500000
@@ -33,6 +37,67 @@ new() -> ptr {
     c.h = 0
     c.cache = paint.cache_new()
     return c
+}
+
+// How a w by h piece of the page comes out at `zoom`, or as near as leaves
+// neither side over `most` pixels: (the zoom, pixels wide, pixels high).
+sized(w: float, h: float, zoom: float, most: int) -> (float, int, int) {
+    z = zoom
+    if w * z > most * 1.0 { z = most / w }
+    if h * z > most * 1.0 { z = most / h }
+    pw = (w * z + 0.5) as int
+    ph = (h * z + 0.5) as int
+    if pw < 1 { pw = 1 }
+    if ph < 1 { ph = 1 }
+    return z, pw, ph
+}
+
+// A bare surface of a size, to paint on.
+load_film(c: *Camera, pw: int, ph: int) -> ptr {
+    if c.off == null || c.w != pw || c.h != ph {
+        c.off = offscreen.offscreen(pw, ph)
+        c.w = pw
+        c.h = ph
+    }
+    return offscreen.frame(c.off)
+}
+
+// Paint a picture to be kept as a file: the page's objects, or the selected ones
+// alone as an SVG export has them, `times` as many pixels as the page has
+// units, on white or, when `clear`, on nothing. No page's edge, grid or
+// numbers. Returns (the surface, which is the camera's, its width and
+// height, "" or why there is none).
+expose(camera: ptr, d: ptr, selected: bool, times: float, clear: bool) -> (ptr, int, int, string) {
+    c = camera as *Camera
+    x = 0.0
+    y = 0.0
+    w = doc.page_w(d)
+    h = doc.page_h(d)
+    if selected {
+        sx, sy, sw, sh, some = svgout.extent(d)
+        if !some { return null, 0, 0, "nothing is selected" }
+        x = sx
+        y = sy
+        w = sw
+        h = sh
+    }
+    zoom, pw, ph = sized(w, h, times, MOST_EXPORTED)
+    node = load_film(c, pw, ph)
+    if !clear {
+        ground = vg.rect(node, 0.0, 0.0, pw * 1.0, ph * 1.0)
+        vg.fill(ground, "#ffffff")
+    }
+    paint.objects(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom, c.cache, |s: ptr| { return svgout.written(d, s, selected) })
+    return c.off, pw, ph, ""
+}
+
+// The same as a PNG: (its bytes, how many, its width and height, "" or why
+// there is none). The caller frees the bytes with string.free.
+develop(camera: ptr, d: ptr, selected: bool, times: float, clear: bool) -> (string, int, int, int, string) {
+    film, pw, ph, why = expose(camera, d, selected, times, clear)
+    if why != "" { return "", 0, 0, 0, why }
+    data, length, err = png.encode_rgba8(offscreen.pixels(film), pw, ph)
+    return data, length, pw, ph, err
 }
 
 // `what` is page, numbers (the page with each object's number) or selection
@@ -57,18 +122,9 @@ take(camera: ptr, d: ptr, what: string, width: int) -> (string, string) {
     }
     zoom = 1.0
     if width > 0 { zoom = width / w }
-    if w * zoom > MOST_WIDE * 1.0 { zoom = MOST_WIDE / w }
-    if h * zoom > MOST_WIDE * 1.0 { zoom = MOST_WIDE / h }
-    pw = (w * zoom + 0.5) as int
-    ph = (h * zoom + 0.5) as int
-    if pw < 1 { pw = 1 }
-    if ph < 1 { ph = 1 }
-    if c.off == null || c.w != pw || c.h != ph {
-        c.off = offscreen.offscreen(pw, ph)
-        c.w = pw
-        c.h = ph
-    }
-    node = offscreen.frame(c.off)
+    fit, pw, ph = sized(w, h, zoom, MOST_WIDE)
+    zoom = fit
+    node = load_film(c, pw, ph)
     paint.backdrop(node, pw * 1.0, ph * 1.0)
     paint.picture(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom, c.cache, false)
     if what == "numbers" { paint.tags(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom) }

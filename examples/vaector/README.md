@@ -42,7 +42,7 @@ the status line names the cell the pointer is over.
 | Paint and lines | Whether colours set the fill or the stroke; nine colours and none; a thinner or thicker stroke; a line's or connector's ends: plain, `-->`, `<--`, `<-->`; a solid, dashed or dotted stroke; connectors straight or right-angled. Last, Select several (below). |
 
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
-does: Open, Place an image, Save, Save as, Export; undo, redo, cut,
+does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
 copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
 spreading, laying out as a tree, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
@@ -231,6 +231,13 @@ object has it; another program's SVG goes in the middle of the page, read
 as Open reads it. Ctrl+X, Ctrl+C and Ctrl+V (Command on macOS) do this
 while the canvas has the keyboard, which a click on it or on the Objects
 table gives it; in a text field they are the field's own.
+
+**Export as PNG** asks what (the page, or the selection alone as Export has
+it), how many times its size, 1 to 4, and whether on white or on nothing
+(`clear`), then for a name. Only the objects are in it: not the page's own
+colour and edge, the grid, numbers or selection frames. Neither side is over
+4000 pixels; a bigger one is made smaller, and the status line says the size
+written.
 
 Shortcuts: Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D duplicate, Ctrl+G
 and Ctrl+Shift+G group and ungroup, Ctrl+S save, Ctrl+O open, Ctrl+I
@@ -540,7 +547,7 @@ no backend files or flags.
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [ask.ae](ask.ae) | What a script's comments ask for, and the script with the answers in it. |
-| [guide.ae](guide.ae), [photo.ae](photo.ae) | What `help` says; the drawing as a PNG, painted in memory. |
+| [guide.ae](guide.ae), [photo.ae](photo.ae) | What `help` says; the drawing as a PNG, painted in memory, for a script or a file. |
 | [handles.ae](handles.ae) | Where the selection's handles are, which one a press is on, and what dragging one does to its size. |
 | [snap.ae](snap.ae) | Where a drag lands: in line with another object, or on the grid. |
 | [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |

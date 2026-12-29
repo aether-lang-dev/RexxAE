@@ -60,8 +60,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   opened SVG are kept whole.)
 - [ ] A hand-drawn line smoothed into curves; today it is a polyline.
 - [ ] A path's points added and taken away; today they are only moved.
-- [ ] Text edited in place on the canvas; today it is typed in the
-  properties overlay.
 - [ ] Font family, weight and slant. Stroke caps and joins, and fill
   rules. All are dropped, without a note, from shapes read as editable.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects
@@ -109,7 +107,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Files
 
-- [ ] Export as PNG or PDF. SVG only.
+- [ ] Export as PDF. SVG and PNG only.
+- [ ] A PNG exported by a script, or bigger than 4000 pixels either way.
 - [ ] More than one page.
 - [ ] Gradients, images and curves in the plain text format: by design it
   holds four kinds of shape, and Save refuses anything else.
@@ -127,6 +126,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Export as PNG: the page or the selection, on white or on nothing
 - [x] Names and labels written in the Objects table itself, cell to cell by key
 - [x] Labels written where they are, by a double tap, Return or the Edit menu
 - [x] Joined shapes laid out as a tree, down or across, by Rexx and from the Arrange menu

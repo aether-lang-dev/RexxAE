@@ -1069,6 +1069,35 @@ open(os.path.join(work, "bad.rexx"), "w").write("a = 1\nb = a + 1 /* ask number:
 answer("open", os.path.join(work, "bad.rexx")); do("run-script", "Run a script...")
 check("a chosen script whose ask cannot be used is not run, and says which line", ("bad.rexx is not run: line 2: ask goes after a name" in status(), many()), (True, n + 7), seen=status())
 
+# Export as PNG, from the same form.
+def png_size(name):
+    data = open(os.path.join(work, name), "rb").read() if os.path.exists(os.path.join(work, name)) else b""
+    return struct.unpack(">II", data[16:24]) if data[:8] == b"\x89PNG\r\n\x1a\n" and data[-8:-4] == b"IEND" else None
+do("save", "Save")
+page_w, page_h = (int(float(v)) for v in re.search(r'width="([\d.]+)" height="([\d.]+)"', open(status().split(": ")[0]).read()).groups())
+do("select-all", "Select all"); do("export-png", "Export as PNG...")
+check("Export as PNG asks what, how big and on what, the selection first when there is one",
+      [form_field(l)["text"] for l in ("What", "Times its size", "Background")], ["selection", "2", "white"])
+shot("export-png")
+press("Cancel")
+post("/canvas/%d/key?name=Escape" % MAIN); time.sleep(0.1)
+do("export-png", "Export as PNG...")
+check("and the page when there is none", form_field("What")["text"], "page")
+fill("Times its size", "9"); press("Export")
+check("a size that will not do is said, and the form stays", form_field("Times its size") is not None, True)
+fill("Times its size", "1"); fill("Background", "clear")
+answer("save", os.path.join(work, "whole.png")); press("Export")
+check("the page is written as a PNG of its size", (png_size("whole.png"), "Exported" in status(), form_field("What")), ((page_w, page_h), True, None), seen=status())
+do("export-png", "Export as PNG..."); answer("save", os.path.join(work, "bare")); press("Export")
+check("a name with no ending has one put on, and this one is twice the size", png_size("bare.png"), (page_w * 2, page_h * 2))
+was_png = open(os.path.join(work, "bare.png"), "rb").read()
+do("export-png", "Export as PNG..."); fill("Times its size", "1"); answer("save", os.path.join(work, "bare")); press("Export")
+check("but not over a file nobody was asked about", ("is there already" in status(), open(os.path.join(work, "bare.png"), "rb").read() == was_png), (True, True))
+do("export-png", "Export as PNG..."); fill("What", "selection"); press("Export")
+check("with nothing selected it says so", "nothing is selected" in status(), True)
+do("export-png", "Export as PNG..."); press("Export")
+check("and a cancelled name writes nothing", "Exported" in status(), False)
+
 check("before the setting, the menus are in the popups style", popups_style_shows(), True, seen=(toolkit(), menus_shown(), bar_shown()))
 do("set:touch", "Bigger targets, for touch")
 do("set:menu-bar", "Use a menu bar")

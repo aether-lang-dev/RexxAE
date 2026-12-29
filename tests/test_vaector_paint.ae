@@ -35,6 +35,15 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
 }
 
 // A base64 PNG's size, as its own header has it.
+// A picture to be kept, as WxH and one pixel's red, green, blue and alpha.
+developed(camera: ptr, d: ptr, selected: bool, times: float, clear: bool, x: int, y: int) -> string {
+    film, w, h, why = photo.expose(camera, d, selected, times, clear)
+    if why != "" { return why }
+    _p = offscreen.pixels(film)
+    r, g, b, a = offscreen.pixel_at(film, x, y)
+    return "${w}x${h} ${r} ${g} ${b} ${a}"
+}
+
 size_of(text: string) -> string {
     raw = encoding.base64_decode(text)!
     w, h, mime, why = picture.measure(string.bytes(raw))
@@ -321,6 +330,29 @@ main() {
             spec.assert_true(numbered != plain, "numbers are painted when asked for")
             again, _a = photo.take(camera, d, "page", 0)
             spec.assert_true(again == plain, "and are gone from the next")
+            doc.free(d)
+        }
+        spec.it("to keep as a file is the objects alone, on white or on nothing") callback {
+            d = doc.new()
+            camera = photo.new()
+            command.run(d, "add rect 100 100 80 40")
+            command.run(d, "set 1 width 0")
+            command.run(d, "add rect 150 100 80 40")
+            command.run(d, "set 2 fill red")
+            command.run(d, "select none")
+            spec.assert_str_eq(developed(camera, d, false, 1.0, false, 0, 0), "640x420 255 255 255 255", "the page, white to its corner")
+            spec.assert_str_eq(developed(camera, d, false, 2.0, true, 0, 0), "1280x840 0 0 0 0", "twice the size, on nothing")
+            spec.assert_str_eq(developed(camera, d, false, 2.0, true, 220, 240), "1280x840 59 130 246 255", "with the objects on it")
+            spec.assert_str_eq(developed(camera, d, true, 1.0, true, 0, 0), "nothing is selected", "why not")
+            data, length, w, h, why = photo.develop(camera, d, false, 2.0, false)
+            _w, _h, mime, bad = picture.measure(string.bytes(data)[0..length])
+            spec.assert_str_eq("${why}${bad}${mime} ${_w}x${_h} ${w}x${h}", "image/png 1280x840 1280x840", "as a PNG")
+            string.free(data)
+            command.run(d, "select 1")
+            spec.assert_str_eq(developed(camera, d, true, 1.0, true, 80, 28), "96x56 59 130 246 255", "one alone, 8 around it, without what is in front of it")
+            spec.assert_str_eq(developed(camera, d, true, 1.0, true, 92, 28), "96x56 0 0 0 0", "nor what is beside it")
+            command.run(d, "page 3000 1000")
+            spec.assert_str_eq(developed(camera, d, false, 4.0, false, 0, 0), "4000x1333 255 255 255 255", "no bigger than 4000 either way")
             doc.free(d)
         }
     }

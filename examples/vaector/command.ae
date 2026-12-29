@@ -42,6 +42,8 @@
 //   at X Y                      RESULT is the front-most object there, or nothing
 //   bounds [SHAPE]              RESULT is "X Y W H", of it or of everything
 //   page [W H]                  RESULT is the page's size; with W H, sets it
+//   picture [page|numbers|selection] [WIDTH]   RESULT is a PNG in base64
+//   help                        RESULT is how to draw here (guide.ae)
 //   undo | redo                 one command at a time
 //   clear                       remove everything
 //   save                        the application writes the drawing to its file
@@ -58,11 +60,12 @@ import std.string
 import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
+import examples.vaector.guide
 
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, undo, redo, clear, save"
+    return "add, connect, move, nudge, resize, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -445,6 +448,28 @@ paste(d: ptr, text: string) -> (int, string, string) {
     return 0, out, left
 }
 
+// picture [page|numbers|selection] [WIDTH]
+picture(d: ptr, text: string) -> (int, string, string) {
+    what = string.to_lower(word(text, 1))
+    wide = word(text, 2)
+    if what != "page" && what != "numbers" && what != "selection" {
+        // A width alone is of the page.
+        if wide != "" { return 8, "", PICTURE_TAKES }
+        wide = what
+        what = "page"
+    }
+    width = 0
+    if wide != "" {
+        n, err = string.to_int(wide)
+        if err != "" || n < 16 || n > 2000 || word(text, 3) != "" { return 8, "", PICTURE_TAKES }
+        width = n
+    }
+    png, why = doc.painted(d, what, width)
+    if why != "" { return 4, "", why }
+    return 0, png, ""
+}
+const PICTURE_TAKES = "picture takes page, numbers or selection, and a width of 16..2000"
+
 dispatch(d: ptr, text: string) -> (int, string, string) {
     verb = string.to_lower(word(text, 0))
     argc = words(text) - 1
@@ -465,7 +490,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
     if verb == "clear" || verb == "save" || verb == "ids" || verb == "selection" {
         if argc != 0 { return 8, "", "${verb} takes nothing" }
         if verb == "clear" { doc.clear(d) }
-        if verb == "save" { doc.ask_save(d) }
+        if verb == "save" { return did(doc.ask_save(d)) }
         if verb == "selection" {
             ids = doc.selection(d)
             out = ids_text(ids)
@@ -507,6 +532,14 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
         if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
         x, y, w, h = doc.bounds(d, id)
         return 0, "${geom.num(x)} ${geom.num(y)} ${geom.num(w)} ${geom.num(h)}", ""
+    }
+    if verb == "picture" {
+        prc, png, pwhy = picture(d, text)
+        return prc, png, pwhy
+    }
+    if verb == "help" {
+        if argc != 0 { return 8, "", "help takes nothing" }
+        return 0, guide.text(), ""
     }
     if verb == "page" {
         if argc == 0 { return 0, "${geom.num(doc.page_w(d))} ${geom.num(doc.page_h(d))}", "" }

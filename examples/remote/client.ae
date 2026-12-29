@@ -10,7 +10,7 @@ import examples.remote.sealed
 import examples.remote.secure_channel
 import examples.remote.wire
 
-exports(open_port, close, exchange, OK, FAILED, LOST)
+exports(open_port, close, exchange, exchange_unsaved, OK, FAILED, LOST)
 
 // How an exchange ended.
 const OK = 0 // it ran to its end
@@ -51,10 +51,22 @@ close(link: ptr) {
 // JSON; for command, the RC, ERRORTEXT and RESULT); FAILED with the error
 // and its line; LOST with why.
 exchange(link: ptr, op: string, text: string, said: fn) -> (int, int, string, string) {
+    how, code, reason, value = asked(link, op, text, false, said)
+    return how, code, reason, value
+}
+
+// The same, with the application refusing to save its file meanwhile.
+exchange_unsaved(link: ptr, op: string, text: string, said: fn) -> (int, int, string, string) {
+    how, code, reason, value = asked(link, op, text, true, said)
+    return how, code, reason, value
+}
+
+asked(link: ptr, op: string, text: string, no_save: bool, said: fn) -> (int, int, string, string) {
     l = link as *Link
     o = json.obj()
     json.set(o, "op", json.str(op))
     json.set(o, "text", json.str(text))
+    if no_save { json.set(o, "no_save", json.boolean(true)) }
     plain, _e = json.encode(o)
     json.json_free(o)
     if wire.send_line(l.sock, sealed.sealed_line(l.key, plain)) != "" { return LOST, 0, "the application closed the connection", "" }

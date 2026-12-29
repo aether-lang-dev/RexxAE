@@ -84,6 +84,59 @@ Vaector headless at a port of its own and checks the conversation, the
 refusals and a squatter on its port
 ([tools/test_remote.sh](../../tools/test_remote.sh)).
 
+## For an agent
+
+An LLM agent works an application the way anyone at a shell does: it sends
+Rexx, and reads what the script says. One verb does everything, with loops
+and routines where a tool call for each step would otherwise be. Three things
+make an application fit for it, and Vaector has them:
+
+- **`help`**, a command whose `RESULT` says how to use it: commands,
+  functions, an example, and what this Rexx is like. The agent learns the
+  application from the application.
+- **`picture`**, a command whose `RESULT` is a PNG in base64, so it can see
+  what it did. It comes over the same sealed connection; no file is written,
+  and it is painted with `--headless` too.
+- **A script sent whole is one step for undo**, for whoever is at the window.
+
+```sh
+S="./build/rexx send --port:vaector"
+$S command help
+$S run - <<'REXX'
+ADDRESS VAECTOR
+'add rect 40 80 120 40'
+'set' RESULT 'text Hello'
+SAY 'drew' RESULT
+REXX
+$S command 'picture numbers 800' | base64 -d > look.png   # to a file only because you ask
+$S command undo
+```
+
+**An agent that speaks MCP and has no shell** has the same through
+`rexx mcp` ([mcp.ae](mcp.ae)), a Model Context Protocol server on stdin and
+stdout. It has three tools, `help`, `run` (a script, and a picture afterwards
+if asked) and `picture`, and knows nothing of Vaector: they are the two
+commands above and a script, for any application on this wire. The JSON is
+MCP's envelope; what is in it is Rexx, text and the picture. An MCP client is
+told of it like this:
+
+```json
+{"mcpServers": {"vaector": {
+  "command": "/path/to/build/rexx",
+  "args": ["mcp", "--port:vaector"],
+  "env": {"VAECTOR_KEY": "the key Vaector was started with"}}}}
+```
+
+It serves protocol versions 2024-11-05 to 2025-11-25, which open with
+`initialize`, and 2026-07-28, which does not. Vaector may be started after it,
+or stopped and started again; a request in between says it is not there.
+
+**What an agent can touch** is the drawing: a script has no files, processes
+or network. `save` is the one command that reaches a file, the one that is
+open, and Vaector refuses it to `rexx mcp` unless that is given
+`--allow-save`. That keeps an agent from saving unasked; it is not a wall
+against a program that holds the key, which can use `rexx send`.
+
 ## The port and the key
 
 Vaector listens on 127.0.0.1 only, and every line each way is sealed: one

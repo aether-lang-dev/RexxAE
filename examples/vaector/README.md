@@ -128,8 +128,10 @@ Each gesture, and each command, is one step for undo (100 are kept).
 A script may run while something is being dragged: when it only reads, the
 drag is still one step; when it changes something, the drag so far, the
 command and the rest of the drag are three. A script run from the window is one step
-for all it did, even when it fails part-way; it may undo its own commands,
-but nothing from before it. Sent from another process, each command is one.
+for all it did, even when it fails part-way; so
+is one sent whole from another process, and each line or command sent alone.
+A script may undo what was before it until it changes something, and after
+that only its own commands.
 
 **With a finger**, on a touch screen, a press, drag and release are what
 they are with a mouse, on the canvas, the icon strip and the Objects
@@ -293,6 +295,8 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'ids'`, `'count'`, `'count circle'` | Every id, back to front; how many objects, or of one kind. |
 | `'at 110 110'` | `RESULT` is the front-most object at that point, or nothing. |
 | `'bounds'`, `'bounds 3'`, `'page'`, `'page 800 600'` | The box around everything, or one object; the page's size, read or set. |
+| `'picture'`, `'picture numbers 800'`, `'picture selection'` | `RESULT` is a PNG in base64: the page, the page with each object's number, or what is around the selection; as many pixels across as is said (16 to 2000), or one to a unit. One that would not go over the remote wire is refused. |
+| `'help'` | `RESULT` is how to draw here, all of it, for an agent or a person at another machine's shell ([guide.ae](guide.ae)). |
 | `'undo'`, `'redo'` | One command (or one of the window's gestures) at a time. |
 | `'clear'`, `'save'` | Everything removed; Vaector writes the drawing to its file once the request is done. |
 | `SHAPES()` | Every object, back to front, as an array of `{id, kind, x, y, size, w, h, z, fill, stroke, width, opacity, angle}`, with `text`, `parent`, `from`, `to`, `route`, `arrow` and `selected` where they apply, for `DO s OVER SHAPES()`. |
@@ -531,6 +535,7 @@ no backend files or flags.
 | [doc.ae](doc.ae) | The drawing: objects, their order, groups, connectors, the selection, undo. Knows nothing of windows, sockets, SVG or Rexx. |
 | [geom.ae](geom.ae) | Plain geometry and number text. |
 | [ask.ae](ask.ae) | What a script's comments ask for, and the script with the answers in it. |
+| [guide.ae](guide.ae), [photo.ae](photo.ae) | What `help` says; the drawing as a PNG, painted in memory. |
 | [handles.ae](handles.ae) | Where the selection's handles are, which one a press is on, and what dragging one does to its size. |
 | [snap.ae](snap.ae) | Where a drag lands: in line with another object, or on the grid. |
 | [command.ae](command.ae) | The command language `ADDRESS VAECTOR` speaks. |

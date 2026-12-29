@@ -57,6 +57,7 @@ import examples.vaector.menus
 import examples.vaector.outline
 import examples.vaector.paint
 import examples.vaector.picture
+import examples.vaector.photo
 import examples.vaector.pointer
 import examples.vaector.props
 import examples.vaector.settings
@@ -1607,6 +1608,12 @@ main() {
 
     app = heap.new(App)
     app.drawing = doc.new()
+    camera = photo.new()
+    doc.set_painter(app.drawing) callback |what: string, width: int| {
+        png, why = photo.take(camera, app.drawing, what, width)
+        doc.set_fault(app.drawing, why)
+        return png
+    }
     doc.set_reader(app.drawing) callback |text: string| {
         read = doc.new()
         why, _note = svgin.load(read, text)

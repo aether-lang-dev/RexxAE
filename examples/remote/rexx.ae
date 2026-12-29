@@ -39,6 +39,7 @@
 //                           application by its name, and run there
 //   rexx send ...           Rexx sent to an application at a port and run
 //                           there (sender.ae): rexx send --port:vaector row.rexx
+//   rexx mcp ...            the same for an agent that speaks MCP (sender.ae)
 import rexxae
 import std.io
 import std.json
@@ -354,7 +355,7 @@ script_text(source: string) -> (string, string) {
 }
 
 usage() -> int {
-    io.stderr_write("usage: rexx SCRIPT | rexx (do LINE | run FILE | at NAME FILE | repl)... | rexx send ...   FILE and SCRIPT may be - for stdin\n")
+    io.stderr_write("usage: rexx SCRIPT | rexx (do LINE | run FILE | at NAME FILE | repl)... | rexx send ... | rexx mcp ...   FILE and SCRIPT may be - for stdin\n")
     return 2
 }
 
@@ -439,6 +440,7 @@ local_repl(d: *Drive, session: @keep ptr) -> (ptr, int) {
 main() {
     count = os.args_count()
     if count >= 2 && os.args_get(1) == "send" { return sender.main_from(2) }
+    if count >= 2 && os.args_get(1) == "mcp" { return sender.mcp_from(2) }
     if count < 2 { return usage() }
     first = os.args_get(1)
     lone = count == 2 && first != "do" && first != "run" && first != "at" && first != "repl" && string.starts_with(first, "--") != 1

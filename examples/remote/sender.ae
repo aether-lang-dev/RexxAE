@@ -17,18 +17,25 @@
 //   rexx send --port:vaector do 'x = 1' wait 2000 do 'SAY x'
 //                                       stay connected, idle, 2 seconds
 //
+//   rexx mcp [--allow-save] --port:vaector    the same for an agent that speaks
+//                                       MCP: messages on stdin and stdout
+//                                       (mcp.ae). The application refuses to
+//                                       save its file for it, unless allowed.
+//
 // --port:PORT is a number, or a name made a number by the port-calculator
 // formula (PORT_FOR); `vaector` when not given. The key is the one --auth:REF
 // names, or without it the port's name (--port:vaector reads VAECTOR_KEY;
 // secrets.ae).
 import std.io
 import std.os
+import std.strbuilder
 import std.string
 import examples.remote.client
+import examples.remote.mcp
 import examples.remote.portname
 import examples.remote.secrets
 
-exports(main_from)
+exports(main_from, mcp_from)
 
 extern aether_sleep_ms(ms: int)
 
@@ -203,4 +210,94 @@ main_from(first: int) -> int {
         }
     }
     return code
+}
+
+// ---- for an agent ----
+
+// The connection an agent's requests go on, opened when the first needs
+// it and again after one is lost: the application may be started, stopped
+// and started while the agent stays.
+struct Way {
+    port: int
+    ref: string
+    link: ptr
+    allow_save: bool
+}
+
+// One request, for mcp.ae.
+over(w: *Way, op: string, text: string) -> ptr {
+    if w.link == null {
+        key, kerr = secrets.key_for(w.ref)
+        if kerr != "" { return mcp.outcome(true, false, 0, kerr, "", "") }
+        link, err = client.open_port(w.port, key)
+        if err != "" { return mcp.outcome(true, false, 0, err, "", "") }
+        w.link = link
+    }
+    lines = strbuilder.new(256)
+    said = | line: string | {
+        strbuilder.append(lines, line)
+        strbuilder.append(lines, "\n")
+    }
+    how = client.OK
+    code = 0
+    reason = ""
+    value = ""
+    if w.allow_save { h, c, r, v = client.exchange(w.link, op, text, said); how = h; code = c; reason = r; value = v }
+    else { h, c, r, v = client.exchange_unsaved(w.link, op, text, said); how = h; code = c; reason = r; value = v }
+    all = strbuilder.finish(lines)
+    if how == client.LOST {
+        client.close(w.link)
+        w.link = null
+    }
+    return mcp.outcome(how == client.LOST, how == client.FAILED, code, reason, value, all)
+}
+
+mcp_usage() -> int {
+    io.stderr_write("usage: rexx mcp [--port:PORT] [--auth:REF] [--allow-save]   an MCP server on stdin and stdout, for the application at PORT\n")
+    return 2
+}
+
+// `rexx mcp`, its options from argument `first` on. Returns the exit code.
+mcp_from(first: int) -> int {
+    port_given = "vaector"
+    ref = ""
+    save = false
+    for (i = first; i < os.args_count(); i++) {
+        flag = os.args_get(i)
+        if string.starts_with(flag, "--port:") == 1 { port_given = string.substring(flag, 7, string.length(flag)) }
+        else if string.starts_with(flag, "--auth:") == 1 { ref = string.substring(flag, 7, string.length(flag)) }
+        else if flag == "--allow-save" { save = true }
+        else { return mcp_usage() }
+    }
+    if ref == "" {
+        ref = secrets.ref_for_port(port_given)
+        if ref == "" { io.stderr_write("--port:${port_given} needs --auth:REF, the reference its key is found by\n"); return 2 }
+    }
+    port, perr = portname.parse(port_given)
+    if perr != "" { io.stderr_write("${perr}\n"); return 2 }
+    // Said at once, and not for the first request to find out.
+    _key, kerr = secrets.key_for(ref)
+    if kerr != "" { io.stderr_write("${kerr}\n"); return 1 }
+    w = heap.new(Way)
+    w.port = port
+    w.ref = ref
+    w.link = null
+    w.allow_save = save
+    // By its port's name, when it has one: that is what it is called.
+    app = port_given
+    _n, unnamed = string.to_int(port_given)
+    if unnamed == "" { app = "the application at port ${port_given}" }
+    m = mcp.new(app)
+    reach = | op: string, text: string | { return over(w, op, text) }
+    while true {
+        line, eof, err = io.fd_read_line_status(0)
+        if err != "" { io.stderr_write("${err}\n"); break }
+        back = mcp.answer(m, line, reach)
+        if back != "" { out(back) }
+        if eof { break }
+    }
+    if w.link != null { client.close(w.link) }
+    mcp.free(m)
+    heap.free(w)
+    return 0
 }

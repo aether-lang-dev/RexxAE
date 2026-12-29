@@ -177,6 +177,22 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "pictures") {
+        spec.it("are asked of whoever paints them, by what and how wide") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "picture"), "4||nothing here paints pictures", "nobody yet")
+            doc.set_painter(d) callback |what: string, width: int| {
+                if what == "selection" { doc.set_fault(d, "nothing is selected") return "" }
+                return "${what}/${width}"
+            }
+            spec.assert_str_eq("${said(d, "picture")} ${said(d, "picture 300")} ${said(d, "picture Numbers 800")}", "0|page/0| 0|page/300| 0|numbers/800|", "the page when nothing is said")
+            spec.assert_str_eq("${said(d, "picture selection")} ${said(d, "picture page")}", "4||nothing is selected 0|page/0|", "why not, that once")
+            usage = "8||picture takes page, numbers or selection, and a width of 16..2000"
+            spec.assert_str_eq("${said(d, "picture sideways")} ${said(d, "picture page 9")} ${said(d, "picture 2001")} ${said(d, "picture page 20 20")} ${said(d, "picture 20 page")}", "${usage} ${usage} ${usage} ${usage} ${usage}", "nothing else")
+            spec.assert_false(doc.can_undo(d), "and a picture is no change")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "how objects look") {
         spec.it("sets and gets each property") callback {
             d = three()
@@ -899,14 +915,20 @@ main() {
             spec.assert_str_eq("${said(d, "count")} ${said(d, "undo")}", "0|0| 4||nothing to undo", "then the step before them")
             doc.free(d)
         }
-        spec.it("may undo each other, but nothing from before them") callback {
+        spec.it("may undo each other, and what was before them until they change something") callback {
             d = doc.new()
             said(d, "add square 100 100 40")
+            said(d, "add square 150 100 40")
+            said(d, "add square 200 100 40")
             doc.together(d)
-            spec.assert_str_eq(said(d, "undo"), "4||nothing to undo", "not what was there")
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "undo")} ${said(d, "redo")} ${said(d, "count")}", "0|| 0|| 0|| 0|2|", "back two, on one")
+            doc.apart(d)
+            spec.assert_str_eq("${said(d, "redo")} ${said(d, "count")} ${said(d, "undo")} ${said(d, "undo")} ${said(d, "count")}", "0|| 0|3| 0|| 0|| 0|1|", "which is no step of its own: it is as if undone by hand")
+            doc.together(d)
             said(d, "add circle 200 100 40")
             said(d, "add circle 300 100 40")
-            spec.assert_str_eq("${said(d, "undo")} ${said(d, "count")}", "0|| 0|2|", "its own last")
+            spec.assert_str_eq("${said(d, "undo")} ${said(d, "undo")} ${said(d, "undo")} ${said(d, "count")}", "0|| 0|| 4||nothing to undo 0|1|", "its own two, and then no further")
+            said(d, "add circle 300 100 40")
             doc.apart(d)
             said(d, "undo")
             spec.assert_str_eq(said(d, "count"), "0|1|", "and what is left is a step")

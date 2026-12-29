@@ -1,0 +1,84 @@
+// The drawing as a PNG, painted in memory: no window, no display and no
+// file. What the `picture` command answers with, by way of the application
+// (doc.set_painter). It is painted as the window paints it (paint.ae).
+import std.encoding
+import std.intarr
+import std.string
+import contrib.png
+import vg.offscreen
+import examples.vaector.doc
+import examples.vaector.paint
+
+exports(new, take, MOST_WIDE, MOST_TEXT)
+
+const MOST_WIDE = 2000
+// The longest answer the remote wire carries whole: a sealed line is twice
+// its text, and at most a megabyte (wire.FRAME_LIMIT).
+const MOST_TEXT = 500000
+const AROUND: float = 12.0  // how much shows around the selection, on the page
+
+// A surface is kept and painted again: aether-ui has no way to give one
+// back, so one is made only for a size not painted last.
+struct Camera {
+    off: ptr
+    w: int
+    h: int
+    cache: ptr
+}
+
+new() -> ptr {
+    c = heap.new(Camera)
+    c.off = null
+    c.w = 0
+    c.h = 0
+    c.cache = paint.cache_new()
+    return c
+}
+
+// `what` is page, numbers (the page with each object's number) or selection
+// (what is around it); `width` in pixels, 0 for one to a unit of the page.
+// Returns the PNG in base64, and "" or why there is none.
+take(camera: ptr, d: ptr, what: string, width: int) -> (string, string) {
+    c = camera as *Camera
+    x = 0.0
+    y = 0.0
+    w = doc.page_w(d)
+    h = doc.page_h(d)
+    if what == "selection" {
+        ids = doc.selection(d)
+        n = intarr.intarr_size(ids)
+        sx, sy, sw, sh = doc.around(d, ids)
+        intarr.intarr_free(ids)
+        if n == 0 { return "", "nothing is selected" }
+        x = sx - AROUND
+        y = sy - AROUND
+        w = sw + AROUND * 2.0
+        h = sh + AROUND * 2.0
+    }
+    zoom = 1.0
+    if width > 0 { zoom = width / w }
+    if w * zoom > MOST_WIDE * 1.0 { zoom = MOST_WIDE / w }
+    if h * zoom > MOST_WIDE * 1.0 { zoom = MOST_WIDE / h }
+    pw = (w * zoom + 0.5) as int
+    ph = (h * zoom + 0.5) as int
+    if pw < 1 { pw = 1 }
+    if ph < 1 { ph = 1 }
+    if c.off == null || c.w != pw || c.h != ph {
+        c.off = offscreen.offscreen(pw, ph)
+        c.w = pw
+        c.h = ph
+    }
+    node = offscreen.frame(c.off)
+    paint.backdrop(node, pw * 1.0, ph * 1.0)
+    paint.picture(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom, c.cache, false)
+    if what == "numbers" { paint.tags(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom) }
+    data, length, err = png.encode_rgba8(offscreen.pixels(c.off), pw, ph)
+    if err != "" { return "", err }
+    if length / 3 * 4 > MOST_TEXT {
+        string.free(data)
+        return "", "the picture is too big to send: ask for one narrower than ${pw}"
+    }
+    text = encoding.base64_encode_padded(string.bytes(data)[0..length])
+    string.free(data)
+    return text, ""
+}

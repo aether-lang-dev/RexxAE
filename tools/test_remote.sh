@@ -205,12 +205,44 @@ left out
 check "recolour.rexx puts an amber copy of the selection below it" 0 "pasted shape-7
 #f59e0b" -- \
     sh -c "\"$SVGSEND\" do \"ADDRESS VAECTOR 'select 3'\" && \"$SVGSEND\" run \"$SCRIPTS/recolour.rexx\" && \"$SVGSEND\" do \"ADDRESS VAECTOR 'get 7 fill'\" do 'SAY RESULT' do \"'undo'\""
+check "help says how to draw, from outside" 0 "VAECTOR: a drawing of shapes, connectors and text, scripted in Rexx." -- \
+    sh -c "\"$SVGSEND\" command help | head -1"
+check "a picture comes back over the connection, a PNG as wide as was asked for" 0 "png 500 328" -- \
+    sh -c "\"$SVGSEND\" command 'picture numbers 500' | python3 -c 'import sys,base64,struct
+b=base64.b64decode(sys.stdin.read()); print(b[1:4].decode().lower(), *struct.unpack(\">II\", b[16:24]))'"
+# An agent that speaks MCP: rexx mcp, its messages on stdin and stdout.
+cat > "$WORK/mcp.py" <<'PY'
+import base64, json, subprocess, sys
+p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+def ask(method, params):
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"); p.stdin.flush()
+    return json.loads(p.stdout.readline())["result"]
+def use(name, **args):
+    r = ask("tools/call", {"name": name, "arguments": args})
+    return r["isError"], [c.get("text") or c["mimeType"] for c in r["content"]], r
+print(ask("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})["protocolVersion"])
+print(" ".join(t["name"] for t in ask("tools/list", {})["tools"]))
+print(use("help")[1][0].split(":")[0])
+wrong, said, r = use("run", script="ADDRESS VAECTOR\n'count'\nn = RESULT\n'add rect 500 300 80 40'\nid = RESULT\n'set' id 'text Caf\u00e9'\n'get' id 'text'\nSAY RESULT\n'count'\nSAY RESULT - n\n'save'\nSAY RC ERRORTEXT", picture=True)
+print(wrong, said); print(base64.b64decode(r["content"][1]["data"])[1:4])
+print(use("run", script="SAY 'so far'\nSAY NOSUCH(1)")[:2])
+use("run", script="ADDRESS VAECTOR 'undo'"); p.stdin.close(); print(p.wait(10))
+PY
+check "rexx mcp: an agent reads the help, draws, sees it, and is not let save" 0 "2025-11-25
+help run picture
+VAECTOR
+False ['Caf\xe9\n1\n4 saving is not allowed from here\n', 'image/png']
+b'PNG'
+(True, ['so far\nThe script failed, line 2: unknown or unavailable function: NOSUCH'])
+0" -- env PYTHONIOENCODING=ascii:backslashreplace python3 "$WORK/mcp.py" "$REXX" mcp --port:"$SVGNAME" --auth:vaector
+check "rexx mcp says so when nothing is listening, and is ready when something is" 0 "nobody was not reached: nothing listening on 127.0.0.1" -- \
+    sh -c "printf '%s\n%s\n' '{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"help\"}}' | \"$REXX\" mcp --port:nobody --auth:vaector | tail -1 | grep -o 'nobody was not reached: nothing listening on 127.0.0.1'"
 check "cycle.rexx draws a circle of arrows, each one's point in the notch of the next, as one group" 0 "a circle of 5 arrows
 cycle group 6
 shape-11 shape-7 #6d6e71 none
 6" -- \
     sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle name'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
-        do \"'at 327.7 63.7'\" do 'a = RESULT' do \"'at 343 65'\" do 'b = RESULT' do \"'get 11 fill'\" do 'f = RESULT' do \"'get 11 stroke'\" do 'SAY a b f RESULT' do \"DO i = 1 TO 17; 'undo'; END\" do \"'count'\" do 'SAY RESULT'"
+        do \"'at 327.7 63.7'\" do 'a = RESULT' do \"'at 343 65'\" do 'b = RESULT' do \"'get 11 fill'\" do 'f = RESULT' do \"'get 11 stroke'\" do 'SAY a b f RESULT' do \"'undo'\" do \"'count'\" do 'SAY RESULT'"
 check "what a script said before an error comes out before the error" 1 "said first
 line 1: SVG takes nothing, or 'selection'" -- \
     "$SVGSEND" do "SAY 'said first'" do "x = SVG('everything')"

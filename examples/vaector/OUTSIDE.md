@@ -26,6 +26,7 @@ Everything below is typed in a second terminal with the same `VAECTOR_KEY`.
 ```sh
 ./build/rexx send examples/vaector/scripts/row.rexx       # a script
 ./build/rexx send command 'add circle 320 200 30'         # one command: prints RESULT
+./build/rexx send command 'outline Ann\n Bob\n  Cy\n Di'   # a tree, laid out
 ./build/rexx send command help                            # every command there is
 ./build/rexx send repl                                    # type Rexx at a prompt
 ```
@@ -45,13 +46,16 @@ files, processes or network. `save` writes the file that is open.
 
 An LLM agent works Vaector as anyone at a shell does: it sends a script and
 reads what the script says. One script, with loops and routines, does what
-would otherwise be a tool call for every shape. Two commands are there for it:
+would otherwise be a tool call for every shape. Three commands are there for it:
 
 - **`help`**: `RESULT` is how to draw here, so the agent learns Vaector from
   Vaector.
 - **`picture [page|numbers|selection] [WIDTH]`**: `RESULT` is a PNG in base64,
   so it can see what it did. It comes back over the connection, and no file is
   written.
+
+- **`outline LINES`**: a box a line, joined as the lines are indented and laid
+  out, so that an org chart is one command and nobody works out positions.
 
 An agent with a shell needs nothing else:
 

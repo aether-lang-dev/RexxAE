@@ -111,11 +111,40 @@ main() {
             d = doc.new()
             many = ""
             for (i = 0; i < 201; i++) { many = "${many}line ${i}\n" }
-            spec.assert_str_eq(put(d, many), "201 lines are too many to paste: 200 is the most|", "too many")
+            spec.assert_str_eq(put(d, many), "201 lines are too many: 200 is the most|", "too many")
             spec.assert_str_eq(put(d, " \n\n"), "there is nothing in it to paste|", "nothing")
             wide = "Top\n"
             for (i = 0; i < 90; i++) { wide = "${wide}  leaf ${i}\n" }
             spec.assert_str_eq("${put(d, wide)} ${said(d, "count")}", "it would need a page 640 by 6676, which is too big| 0|0|", "too wide a tree either way")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the outline command") {
+        spec.it("is a tree in one command, whose boxes are the lines in order") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "outline Priya, Director\\n Tom\\n  Dana\\n Lena"), "0|shape-1 shape-2 shape-4 shape-6|", "RESULT is the boxes, not the connectors")
+            spec.assert_str_eq("${said(d, "get 1 text")} ${said(d, "get 6 text")} ${said(d, "get 5 from")} ${said(d, "get 5 to")}", "0|Priya, Director| 0|Lena| 0|shape-2| 0|shape-4|", "Dana under Tom")
+            spec.assert_str_eq("${said(d, "bounds")} ${said(d, "selection")}", "0|20 20 304 246| 0|shape-1 shape-2 shape-4 shape-6|", "laid out, and selected")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|0|", "one step for undo")
+            doc.free(d)
+        }
+        spec.it("takes line ends themselves, any case, and one line as a box") callback {
+            d = doc.new()
+            spec.assert_str_eq(said(d, "OUTLINE Ann\n\tBob\r\n\tCy\n"), "0|shape-1 shape-2 shape-4|", "tabs and either line end")
+            spec.assert_str_eq("${said(d, "outline Dee")} ${said(d, "get 6 kind")} ${said(d, "get 6 text")}", "0|shape-6| 0|rect| 0|Dee|", "one line")
+            doc.free(d)
+        }
+        spec.it("refused, changes nothing and leaves what was before to undo") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            usage = "8||outline takes lines of words, \\n between them, each indented under the one it belongs to"
+            spec.assert_str_eq("${said(d, "outline")} ${said(d, "outline   ")}", "${usage} ${usage}", "nothing given")
+            wide = "outline Top"
+            for (i = 0; i < 90; i++) { wide = "${wide}\\n leaf ${i}" }
+            spec.assert_str_eq("${string.substring(said(d, wide), 0, 21)} ${said(d, "count")} ${said(d, "page")}", "4||it would need a pa 0|1| 0|640 420|", "too big")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "count"), "0|0|", "the box is the step before")
             doc.free(d)
         }
     }

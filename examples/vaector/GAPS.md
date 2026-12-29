@@ -73,7 +73,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 - [ ] A picture itself pasted from the clipboard, a screenshot say; copied
   picture files are. aether-ui reads no picture from it (asked for).
-- [ ] An indented list given by a script; it is pasted in the window only.
 - [ ] Flip and mirror.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
@@ -128,6 +127,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] A tree from an indented list by one command, `outline`, for scripts and agents
 - [x] Plain text pasted: a line, a list, or an indented list as a joined tree; and copied files
 - [x] Export as PNG: the page or the selection, on white or on nothing
 - [x] Names and labels written in the Objects table itself, cell to cell by key

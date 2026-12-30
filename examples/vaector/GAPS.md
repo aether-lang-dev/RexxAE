@@ -11,6 +11,11 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **All since b3c6a72 on Windows and macOS** (2026-12-30): laying out a tree,
+  labels and names written in place, Export as PNG and a name given it with no
+  ending, pasting text and copied files, the new scripts, and above all what
+  rests on each system's own fonts: how wide words measure, boxes growing for
+  them, typefaces, and a made italic. Built and checked on Linux.
 - [ ] **The window's layout on Windows and macOS.** Round 10 (b3c6a72,
   2026-12-29) found the canvas squeezed to 200 on Windows and not taking what
   a bigger window gives on macOS, since the layout began to follow the window:

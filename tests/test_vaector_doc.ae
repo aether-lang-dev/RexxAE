@@ -44,6 +44,18 @@ listed(pts: ptr) -> string {
     return out
 }
 
+// The mark at an end of an object, as its points and whether it is filled,
+// "" for none.
+marked(d: ptr, id: int, at_end: bool) -> string {
+    p, filled = doc.mark(d, doc.shape(d, id), at_end)
+    if p == null { return "" }
+    out = "${floatarr.floatarr_size(p) / 2}"
+    if filled { out = "${out} filled" }
+    for (i = 0; i < 2; i++) { out = "${out} ${geom.num(floatarr.floatarr_get_raw(p, i))}" }
+    floatarr.floatarr_free(p)
+    return out
+}
+
 main() {
     fw = spec.init()
     spec.describe(fw, "the drawing's commands") {
@@ -168,7 +180,7 @@ main() {
             spec.assert_str_eq(said(d, "connect 1"), "8||connect takes SHAPE SHAPE, then straight or elbow", "one end")
             spec.assert_str_eq(said(d, "connect 1 2 wavy"), "8||connect takes SHAPE SHAPE, then straight or elbow", "a route there is not")
             said(d, "add square 100 100 40")
-            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name", "a property there is not")
+            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, head, route, from-side, to-side, angle, name", "a property there is not")
             spec.assert_str_eq(said(d, "set 1 fill #12"), "8||a colour is none, #rgb, #rrggbb or a name", "a colour that is not one")
             spec.assert_str_eq(said(d, "set 1 fill url(#g)"), "8||a colour is none, #rgb, #rrggbb or a name", "nor a reference")
             spec.assert_str_eq(said(d, "set 1 width wide"), "8||width takes a number", "a width that is not a number")
@@ -255,7 +267,7 @@ main() {
             said(d, "set 3 text to \"B\"")
             said(d, "select 2")
             spec.assert_str_eq(doc.shape_json(d, 1), "{\"id\":\"shape-1\",\"kind\":\"circle\",\"x\":200,\"y\":150,\"size\":30,\"w\":30,\"h\":30,\"z\":1,\"fill\":\"#f07333\",\"stroke\":\"#1e293b\",\"width\":1.5,\"opacity\":1,\"angle\":0}", "a shape")
-            spec.assert_str_eq(doc.shape_json(d, 3), "{\"id\":\"shape-3\",\"kind\":\"connector\",\"x\":245,\"y\":125,\"size\":60,\"w\":60,\"h\":50,\"z\":3,\"fill\":\"none\",\"stroke\":\"#1e293b\",\"width\":2,\"opacity\":1,\"angle\":0,\"text\":\"to \\\"B\\\"\",\"from\":\"shape-1\",\"to\":\"shape-2\",\"route\":\"elbow\",\"arrow\":\"end\"}", "a connector, its label quoted")
+            spec.assert_str_eq(doc.shape_json(d, 3), "{\"id\":\"shape-3\",\"kind\":\"connector\",\"x\":251.25,\"y\":125,\"size\":72.5,\"w\":72.5,\"h\":50,\"z\":3,\"fill\":\"none\",\"stroke\":\"#1e293b\",\"width\":2,\"opacity\":1,\"angle\":0,\"text\":\"to \\\"B\\\"\",\"from\":\"shape-1\",\"to\":\"shape-2\",\"route\":\"elbow\",\"arrow\":\"end\"}", "a connector, its label quoted")
             spec.assert_true(string.contains(doc.shape_json(d, 2), ",\"selected\":true}") == 1, "the selected one says so")
             spec.assert_true(string.starts_with(doc.shapes_json(d), "[{\"id\":\"shape-1\"") == 1 && string.contains(doc.shapes_json(d), "},{\"id\":\"shape-2\"") == 1, "all of them, back to front")
             spec.assert_str_eq(doc.shape_json(d, 7), "null", "none")
@@ -617,6 +629,82 @@ main() {
             spec.assert_str_eq(said(d, "get 3 points"), "0|135.36,135.36 264.64,264.64|", "on the circles")
             doc.free(d)
         }
+        spec.it("go round a shape between, whatever kind an elbow goes round") callback {
+            d = doc.new()
+            said(d, "add rect 20 180 60 40")
+            said(d, "add rect 380 180 60 40")
+            said(d, "connect 1 2 elbow")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 230,200 230,200 380,200|", "straight across")
+            said(d, "add rect 200 170 60 100")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|50,180 50,158 410,158 410,180|", "over it, by their tops: two turns")
+            said(d, "set 3 from-side right")
+            said(d, "set 3 to-side left")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 188,200 188,158 272,158 272,200 380,200|", "told their sides, by those")
+            said(d, "set 3 from-side auto")
+            said(d, "set 3 to-side auto")
+            said(d, "move 4 230 300")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 230,200 230,200 380,200|", "and straight again when it is moved away")
+            said(d, "move 4 230 220")
+            said(d, "set 3 route straight")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 380,200|", "a straight one goes straight")
+            said(d, "set 3 route elbow")
+            said(d, "delete 4")
+            said(d, "add line 230 100 230 300")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 230,200 230,200 380,200|", "a line is no obstacle")
+            said(d, "add rect 10 100 440 200")
+            said(d, "back 5")
+            spec.assert_str_eq(said(d, "get 3 points"), "0|80,200 230,200 230,200 380,200|", "nor a panel behind them all")
+            doc.free(d)
+        }
+        spec.it("go round a group's members, and not those of a group they join") callback {
+            d = doc.new()
+            said(d, "add rect 20 180 60 40")
+            said(d, "add rect 380 180 60 40")
+            said(d, "add rect 300 185 40 30")
+            said(d, "group 2 3")
+            said(d, "connect 1 4 elbow")
+            spec.assert_str_eq(said(d, "get 5 points"), "0|80,200 190,200 190,200 300,200|", "to the group's own edge")
+            said(d, "add rect 180 190 30 20")
+            said(d, "add rect 180 150 30 20")
+            said(d, "group 6 7")
+            said(d, "set 5 from-side right")
+            said(d, "set 5 to-side left")
+            spec.assert_str_eq(said(d, "get 5 points"), "0|80,200 168,200 168,178 222,178 222,200 300,200|", "through the gap between the two, the shorter way")
+            doc.free(d)
+        }
+        spec.it("join anywhere along a side, on the shape's own outline") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 100 40")
+            said(d, "add circle 400 300 100")
+            said(d, "connect 1 2")
+            said(d, "set 3 from-side RIGHT 25")
+            spec.assert_str_eq("${said(d, "get 3 from-side")} ${string.substring(said(d, "get 3 points"), 0, 9)}", "0|right 25| 0|200,110", "a quarter of the way down")
+            said(d, "set 3 to-side top 20")
+            spec.assert_true(string.contains(said(d, "get 3 points"), "370,260|") == 1, "on the circle, not its box")
+            said(d, "set 3 from-side bottom 50")
+            spec.assert_str_eq(said(d, "get 3 from-side"), "0|bottom|", "the middle is said as it was")
+            wrong = "8||the sides are auto, left, right, top, bottom and center"
+            spec.assert_str_eq("${said(d, "set 3 from-side right 101")} ${said(d, "set 3 from-side right x")} ${said(d, "set 3 from-side auto 5")} ${said(d, "set 3 from-side rightish")}", "${wrong} ${wrong} ${wrong} ${wrong}", "refused")
+            spec.assert_str_eq("${doc.side_near(0.0, 0.0, 100.0, 50.0, 98.0, 12.0)} ${doc.side_near(0.0, 0.0, 100.0, 50.0, 98.0, 22.0)} ${doc.side_near(0.0, 0.0, 100.0, 50.0, 80.0, 1.0)}", "right 25 right top 80", "where an end is let go, to the nearest five, and near the middle the middle")
+            said(d, "add triangle 100 300 80")
+            said(d, "connect 4 2")
+            said(d, "set 5 from-side right")
+            spec.assert_str_eq(string.substring(said(d, "get 5 points"), 0, 9), "0|120,300", "a triangle's slope")
+            doc.free(d)
+        }
+        spec.it("may end in other marks than a triangle") callback {
+            d = doc.new()
+            said(d, "add line 100 100 200 100")
+            said(d, "set 1 arrow end")
+            kinds = ["triangle", "open", "diamond", "circle", "bar"]
+            wanted = ["3 filled 200 100", "3 190 105.5", "4 filled 200 100", "16 filled 200 100", "2 196 106"]
+            for (i = 0; i < 5; i++) {
+                said(d, "set 1 head ${kinds[i]}")
+                spec.assert_str_eq("${said(d, "get 1 head")} ${marked(d, 1, true)}", "0|${kinds[i]}| ${wanted[i]}", kinds[i])
+            }
+            spec.assert_str_eq("${said(d, "set 1 head wavy")} ${said(d, "add rect 10 10 20 20")} ${said(d, "set 2 head open")}", "8||the heads are triangle, open, diamond, circle and bar 0|shape-2| 4||only a line, polyline or connector has a head", "refused")
+            doc.free(d)
+        }
         spec.it("take an elbow by the sides that suit where the shapes are") callback {
             d = doc.new()
             said(d, "add rect 300 40 100 40")
@@ -663,10 +751,10 @@ main() {
             said(d, "add square 300 100 40")
             said(d, "connect 1 2")
             spec.assert_str_eq(said(d, "get 3 arrow"), "0|end|", "a connector points at its end")
-            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), true) != null, "a head at the end")
-            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), false) == null, "none at the start")
+            spec.assert_true(marked(d, 3, true) != "", "a head at the end")
+            spec.assert_true(marked(d, 3, false) == "", "none at the start")
             spec.assert_str_eq(said(d, "set 3 arrow BOTH"), "0||", "both")
-            spec.assert_true(doc.arrow_at(d, doc.shape(d, 3), false) != null, "now one at the start")
+            spec.assert_true(marked(d, 3, false) != "", "now one at the start")
             said(d, "add line 10 10 50 10")
             spec.assert_str_eq(said(d, "get 4 arrow"), "0|none|", "a line starts with none")
             spec.assert_str_eq(said(d, "set 4 arrow sideways"), "8||the arrows are none, start, end and both", "no such arrow")

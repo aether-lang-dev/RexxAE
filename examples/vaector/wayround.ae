@@ -1,0 +1,426 @@
+// A right-angled way from one box to another, round the boxes between. It
+// knows boxes and points and nothing else: which shapes are in the way, and
+// what a connector is, are the drawing's.
+//
+// The way runs along lines a little clear of each box's sides, and is the
+// one that is shortest with every turn counted as a detour. Only the boxes a
+// way so far has run into are gone round, so that a page full of shapes
+// costs no more than those that matter.
+import std.floatarr
+import std.intarr
+
+exports(new, free, box, leave, arrive, find, crosses)
+
+const CLEAR: float = 12.0     // how far from a box a way keeps, when there is room
+const TURN: float = 40.0      // how much further a turn is worth going to save
+
+struct Way {
+    boxes: ptr      // x, y, w, h of each; the first two are the ends'
+    n: int
+    outs: ptr       // where it may leave: x, y, and which way, dx, dy; and
+    outs_n: int     //   how much less that place is liked
+    ins: ptr        // and arrive, the way pointing out of the box too
+    ins_n: int
+    wide: float     // the page, which it stays on
+    high: float
+}
+
+const MOST = 400    // boxes
+const PLACES = 4    // to leave by, or arrive
+
+new(wide: float, high: float) -> ptr {
+    w = heap.new(Way)
+    w.boxes = floatarr.floatarr_new_raw(MOST * 4)
+    w.n = 0
+    w.outs = floatarr.floatarr_new_raw(PLACES * 5)
+    w.outs_n = 0
+    w.ins = floatarr.floatarr_new_raw(PLACES * 5)
+    w.ins_n = 0
+    w.wide = wide
+    w.high = high
+    return w
+}
+
+free(way: ptr) {
+    w = way as *Way
+    floatarr.floatarr_free(w.boxes)
+    floatarr.floatarr_free(w.outs)
+    floatarr.floatarr_free(w.ins)
+    heap.free(w)
+}
+
+// A box: first the one it leaves, then the one it goes to, then the others.
+box(way: ptr, x: float, y: float, w: float, h: float) {
+    v = way as *Way
+    if v.n >= MOST { return }
+    floatarr.floatarr_set_raw(v.boxes, v.n * 4, x)
+    floatarr.floatarr_set_raw(v.boxes, v.n * 4 + 1, y)
+    floatarr.floatarr_set_raw(v.boxes, v.n * 4 + 2, w)
+    floatarr.floatarr_set_raw(v.boxes, v.n * 4 + 3, h)
+    v.n = v.n + 1
+}
+
+place(a: ptr, n: int, x: float, y: float, dx: float, dy: float, less: float) {
+    floatarr.floatarr_set_raw(a, n * 5, x)
+    floatarr.floatarr_set_raw(a, n * 5 + 1, y)
+    floatarr.floatarr_set_raw(a, n * 5 + 2, dx)
+    floatarr.floatarr_set_raw(a, n * 5 + 3, dy)
+    floatarr.floatarr_set_raw(a, n * 5 + 4, less)
+}
+
+// A place on the first box's edge it may leave from, going (dx, dy), and
+// how much further it would rather go than use it.
+leave(way: ptr, x: float, y: float, dx: float, dy: float, less: float) {
+    v = way as *Way
+    if v.outs_n < PLACES {
+        place(v.outs, v.outs_n, x, y, dx, dy, less)
+        v.outs_n = v.outs_n + 1
+    }
+}
+// And one on the second's it may arrive at, (dx, dy) pointing out of it.
+arrive(way: ptr, x: float, y: float, dx: float, dy: float, less: float) {
+    v = way as *Way
+    if v.ins_n < PLACES {
+        place(v.ins, v.ins_n, x, y, dx, dy, less)
+        v.ins_n = v.ins_n + 1
+    }
+}
+
+// Whether a level or upright line runs through the inside of box i, which is
+// taken `more` bigger each way.
+through(v: *Way, i: int, x1: float, y1: float, x2: float, y2: float, more: float) -> bool {
+    l = floatarr.floatarr_get_raw(v.boxes, i * 4) - more
+    t = floatarr.floatarr_get_raw(v.boxes, i * 4 + 1) - more
+    r = l + floatarr.floatarr_get_raw(v.boxes, i * 4 + 2) + more * 2.0
+    b = t + floatarr.floatarr_get_raw(v.boxes, i * 4 + 3) + more * 2.0
+    lx = x1
+    hx = x2
+    if lx > hx {
+        lx = x2
+        hx = x1
+    }
+    ly = y1
+    hy = y2
+    if ly > hy {
+        ly = y2
+        hy = y1
+    }
+    return hx > l && lx < r && hy > t && ly < b
+}
+
+// The first box a way runs through, -1 for none. An end may be joined on an
+// outline inside its box, a circle's say: from there out to the box's nearer
+// edge is no running through it.
+crosses(way: ptr, pts: ptr) -> int {
+    v = way as *Way
+    n = floatarr.floatarr_size(pts) / 2
+    for (k = 0; k + 1 < n; k++) {
+        x1 = floatarr.floatarr_get_raw(pts, k * 2)
+        y1 = floatarr.floatarr_get_raw(pts, k * 2 + 1)
+        x2 = floatarr.floatarr_get_raw(pts, k * 2 + 2)
+        y2 = floatarr.floatarr_get_raw(pts, k * 2 + 3)
+        for (i = 0; i < v.n; i++) {
+            ax = x1
+            ay = y1
+            bx = x2
+            by = y2
+            if i == 0 && k == 0 { ax, ay = outside(v, 0, x1, y1, x2, y2) }
+            if i == 1 && k == n - 2 { bx, by = outside(v, 1, x2, y2, x1, y1) }
+            if through(v, i, ax, ay, bx, by, 0.0 - 1.0) { return i }
+        }
+    }
+    return -1
+}
+
+// The edge of box i nearest (x, y) along the line to (tx, ty).
+outside(v: *Way, i: int, x: float, y: float, tx: float, ty: float) -> (float, float) {
+    if same(y, ty) { return edge(x, floatarr.floatarr_get_raw(v.boxes, i * 4), floatarr.floatarr_get_raw(v.boxes, i * 4 + 2)), y }
+    return x, edge(y, floatarr.floatarr_get_raw(v.boxes, i * 4 + 1), floatarr.floatarr_get_raw(v.boxes, i * 4 + 3))
+}
+edge(at: float, start: float, size: float) -> float {
+    if at - start < start + size - at { return start }
+    return start + size
+}
+
+// Lines kept in order, each once.
+line(a: ptr, n: int, at: float, most: float) -> int {
+    if at < 2.0 || at > most - 2.0 { return n }
+    i = n
+    for (k = 0; k < n; k++) {
+        off = floatarr.floatarr_get_raw(a, k) - at
+        if off < 0.01 && off > 0.0 - 0.01 { return n }
+    }
+    while i > 0 && floatarr.floatarr_get_raw(a, i - 1) > at {
+        floatarr.floatarr_set_raw(a, i, floatarr.floatarr_get_raw(a, i - 1))
+        i = i - 1
+    }
+    floatarr.floatarr_set_raw(a, i, at)
+    return n + 1
+}
+
+on(a: ptr, n: int, at: float) -> int {
+    for (k = 0; k < n; k++) {
+        off = floatarr.floatarr_get_raw(a, k) - at
+        if off < 0.01 && off > 0.0 - 0.01 { return k }
+    }
+    return -1
+}
+
+// The way, as points from edge to edge, or null when there is none. The
+// caller frees it.
+find(way: ptr) -> ptr {
+    v = way as *Way
+    if v.n < 2 || v.outs_n == 0 || v.ins_n == 0 { return null }
+    // The ends first, then each box a way runs into.
+    round = intarr.intarr_new_raw(v.n)
+    for (i = 0; i < v.n; i++) { intarr.intarr_set_raw(round, i, 0) }
+    intarr.intarr_set_raw(round, 0, 1)
+    intarr.intarr_set_raw(round, 1, 1)
+    ptr out = null
+    clear = CLEAR
+    tries = 0
+    while tries < 24 {
+        tries = tries + 1
+        if out != null { floatarr.floatarr_free(out) }
+        out = search(v, round, clear)
+        if out == null {
+            // Too tight: closer to the boxes, or not at all.
+            clear = clear / 2.0
+            if clear < 2.0 { break }
+            continue
+        }
+        hit = crosses(way, out)
+        if hit < 0 { break }
+        if intarr.intarr_get_raw(round, hit) == 1 {
+            floatarr.floatarr_free(out)
+            out = null
+            break
+        }
+        intarr.intarr_set_raw(round, hit, 1)
+    }
+    if out != null && crosses(way, out) >= 0 {
+        floatarr.floatarr_free(out)
+        out = null
+    }
+    intarr.intarr_free(round)
+    return out
+}
+
+// The best way round the boxes marked in `round`, keeping `clear` of them.
+search(v: *Way, round: ptr, clear: float) -> ptr {
+    count = 0
+    for (i = 0; i < v.n; i++) { count = count + intarr.intarr_get_raw(round, i) }
+    xs = floatarr.floatarr_new_raw(count * 2 + 12)
+    ys = floatarr.floatarr_new_raw(count * 2 + 12)
+    nx = 0
+    ny = 0
+    for (i = 0; i < v.n; i++) {
+        if intarr.intarr_get_raw(round, i) == 1 {
+            x = floatarr.floatarr_get_raw(v.boxes, i * 4)
+            y = floatarr.floatarr_get_raw(v.boxes, i * 4 + 1)
+            nx = line(xs, nx, x - clear, v.wide)
+            nx = line(xs, nx, x + floatarr.floatarr_get_raw(v.boxes, i * 4 + 2) + clear, v.wide)
+            ny = line(ys, ny, y - clear, v.high)
+            ny = line(ys, ny, y + floatarr.floatarr_get_raw(v.boxes, i * 4 + 3) + clear, v.high)
+        }
+    }
+    // Half way between the two ends, where a plain elbow turns.
+    nx = line(xs, nx, between(v, 0), v.wide)
+    ny = line(ys, ny, between(v, 1), v.high)
+    for (side = 0; side < 2; side++) {
+        a = v.outs
+        n = v.outs_n
+        if side == 1 {
+            a = v.ins
+            n = v.ins_n
+        }
+        for (k = 0; k < n; k++) {
+            sx, sy = out_from(v, side, a, k, clear)
+            nx = line(xs, nx, sx, v.wide)
+            ny = line(ys, ny, sy, v.high)
+        }
+    }
+    // A node is a crossing and the way it was come to: 0 level, 1 upright.
+    size = nx * ny * 2
+    ptr out = null
+    if size > 0 {
+        cost = floatarr.floatarr_new_raw(size)
+        from = intarr.intarr_new_raw(size)
+        queued = intarr.intarr_new_raw(size)
+        queue = intarr.intarr_new_raw(size + 1)
+        for (i = 0; i < size; i++) {
+            floatarr.floatarr_set_raw(cost, i, 1000000000.0)
+            intarr.intarr_set_raw(from, i, -1)
+            intarr.intarr_set_raw(queued, i, 0)
+        }
+        head = 0
+        tail = 0
+        for (k = 0; k < v.outs_n; k++) {
+            node = stub(v, 0, k, xs, nx, ys, ny, clear)
+            less = floatarr.floatarr_get_raw(v.outs, k * 5 + 4)
+            if node >= 0 && less < floatarr.floatarr_get_raw(cost, node) {
+                floatarr.floatarr_set_raw(cost, node, less)
+                intarr.intarr_set_raw(from, node, -2 - k)
+                if intarr.intarr_get_raw(queued, node) == 0 {
+                    intarr.intarr_set_raw(queued, node, 1)
+                    intarr.intarr_set_raw(queue, tail, node)
+                    tail = (tail + 1) % (size + 1)
+                }
+            }
+        }
+        while head != tail {
+            node = intarr.intarr_get_raw(queue, head)
+            head = (head + 1) % (size + 1)
+            intarr.intarr_set_raw(queued, node, 0)
+            i = node / 2 % nx
+            j = node / 2 / nx
+            here = floatarr.floatarr_get_raw(cost, node)
+            for (step = 0; step < 4; step++) {
+                i2 = i
+                j2 = j
+                if step == 0 { i2 = i - 1 }
+                if step == 1 { i2 = i + 1 }
+                if step == 2 { j2 = j - 1 }
+                if step == 3 { j2 = j + 1 }
+                if i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny { continue }
+                x1 = floatarr.floatarr_get_raw(xs, i)
+                y1 = floatarr.floatarr_get_raw(ys, j)
+                x2 = floatarr.floatarr_get_raw(xs, i2)
+                y2 = floatarr.floatarr_get_raw(ys, j2)
+                if barred(v, round, x1, y1, x2, y2, clear) { continue }
+                axis = step / 2
+                far = x2 - x1 + y2 - y1
+                if far < 0.0 { far = 0.0 - far }
+                if axis != node % 2 { far = far + TURN }
+                to = (j2 * nx + i2) * 2 + axis
+                if here + far < floatarr.floatarr_get_raw(cost, to) - 0.001 {
+                    floatarr.floatarr_set_raw(cost, to, here + far)
+                    intarr.intarr_set_raw(from, to, node)
+                    if intarr.intarr_get_raw(queued, to) == 0 {
+                        intarr.intarr_set_raw(queued, to, 1)
+                        intarr.intarr_set_raw(queue, tail, to)
+                        tail = (tail + 1) % (size + 1)
+                    }
+                }
+            }
+        }
+        // The best place to arrive at, coming the way it faces or turning.
+        best = -1
+        by = 0
+        least = 1000000000.0
+        for (k = 0; k < v.ins_n; k++) {
+            node = stub(v, 1, k, xs, nx, ys, ny, clear)
+            if node >= 0 {
+                for (axis = 0; axis < 2; axis++) {
+                    at = node / 2 * 2 + axis
+                    total = floatarr.floatarr_get_raw(cost, at) + floatarr.floatarr_get_raw(v.ins, k * 5 + 4)
+                    if axis != node % 2 { total = total + TURN }
+                    if total < least - 0.001 {
+                        least = total
+                        best = at
+                        by = k
+                    }
+                }
+            }
+        }
+        if best >= 0 && least < 900000000.0 { out = walked(v, from, best, by, xs, nx, ys) }
+        floatarr.floatarr_free(cost)
+        intarr.intarr_free(from)
+        intarr.intarr_free(queued)
+        intarr.intarr_free(queue)
+    }
+    floatarr.floatarr_free(xs)
+    floatarr.floatarr_free(ys)
+    return out
+}
+
+// Half way between the facing sides of the two ends, across (0) or down (1).
+between(v: *Way, axis: int) -> float {
+    a = floatarr.floatarr_get_raw(v.boxes, axis)
+    aw = floatarr.floatarr_get_raw(v.boxes, 2 + axis)
+    b = floatarr.floatarr_get_raw(v.boxes, 4 + axis)
+    bw = floatarr.floatarr_get_raw(v.boxes, 6 + axis)
+    if a + aw < b { return (a + aw + b) / 2.0 }
+    if b + bw < a { return (b + bw + a) / 2.0 }
+    return (a + aw / 2.0 + b + bw / 2.0) / 2.0
+}
+
+// The point `clear` out from the edge of end `i`'s box, by its place k.
+out_from(v: *Way, i: int, a: ptr, k: int, clear: float) -> (float, float) {
+    x = floatarr.floatarr_get_raw(a, k * 5)
+    y = floatarr.floatarr_get_raw(a, k * 5 + 1)
+    dx = floatarr.floatarr_get_raw(a, k * 5 + 2)
+    dy = floatarr.floatarr_get_raw(a, k * 5 + 3)
+    l = floatarr.floatarr_get_raw(v.boxes, i * 4)
+    t = floatarr.floatarr_get_raw(v.boxes, i * 4 + 1)
+    if dx < 0.0 { x = l - clear }
+    if dx > 0.0 { x = l + floatarr.floatarr_get_raw(v.boxes, i * 4 + 2) + clear }
+    if dy < 0.0 { y = t - clear }
+    if dy > 0.0 { y = t + floatarr.floatarr_get_raw(v.boxes, i * 4 + 3) + clear }
+    return x, y
+}
+
+// The node there, -1 when it is off the page.
+stub(v: *Way, end: int, k: int, xs: ptr, nx: int, ys: ptr, ny: int, clear: float) -> int {
+    a = v.outs
+    if end == 1 { a = v.ins }
+    x, y = out_from(v, end, a, k, clear)
+    i = on(xs, nx, x)
+    j = on(ys, ny, y)
+    if i < 0 || j < 0 { return -1 }
+    axis = 1
+    if floatarr.floatarr_get_raw(a, k * 5 + 2) != 0.0 { axis = 0 }
+    return (j * nx + i) * 2 + axis
+}
+
+// Whether a line comes too near a box that is being gone round.
+barred(v: *Way, round: ptr, x1: float, y1: float, x2: float, y2: float, clear: float) -> bool {
+    for (i = 0; i < v.n; i++) {
+        if intarr.intarr_get_raw(round, i) == 1 && through(v, i, x1, y1, x2, y2, clear - 0.5) { return true }
+    }
+    return false
+}
+
+// The points of the way that ends at `best`, those it does not turn at left
+// out.
+walked(v: *Way, from: ptr, best: int, by: int, xs: ptr, nx: int, ys: ptr) -> ptr {
+    steps = 0
+    node = best
+    while node >= 0 {
+        steps = steps + 1
+        node = intarr.intarr_get_raw(from, node)
+    }
+    first = -2 - node
+    all = floatarr.floatarr_new_raw((steps + 2) * 2)
+    floatarr.floatarr_set_raw(all, 0, floatarr.floatarr_get_raw(v.outs, first * 5))
+    floatarr.floatarr_set_raw(all, 1, floatarr.floatarr_get_raw(v.outs, first * 5 + 1))
+    node = best
+    for (k = steps; k > 0; k = k - 1) {
+        floatarr.floatarr_set_raw(all, k * 2, floatarr.floatarr_get_raw(xs, node / 2 % nx))
+        floatarr.floatarr_set_raw(all, k * 2 + 1, floatarr.floatarr_get_raw(ys, node / 2 / nx))
+        node = intarr.intarr_get_raw(from, node)
+    }
+    floatarr.floatarr_set_raw(all, (steps + 1) * 2, floatarr.floatarr_get_raw(v.ins, by * 5))
+    floatarr.floatarr_set_raw(all, (steps + 1) * 2 + 1, floatarr.floatarr_get_raw(v.ins, by * 5 + 1))
+    kept = 1
+    for (k = 1; k < steps + 2; k++) {
+        x = floatarr.floatarr_get_raw(all, k * 2)
+        y = floatarr.floatarr_get_raw(all, k * 2 + 1)
+        px = floatarr.floatarr_get_raw(all, kept * 2 - 2)
+        py = floatarr.floatarr_get_raw(all, kept * 2 - 1)
+        if same(x, px) && same(y, py) { continue }
+        if kept >= 2 {
+            ox = floatarr.floatarr_get_raw(all, kept * 2 - 4)
+            oy = floatarr.floatarr_get_raw(all, kept * 2 - 3)
+            if (same(ox, px) && same(px, x)) || (same(oy, py) && same(py, y)) { kept = kept - 1 }
+        }
+        floatarr.floatarr_set_raw(all, kept * 2, x)
+        floatarr.floatarr_set_raw(all, kept * 2 + 1, y)
+        kept = kept + 1
+    }
+    out = floatarr.floatarr_new_raw(kept * 2)
+    for (k = 0; k < kept * 2; k++) { floatarr.floatarr_set_raw(out, k, floatarr.floatarr_get_raw(all, k)) }
+    floatarr.floatarr_free(all)
+    return out
+}
+same(a: float, b: float) -> bool { return a - b < 0.01 && b - a < 0.01 }

@@ -110,6 +110,24 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a connector's sides, mark and way round") {
+        spec.it("are in the file, and the same when it is opened") callback {
+            d = doc.new()
+            said(d, "add rect 20 180 60 40")
+            said(d, "add rect 380 180 60 40")
+            said(d, "add rect 200 170 60 100")
+            said(d, "connect 1 2 elbow")
+            said(d, "set 4 to-side left 75")
+            said(d, "set 4 head open")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "data-to-side=\"left 75\"") == 1 && string.contains(svg, "data-head=\"open\"") == 1, "said")
+            spec.assert_true(string.contains(svg, "fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>") == 1, "an open mark is drawn, not filled")
+            back = read(svg)
+            spec.assert_str_eq("${said(back, "get 4 points")} ${said(back, "get 4 head")}", "${said(d, "get 4 points")} 0|open|", "the same")
+            spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "a turned text") {
         spec.it("is where it was when the file is opened again, and a box keeps the size the file says") callback {
             d = doc.new()

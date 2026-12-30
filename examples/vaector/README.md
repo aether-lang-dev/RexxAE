@@ -101,6 +101,18 @@ there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
 
+**Connectors.** A right-angled one goes round what is between its shapes:
+boxes, polygons, texts and pictures, but not lines, paths, or a panel that
+lies behind either end. Left to itself it leaves and arrives by whichever
+sides make the shortest way with fewest turns. With no way round it goes
+straight through, as a straight one always does. Connectors do not keep off
+each other. An end joins a side's middle, or anywhere along it: drag the end
+there, or give the side and how far along in hundredths, from the top or the
+left (`set 3 to-side left 25`). On a circle, ellipse, diamond or triangle it
+meets the outline; a turned shape is met at its box. The marks a line,
+polyline or connector may end in are a triangle, an open arrow, a diamond, a
+circle or a bar (`head`), the same at both ends.
+
 **Writing a label.** A double click on a box, a text or a connector opens a
 field on it with its label; so do Return, and Write its label in the Edit menu,
 for the one selected. Return keeps what is typed, and so does a press or a
@@ -511,8 +523,7 @@ edges:
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table cuts a
-long id or label to its column, by estimated widths. Connectors join the middle of a side
-or the edge facing the other shape, not any point along a side, and take
+long id or label to its column, by estimated widths. Connectors take
 the box of a turned object, not its outline. Moving one point of a turned
 shape puts the turn into its points: it looks the same, and its angle
 reads 0.
@@ -575,7 +586,7 @@ no backend files or flags.
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
-| [layout.ae](layout.ae), [jot.ae](jot.ae) | Joined shapes laid out as a tree; pasted text made into shapes. |
+| [layout.ae](layout.ae), [jot.ae](jot.ae), [wayround.ae](wayround.ae) | Joined shapes laid out as a tree; pasted text made into shapes; a right-angled way round boxes. |
 | [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |

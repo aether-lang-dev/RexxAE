@@ -23,13 +23,15 @@ import std.floatarr
 import std.intarr
 import std.list
 import std.string
+import std.math
 import examples.vaector.geom
+import examples.vaector.wayround
 
 exports(new, free, clear, version, page_w, page_h, set_page,
     count, count_kind, nth, shape, has, kind_known, kinds_text,
     s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, s_fill,
-    s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_selected,
-    is_box, is_points, path_d, outline, route, line_points, arrow_at, label_at, bounds, extent, z_of,
+    s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_head, mark, s_selected,
+    is_box, is_points, path_d, outline, route, line_points, label_at, bounds, extent, z_of,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, absorb, align, distribute,
@@ -77,6 +79,9 @@ struct Shape {
     to: int
     route: string  // straight or elbow
     arrow: string  // none, start, end or both
+    head: string   // the mark there: triangle, open, diamond, circle or bar
+    way: ptr       // the way round last found for this elbow, null for none,
+    way_for: long  // and what it was found for (way_key)
     selected: bool
     from_side: string // where a connector leaves and arrives: auto, left,
     to_side: string   // right, top, bottom or center
@@ -168,6 +173,7 @@ new() -> ptr {
 
 free_shape(s: *Shape) {
     if s.pts != null { floatarr.floatarr_free(s.pts) }
+    if s.way != null { floatarr.floatarr_free(s.way) }
     heap.free(s)
 }
 
@@ -309,6 +315,7 @@ s_from(s: ptr) -> int { return (s as *Shape).from }
 s_to(s: ptr) -> int { return (s as *Shape).to }
 s_route(s: ptr) -> string { return (s as *Shape).route }
 s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
+s_head(s: ptr) -> string { return (s as *Shape).head }
 s_selected(s: ptr) -> bool { return (s as *Shape).selected }
 s_name(s: ptr) -> string { return (s as *Shape).name }
 s_markup(s: ptr) -> string { return (s as *Shape).markup }
@@ -369,6 +376,9 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.from_side = "auto"
     s.to_side = "auto"
     s.arrow = "none"
+    s.head = "triangle"
+    s.way = null
+    s.way_for = 0
     s.selected = false
     s.name = ""
     s.markup = ""
@@ -886,17 +896,53 @@ extent(doc: ptr) -> (float, float, float, float) {
     return x, y, w, h
 }
 
-side_ok(side: string) -> bool {
-    return side == "auto" || side == "left" || side == "right" || side == "top" || side == "bottom" || side == "center"
+// A side as it is kept: auto, center, or left, right, top or bottom and,
+// when it is not the middle of it, how far along in hundredths, from the top
+// or the left ("right 25"). "" for anything else.
+side_kept(given: string) -> string {
+    side = side_name(given)
+    if side != "auto" && side != "left" && side != "right" && side != "top" && side != "bottom" && side != "center" { return "" }
+    rest = string.trim(string.substring(given, string.length(side), string.length(given)))
+    if rest == "" { return side }
+    n, ok = geom.parse_num(rest)
+    if !ok || n < 0.0 || n > 100.0 || side == "auto" || side == "center" { return "" }
+    if n == 50.0 { return side }
+    return "${side} ${geom.num(n)}"
+}
+side_name(side: string) -> string {
+    blank = string.index_of(side, " ")
+    if blank < 0 { return string.copy(side) }
+    return string.substring(side, 0, blank)
+}
+// How far along it is, 0 to 1.
+side_part(side: string) -> float {
+    blank = string.index_of(side, " ")
+    if blank < 0 { return 0.5 }
+    n, _ok = geom.parse_num(string.trim(string.substring(side, blank + 1, string.length(side))))
+    return n / 100.0
 }
 
-// The middle of a side of the box x, y, w, h (or its centre).
-side_point(x: float, y: float, w: float, h: float, side: string) -> (float, float) {
-    if side == "left" { return x, y + h / 2.0 }
-    if side == "right" { return x + w, y + h / 2.0 }
-    if side == "top" { return x + w / 2.0, y }
-    if side == "bottom" { return x + w / 2.0, y + h }
-    return x + w / 2.0, y + h / 2.0
+// Where a connector joins a side of what is in the box x, y, w, h: on the
+// outline of a circle, an ellipse, a diamond or a triangle, otherwise on the
+// box's edge. `turned` ones go by their box.
+side_point(kind: string, turned: bool, x: float, y: float, w: float, h: float, given: string) -> (float, float) {
+    side = side_name(given)
+    part = side_part(given)
+    if side == "center" || side == "auto" { return x + w / 2.0, y + h / 2.0 }
+    // How far in from the box's edge the outline is there, as a part of it.
+    inward = 0.0
+    off = part * 2.0 - 1.0
+    if off < 0.0 { off = 0.0 - off }
+    if !turned && (kind == "circle" || kind == "ellipse") { inward = (1.0 - math.math_sqrt(1.0 - off * off)) / 2.0 }
+    if !turned && kind == "diamond" { inward = off / 2.0 }
+    if !turned && kind == "triangle" {
+        if side == "left" || side == "right" { inward = (1.0 - part) / 2.0 }
+        if side == "top" { inward = off }
+    }
+    if side == "left" { return x + w * inward, y + h * part }
+    if side == "right" { return x + w - w * inward, y + h * part }
+    if side == "top" { return x + w * part, y + h * inward }
+    return x + w * part, y + h - h * inward
 }
 
 // The side of the box x, y, w, h that the point (px, py) is nearest:
@@ -910,12 +956,19 @@ side_near(x: float, y: float, w: float, h: float, px: float, py: float) -> strin
     ay = ny
     if ay < 0.0 { ay = 0.0 - ay }
     if ax < 0.34 && ay < 0.34 { return "auto" }
+    side = "bottom"
+    along = nx
     if ax >= ay {
-        if nx < 0.0 { return "left" }
-        return "right"
-    }
-    if ny < 0.0 { return "top" }
-    return "bottom"
+        side = "right"
+        if nx < 0.0 { side = "left" }
+        along = ny
+    } else if ny < 0.0 { side = "top" }
+    // Near enough the middle is the middle; otherwise to the nearest 5.
+    if along < 0.25 && along > 0.0 - 0.25 { return side }
+    at = math.floor((along + 1.0) * 10.0 + 0.5) * 5.0
+    if at < 0.0 { at = 0.0 }
+    if at > 100.0 { at = 100.0 }
+    return side_kept("${side} ${geom.num(at)}")
 }
 
 const CLEAR: float = 16.0      // room enough between two shapes for a connector to turn in
@@ -941,8 +994,8 @@ route(doc: ptr, sp: ptr) -> ptr {
     bround = b.kind == "circle" || b.kind == "ellipse"
     if s.route != "elbow" {
         // Each end aims at the other's: its side's middle, or its centre.
-        tx, ty = side_point(bx, by, bw, bh, s.to_side)
-        fx, fy = side_point(ax, ay, aw, ah, s.from_side)
+        tx, ty = side_point(b.kind, b.angle != 0.0, bx, by, bw, bh, s.to_side)
+        fx, fy = side_point(a.kind, a.angle != 0.0, ax, ay, aw, ah, s.from_side)
         x1 = fx
         y1 = fy
         if s.from_side == "auto" { x1, y1 = geom.box_edge(acx, acy, aw / 2.0, ah / 2.0, tx, ty, around) }
@@ -956,6 +1009,16 @@ route(doc: ptr, sp: ptr) -> ptr {
         floatarr.floatarr_set_raw(p, 3, y2)
         return p
     }
+    p = elbow(s, a, b, ax, ay, aw, ah, bx, by, bw, bh)
+    return round_what_is_between(d, s, a, b, p, ax, ay, aw, ah, bx, by, bw, bh)
+}
+
+// The plain elbow, as if nothing were in its way.
+elbow(s: *Shape, a: *Shape, b: *Shape, ax: float, ay: float, aw: float, ah: float, bx: float, by: float, bw: float, bh: float) -> ptr {
+    acx = ax + aw / 2.0
+    acy = ay + ah / 2.0
+    bcx = bx + bw / 2.0
+    bcy = by + bh / 2.0
     dx = bcx - acx
     dy = bcy - acy
     adx = dx
@@ -989,8 +1052,10 @@ route(doc: ptr, sp: ptr) -> ptr {
             if dy < 0.0 { to = "bottom" }
         }
     }
-    x1, y1 = side_point(ax, ay, aw, ah, from)
-    x2, y2 = side_point(bx, by, bw, bh, to)
+    x1, y1 = side_point(a.kind, a.angle != 0.0, ax, ay, aw, ah, from)
+    x2, y2 = side_point(b.kind, b.angle != 0.0, bx, by, bw, bh, to)
+    from = side_name(from)
+    to = side_name(to)
     out_across = from == "left" || from == "right"
     in_across = to == "left" || to == "right"
     if out_across != in_across {
@@ -1030,6 +1095,90 @@ route(doc: ptr, sp: ptr) -> ptr {
     return p
 }
 
+// Whether a shape is one an elbow goes round: something solid, that is not
+// one of its ends or in one, nor lies over one (as a panel behind them does).
+in_the_way(m: *Shape) -> bool {
+    return is_box(m.kind) || m.kind == "polygon" || m.kind == "text" || m.kind == "svg"
+}
+over(x: float, y: float, w: float, h: float, ox: float, oy: float, ow: float, oh: float) -> bool {
+    return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy
+}
+
+// The elbow p, or a way round when it would run through a shape between, or
+// through its own ends. p when there is no way round. p is freed if it is
+// not what is given back.
+round_what_is_between(d: *Doc, s: *Shape, a: *Shape, b: *Shape, p: @into ptr, ax: float, ay: float, aw: float, ah: float, bx: float, by: float, bw: float, bh: float) -> ptr {
+    w = wayround.new(d.page_w, d.page_h)
+    wayround.box(w, ax, ay, aw, ah)
+    wayround.box(w, bx, by, bw, bh)
+    n = list.list_size(d.shapes)
+    long key = 17
+    key = mixed(mixed(mixed(mixed(key, ax), ay), aw), ah)
+    key = mixed(mixed(mixed(mixed(key, bx), by), bw), bh)
+    for (i = 0; i < n; i++) {
+        m = at(d, i)
+        if m == a || m == b {
+            if m.kind == "group" { i = block_end(d, i) - 1 }
+        } else if in_the_way(m) {
+            x, y, mw, mh = leaf_bounds(m)
+            if !over(x, y, mw, mh, ax, ay, aw, ah) && !over(x, y, mw, mh, bx, by, bw, bh) {
+                wayround.box(w, x, y, mw, mh)
+                key = mixed(mixed(mixed(mixed(key, x), y), mw), mh)
+            }
+        }
+    }
+    if wayround.crosses(w, p) < 0 {
+        wayround.free(w)
+        return p
+    }
+    key = key * 31 + string.length(s.from_side) * 7 + string.length(s.to_side)
+    key = mixed(mixed(key, side_part(s.from_side)), side_part(s.to_side))
+    key = key * 31 + string.char_at(s.from_side, 0) * 257 + string.char_at(s.to_side, 0)
+    key = mixed(mixed(key, d.page_w), d.page_h)
+    // Asked for many times as it is painted: found once for how things are.
+    if s.way == null || s.way_for != key {
+        doors(w, a, ax, ay, aw, ah, s.from_side, p, true)
+        doors(w, b, bx, by, bw, bh, s.to_side, p, false)
+        found = wayround.find(w)
+        if s.way != null { floatarr.floatarr_free(s.way) }
+        s.way = found
+        // No way is remembered as well, as the elbow itself.
+        if found == null { s.way = geom.pts_copy(p) }
+        s.way_for = key
+    }
+    wayround.free(w)
+    floatarr.floatarr_free(p)
+    return geom.pts_copy(s.way)
+}
+mixed(key: long, v: float) -> long { return (key * 1000003 + ((v * 64.0) as long)) % 1000000007 }
+
+// The places an end may be joined at: the side it is told, or the middle of
+// each, the one the plain elbow p uses first.
+doors(w: ptr, m: *Shape, x: float, y: float, wide_: float, h: float, told: string, p: ptr, leaving: bool) {
+    names = "left right top bottom"
+    if told != "auto" && told != "center" { names = side_name(told) }
+    parts = string.split(names, " ")
+    k = 0
+    if !leaving { k = floatarr.floatarr_size(p) - 2 }
+    for (i = 0; i < string.string_array_size(parts); i++) {
+        side = string.string_array_get(parts, i)
+        given = side
+        if told != "auto" && told != "center" { given = told }
+        px, py = side_point(m.kind, m.angle != 0.0, x, y, wide_, h, given)
+        // Out from the box and not from the outline inside it.
+        dx = 0.0
+        dy = 0.0
+        if side == "left" { dx = 0.0 - 1.0 }
+        if side == "right" { dx = 1.0 }
+        if side == "top" { dy = 0.0 - 1.0 }
+        if side == "bottom" { dy = 1.0 }
+        less = 25.0
+        if px == floatarr.floatarr_get_raw(p, k) && py == floatarr.floatarr_get_raw(p, k + 1) { less = 0.0 }
+        if leaving { wayround.leave(w, px, py, dx, dy, less) } else { wayround.arrive(w, px, py, dx, dy, less) }
+    }
+    string.string_array_free(parts)
+}
+
 // The points a line, polyline or connector runs through, on the page
 // before any turn: a copy the caller frees.
 line_points(doc: ptr, sp: ptr) -> ptr {
@@ -1038,25 +1187,30 @@ line_points(doc: ptr, sp: ptr) -> ptr {
     return geom.pts_copy(s.pts)
 }
 
-// The arrow head at a line's or connector's start (`at_end` false) or
-// end, as three points the caller frees; null when it has none there.
-arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
+// The mark at one end of a line, polyline or connector, where it has one:
+// its points, which the caller frees, or null; and whether it is filled with
+// the line's colour, or drawn with its stroke.
+mark(doc: ptr, sp: ptr, at_end: bool) -> (ptr, bool) {
     s = sp as *Shape
     wanted = s.arrow == "both" || (at_end && s.arrow == "end") || (!at_end && s.arrow == "start")
-    if !wanted || (s.kind != "line" && s.kind != "polyline" && s.kind != "connector") { return null }
+    if !wanted || (s.kind != "line" && s.kind != "polyline" && s.kind != "connector") { return null, true }
     p = line_points(doc, sp)
     n = floatarr.floatarr_size(p) / 2
-    head = null
+    ptr head = null
+    filled = true
     size = 6.0 + s.width * 2.0
-    if n >= 2 && at_end {
-        head = geom.arrow_head(floatarr.floatarr_get_raw(p, n * 2 - 4), floatarr.floatarr_get_raw(p, n * 2 - 3),
-            floatarr.floatarr_get_raw(p, n * 2 - 2), floatarr.floatarr_get_raw(p, n * 2 - 1), size)
-    } else if n >= 2 {
-        head = geom.arrow_head(floatarr.floatarr_get_raw(p, 2), floatarr.floatarr_get_raw(p, 3),
-            floatarr.floatarr_get_raw(p, 0), floatarr.floatarr_get_raw(p, 1), size)
+    if n >= 2 {
+        k = 0
+        by = 2
+        if at_end {
+            k = n * 2 - 2
+            by = n * 2 - 4
+        }
+        head, filled = geom.end_mark(s.head, floatarr.floatarr_get_raw(p, by), floatarr.floatarr_get_raw(p, by + 1),
+            floatarr.floatarr_get_raw(p, k), floatarr.floatarr_get_raw(p, k + 1), size)
     }
     floatarr.floatarr_free(p)
-    return head
+    return head, filled
 }
 
 const LEADING: float = 1.2     // from one line of a label to the next, in font sizes
@@ -1518,7 +1672,7 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
+prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, head, route, from-side, to-side, angle, name" }
 
 // Whether text can be an object's name: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
@@ -1699,14 +1853,19 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         if v != "none" && v != "start" && v != "end" && v != "both" { return "the arrows are none, start, end and both", false }
         if s.kind != "line" && s.kind != "polyline" && s.kind != "connector" { return "only a line, polyline or connector has arrows", true }
         s.arrow = string.copy(v)
+    } else if prop == "head" {
+        v = string.to_lower(value)
+        if v != "triangle" && v != "open" && v != "diamond" && v != "circle" && v != "bar" { return "the heads are triangle, open, diamond, circle and bar", false }
+        if s.kind != "line" && s.kind != "polyline" && s.kind != "connector" { return "only a line, polyline or connector has a head", true }
+        s.head = string.copy(v)
     } else if prop == "route" {
         v = string.to_lower(value)
         if v != "straight" && v != "elbow" { return "the routes are straight and elbow", false }
         if s.kind != "connector" { return "only a connector has a route", true }
         s.route = string.copy(v)
     } else if prop == "from-side" || prop == "to-side" {
-        v = string.to_lower(value)
-        if !side_ok(v) { return "the sides are auto, left, right, top, bottom and center", false }
+        v = side_kept(string.trim(string.to_lower(value)))
+        if v == "" { return "the sides are auto, left, right, top, bottom and center", false }
         if s.kind != "connector" { return "only a connector leaves and arrives by a side", true }
         if prop == "from-side" { s.from_side = string.copy(v) } else { s.to_side = string.copy(v) }
     } else if prop == "angle" {
@@ -1756,6 +1915,7 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "font" { return geom.num(s.font), true }
     if prop == "rx" { return geom.num(s.rx), true }
     if prop == "arrow" { return s.arrow, true }
+    if prop == "head" { return s.head, true }
     if prop == "route" { return s.route, true }
     if prop == "from-side" { return s.from_side, true }
     if prop == "to-side" { return s.to_side, true }
@@ -1957,7 +2117,7 @@ reattach(doc: ptr, id: int, at_end: bool, to: int, side: string) -> string {
     if s == null || s.kind != "connector" { return "no connector ${id_text(id)}" }
     if t == null { return "no ${id_text(to)}" }
     if t.kind == "connector" { return "a connector cannot join a connector" }
-    if !side_ok(side) { return "the sides are auto, left, right, top, bottom and center" }
+    if side_kept(side) == "" { return "the sides are auto, left, right, top, bottom and center" }
     other = s.from
     if !at_end { other = s.to }
     if other == to { return "a connector joins two different shapes" }
@@ -2190,6 +2350,9 @@ copy_shape(s: *Shape) -> *Shape {
     c.from_side = s.from_side
     c.to_side = s.to_side
     c.arrow = s.arrow
+    c.head = s.head
+    c.way = null
+    c.way_for = 0
     c.selected = s.selected
     c.name = s.name
     c.markup = s.markup
@@ -2823,6 +2986,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }
     if s.kind == "connector" && (s.from_side != "auto" || s.to_side != "auto") { out = "${out},\"fromSide\":\"${s.from_side}\",\"toSide\":\"${s.to_side}\"" }
     if s.kind == "line" || s.kind == "polyline" || s.kind == "connector" { out = "${out},\"arrow\":\"${s.arrow}\"" }
+    if s.head != "triangle" { out = "${out},\"head\":\"${s.head}\"" }
     if s.selected { out = "${out},\"selected\":true" }
     return "${out}}"
 }

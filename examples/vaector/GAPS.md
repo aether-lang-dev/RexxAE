@@ -65,9 +65,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects
   kept whole.
 - [ ] Text on a path (left out on opening, and said).
-- [ ] Arrow heads of more than one style.
-- [ ] Connectors joined at any point along a side, and to a turned
-  object's outline, not its box.
+- [ ] Connectors to a turned object's outline, not its box.
+- [ ] Connectors that keep off each other: two that take the same way lie one
+  over the other, and must be parted by their sides.
+- [ ] A different mark at each end, and hollow ones.
 
 ## Editing
 
@@ -131,6 +132,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Elbow connectors that go round what is between, ends anywhere along a side, and five marks to end in
 - [x] Words measured in the face they are drawn in: a text's box, where a label wraps, a box that grows for its label, and the SVG file asking for the same face
 - [x] A turned text put back in its place when its file is opened
 - [x] Turned text and labels, turned in the window and in pictures: they had stayed upright there, turned only in the SVG file

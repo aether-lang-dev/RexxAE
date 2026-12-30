@@ -103,11 +103,27 @@ sides(s: ptr) -> string {
 
 // An arrow head as a filled path drawn for `s`, "" when it has none there.
 arrow(d: ptr, s: ptr, at_end: bool, pad: string) -> string {
-    p = doc.arrow_at(d, s, at_end)
+    p, filled = doc.mark(d, s, at_end)
     if p == null { return "" }
-    out = "${pad}<path data-part-of=\"${doc.written_id(s)}\" d=\"M ${n(floatarr.floatarr_get_raw(p, 0))} ${n(floatarr.floatarr_get_raw(p, 1))} L ${n(floatarr.floatarr_get_raw(p, 2))} ${n(floatarr.floatarr_get_raw(p, 3))} L ${n(floatarr.floatarr_get_raw(p, 4))} ${n(floatarr.floatarr_get_raw(p, 5))} Z\" fill=\"${doc.s_stroke(s)}\" stroke=\"none\"${turn(s)}/>\n"
+    dd = ""
+    for (i = 0; i < floatarr.floatarr_size(p) / 2; i++) {
+        op = "L"
+        if i == 0 { op = "M" }
+        dd = "${dd}${op} ${n(floatarr.floatarr_get_raw(p, i * 2))} ${n(floatarr.floatarr_get_raw(p, i * 2 + 1))} "
+    }
     floatarr.floatarr_free(p)
-    return out
+    look = "fill=\"none\" stroke=\"${doc.s_stroke(s)}\" stroke-width=\"${n(doc.s_width(s))}\""
+    if filled {
+        dd = "${dd}Z"
+        look = "fill=\"${doc.s_stroke(s)}\" stroke=\"none\""
+    }
+    return "${pad}<path data-part-of=\"${doc.written_id(s)}\" d=\"${string.trim(dd)}\" ${look}${turn(s)}/>\n"
+}
+
+// Which mark its ends have, when it is not the usual.
+head_attr(s: ptr) -> string {
+    if doc.s_head(s) == "triangle" { return "" }
+    return " data-head=\"${doc.s_head(s)}\""
 }
 
 // One object that is not a group, with the parts drawn for it.
@@ -155,12 +171,12 @@ element(d: ptr, s: ptr, pad: string) -> string {
         }
         out = "${pad}${head(s, "path")} data-from=\"${doc.written_id(doc.shape(d, doc.s_from(s)))}\" data-to=\"${doc.written_id(doc.shape(d, doc.s_to(s)))}\" data-route=\"${doc.s_route(s)}\"${sides(s)} d=\"${dd}\""
         floatarr.floatarr_free(p)
-        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${label_attr(s)}${paint(s)}/>\n"
+        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${paint(s)}/>\n"
         lx, ly = doc.label_at(d, s)
         return "${out}${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}${label(s, lx, ly, pad)}"
     }
     if kind == "line" || kind == "polyline" {
-        return "${out} data-arrow=\"${doc.s_arrow(s)}\"${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
+        return "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
     }
     out = "${out}${label_attr(s)}${paint(s)}${turn(s)}/>\n"
     if doc.is_box(kind) {

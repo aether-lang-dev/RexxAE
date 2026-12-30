@@ -35,7 +35,8 @@ COMMANDS
   add svg X Y W H VX VY VW VH MARKUP    SVG kept as it is
   connect SHAPE SHAPE [straight|elbow]    from the first to the second, with an
                                    arrow there; elbow joins one shape above
-                                   another bottom to top, as an org chart does
+                                   another bottom to top, as an org chart does, and goes
+                                   round what is between
   move SHAPE X Y (its centre) | nudge SHAPE DX DY
   resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
   fit SHAPE ...                    grown, if it must be, to hold its words
@@ -43,10 +44,11 @@ COMMANDS
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
                                    opacity text font rx angle name; for a line
-                                   or connector arrow (none start end both);
+                                   or connector arrow (none start end both)
+                                   and head (triangle open diamond circle bar);
                                    for a connector route (straight elbow)
                                    from-side to-side (auto left right top
-                                   bottom center)
+                                   bottom center; right 25 is a quarter down it)
                                    text is a label on a box or connector. In a
                                    box it wraps to the width, and the box grows
                                    if its words need it; \\n in it starts

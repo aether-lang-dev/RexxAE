@@ -136,10 +136,13 @@ own_path(v: *View, s: ptr) -> string {
 
 // An arrow head, filled with the line's colour.
 head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
-    p = doc.arrow_at(d, s, at_end)
+    p, filled = doc.mark(d, s, at_end)
     if p == null { return }
-    shape = vg.path(node, through(v, p, true))
-    vg.fill(shape, doc.s_stroke(s))
+    shape = vg.path(node, through(v, p, filled))
+    if filled { vg.fill(shape, doc.s_stroke(s)) } else {
+        vg.fill(shape, "none")
+        vg.stroke(shape, doc.s_stroke(s), doc.s_width(s) * v.zoom)
+    }
     if doc.s_opacity(s) != 1.0 { vg.opacity(shape, doc.s_opacity(s)) }
     floatarr.floatarr_free(p)
 }

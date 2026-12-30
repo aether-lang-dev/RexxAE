@@ -149,28 +149,32 @@ head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
 
 // A line of text at (x, y) on the canvas, its baseline's start or, with
 // `middle`, its middle; turned by `angle` about (ax, ay). AeVG's text stays
-// upright whatever its transform, so turned it is the letters' outlines, in
-// the face the system draws that text in.
-lettering(node: ptr, x: float, y: float, size: float, middle: bool, text: string, angle: float, ax: float, ay: float) -> ptr {
+// upright whatever its transform, and its calls take no typeface, so turned,
+// or in any but the plain serif, it is the letters' outlines.
+lettering(node: ptr, x: float, y: float, size: float, middle: bool, text: string, type_: string, angle: float, ax: float, ay: float) -> ptr {
     anchor = ""
     if middle { anchor = "middle" }
-    if angle == 0.0 { return vg.text_anchored(node, x, y, size, anchor, text) }
-    face = letters.face()
+    if angle == 0.0 && type_ == "serif" { return vg.text_anchored(node, x, y, size, anchor, text) }
+    face = letters.face(type_)
     if face == null { return vg.text_anchored(node, x, y, size, anchor, text) }
     left = x
     if middle { left = x - vg.text_paths_width_in(face, text, size) / 2.0 }
     t = vg.text_path_in(node, face, left, y, size, text)
-    vg.transform(t, "rotate(${angle} ${ax} ${ay})")
+    how = ""
+    if angle != 0.0 { how = "rotate(${angle} ${ax} ${ay})" }
+    // Leant over about its baseline.
+    if letters.leaned(type_) { how = "${how} translate(${left} ${y}) skewX(-12) translate(${0.0 - left} ${0.0 - y})" }
+    if how != "" { vg.transform(t, string.trim(how)) }
     return t
 }
 
 // A label's lines about (x, y) on the page, turned with its object.
-words(node: ptr, v: *View, x: float, y: float, size: float, text: string, colour: string) {
+words(node: ptr, v: *View, x: float, y: float, size: float, text: string, type_: string, colour: string) {
     lines = string.split(text, "\n")
     n = string.string_array_size(lines)
     for (i = 0; i < n; i++) {
         down = (i - (n - 1) / 2.0) * size * doc.LEADING + size * 0.35
-        t = lettering(node, x * v.zoom + v.dx, (y + down) * v.zoom + v.dy, size * v.zoom, true, string.string_array_get(lines, i), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
+        t = lettering(node, x * v.zoom + v.dx, (y + down) * v.zoom + v.dy, size * v.zoom, true, string.string_array_get(lines, i), type_, v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
         vg.fill(t, colour)
     }
     string.string_array_free(lines)
@@ -227,7 +231,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
             head(node, d, s, v, true)
             if doc.s_text(s) != "" {
                 lx, ly = doc.label_at(d, s)
-                words(node, v, lx, ly, doc.s_font(s), doc.label_lines(s), doc.label_ink(s))
+                words(node, v, lx, ly, doc.s_font(s), doc.label_lines(s), doc.type_of(s), doc.label_ink(s))
             }
         }
         floatarr.floatarr_free(r)
@@ -235,7 +239,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
     }
     if kind == "text" {
         // The box's left edge, the baseline one font size down.
-        t = lettering(node, x * v.zoom + v.dx, (y + doc.s_font(s)) * v.zoom + v.dy, doc.s_font(s) * v.zoom, false, doc.s_text(s), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
+        t = lettering(node, x * v.zoom + v.dx, (y + doc.s_font(s)) * v.zoom + v.dy, doc.s_font(s) * v.zoom, false, doc.s_text(s), doc.type_of(s), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
         vg.fill(t, doc.s_fill(s))
         if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
         return
@@ -254,7 +258,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
         head(node, d, s, v, false)
         head(node, d, s, v, true)
     }
-    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.label_lines(s), doc.label_ink(s)) }
+    if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.label_lines(s), doc.type_of(s), doc.label_ink(s)) }
 }
 
 view(zoom: float, dx: float, dy: float) -> *View {

@@ -39,11 +39,13 @@ COMMANDS
                                    round what is between
   move SHAPE X Y (its centre) | nudge SHAPE DX DY
   resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
+  like SHAPE SHAPE ...             the others made to look like the first
   fit SHAPE ...                    grown, if it must be, to hold its words
   point SHAPE N [X Y] | point SHAPE N delete | point SHAPE add X Y
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
-                                   opacity text font rx angle name; for a line
+                                   opacity text font (its size) family (serif
+                                   sans mono) bold italic (yes no) rx angle name; for a line
                                    or connector arrow (none start end both)
                                    and head (triangle open diamond circle bar);
                                    for a connector route (straight elbow)

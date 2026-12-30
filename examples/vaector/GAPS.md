@@ -60,8 +60,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   opened SVG are kept whole.)
 - [ ] A hand-drawn line smoothed into curves; today it is a polyline.
 - [ ] A path's points added and taken away; today they are only moved.
-- [ ] Font family, weight and slant. Stroke caps and joins, and fill
-  rules. All are dropped, without a note, from shapes read as editable.
+- [ ] Faces by name; there are three families. Words of more than one face in
+  one object.
+- [ ] Stroke caps and joins, and fill rules. Dropped, without a note, from
+  shapes read as editable.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects
   kept whole.
 - [ ] Text on a path (left out on opening, and said).
@@ -132,6 +134,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Serif, sans and mono, bold and italic; an object's look copied to others
+- [x] A box label's letter size kept in the file: it came back as 14, and is had back from files saved before
 - [x] Elbow connectors that go round what is between, ends anywhere along a side, and five marks to end in
 - [x] Words measured in the face they are drawn in: a text's box, where a label wraps, a box that grows for its label, and the SVG file asking for the same face
 - [x] A turned text put back in its place when its file is opened

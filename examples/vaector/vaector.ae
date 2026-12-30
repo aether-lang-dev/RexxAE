@@ -125,6 +125,7 @@ struct App {
     tree_over: int  // the row it is over, and which part of it
     tree_zone: int
     tree_taps: ptr  // the table's own memory of the last press, for a double tap
+    look: string    // the look last copied, "" for none
     clip: string    // what was last copied, cut or pasted, as text
     clip_steps: int // and how many steps of 20 away its next paste goes
     split: ui.Widget // the divider between the canvas and the panel beside it
@@ -1417,6 +1418,16 @@ perform(app: *App, cmd: string) {
         why = no
         if id != 0 { start_writing(app, id) }
     }
+    else if cmd == "bold" || cmd == "italic" { why = edit.toggle(d, cmd) }
+    else if cmd == "copy-look" {
+        got, no = edit.look(d)
+        why = no
+        if no == "" {
+            app.look = string.copy(got)
+            why = "Select others, and give them that look."
+        }
+    }
+    else if cmd == "give-look" { why = edit.give_look(d, app.look) }
     else if cmd == "select-all" { doc.select_all(d) }
     else if cmd == "select-none" { doc.select_none(d) }
     else if string.starts_with(cmd, "nudge:") == 1 {
@@ -1910,6 +1921,7 @@ main() {
     app.tree_over = -1
     app.tree_zone = 0
     app.tree_taps = pointer.new()
+    app.look = ""
     app.clip = ""
     app.clip_steps = 1
     app.split = ui.NO_WIDGET
@@ -2198,6 +2210,7 @@ main() {
         })
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }
+        ui.shortcut("Primary+B") callback { perform(app, "bold") }
         ui.shortcut("Primary+D") callback { perform(app, "duplicate") }
         ui.shortcut("Primary+G") callback { perform(app, "group") }
         ui.shortcut("Primary+Shift+G") callback { perform(app, "ungroup") }

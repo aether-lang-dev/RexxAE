@@ -71,6 +71,26 @@ turn(s: ptr) -> string {
     return " transform=\"rotate(${n(doc.s_angle(s))} ${n(doc.s_cx(s))} ${n(doc.s_cy(s))})\""
 }
 
+// What its words are set in, as SVG says it.
+face(s: ptr) -> string {
+    set = doc.type_of(s)
+    out = "font-family=\"serif\""
+    if string.starts_with(set, "sans") == 1 { out = "font-family=\"sans-serif\"" }
+    if string.starts_with(set, "mono") == 1 { out = "font-family=\"monospace\"" }
+    if string.contains(set, "bold") == 1 { out = "${out} font-weight=\"bold\"" }
+    if string.contains(set, "italic") == 1 { out = "${out} font-style=\"italic\"" }
+    return out
+}
+
+// The same for the object itself, with its letters' size, when they are not
+// the usual: a label may be empty, and have no text to say it on.
+type_attr(s: ptr) -> string {
+    out = ""
+    if doc.type_of(s) != "serif" { out = " data-type=\"${doc.type_of(s)}\"" }
+    if doc.s_kind(s) != "text" && doc.takes_text(doc.s_kind(s)) && doc.s_font(s) != 14.0 { out = "${out} data-font=\"${n(doc.s_font(s))}\"" }
+    return out
+}
+
 label_attr(s: ptr) -> string {
     if doc.s_text(s) == "" { return "" }
     return " data-label=\"${escape(doc.s_text(s))}\""
@@ -89,7 +109,7 @@ label(s: ptr, cx: float, cy: float, pad: string) -> string {
     out = ""
     for (i = 0; i < rows; i++) {
         y = cy + (i - (rows - 1) / 2.0) * size * doc.LEADING + size * 0.35
-        out = "${out}${pad}<text data-part-of=\"${doc.written_id(s)}\" x=\"${n(cx)}\" y=\"${n(y)}\" font-family=\"serif\" font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"${doc.label_ink(s)}\"${turn(s)}>${escape(string.string_array_get(lines, i))}</text>\n"
+        out = "${out}${pad}<text data-part-of=\"${doc.written_id(s)}\" x=\"${n(cx)}\" y=\"${n(y)}\" ${face(s)} font-size=\"${n(size)}\" text-anchor=\"middle\" fill=\"${doc.label_ink(s)}\"${turn(s)}>${escape(string.string_array_get(lines, i))}</text>\n"
     }
     string.string_array_free(lines)
     return out
@@ -159,7 +179,7 @@ element(d: ptr, s: ptr, pad: string) -> string {
         if doc.s_angle(s) == 0.0 { return "${pad}${inner}\n" }
         return "${pad}<g data-part-of=\"${doc.written_id(s)}\"${turn(s)}>${inner}</g>\n"
     } else if kind == "text" {
-        return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" font-family=\"serif\" font-size=\"${n(doc.s_font(s))}\"${paint(s)}${turn(s)}>${escape(doc.s_text(s))}</text>\n"
+        return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" ${face(s)} font-size=\"${n(doc.s_font(s))}\"${type_attr(s)}${paint(s)}${turn(s)}>${escape(doc.s_text(s))}</text>\n"
     } else if kind == "connector" {
         p = doc.route(d, s)
         dd = ""
@@ -171,14 +191,14 @@ element(d: ptr, s: ptr, pad: string) -> string {
         }
         out = "${pad}${head(s, "path")} data-from=\"${doc.written_id(doc.shape(d, doc.s_from(s)))}\" data-to=\"${doc.written_id(doc.shape(d, doc.s_to(s)))}\" data-route=\"${doc.s_route(s)}\"${sides(s)} d=\"${dd}\""
         floatarr.floatarr_free(p)
-        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${paint(s)}/>\n"
+        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${type_attr(s)}${paint(s)}/>\n"
         lx, ly = doc.label_at(d, s)
         return "${out}${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}${label(s, lx, ly, pad)}"
     }
     if kind == "line" || kind == "polyline" {
         return "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
     }
-    out = "${out}${label_attr(s)}${paint(s)}${turn(s)}/>\n"
+    out = "${out}${label_attr(s)}${type_attr(s)}${paint(s)}${turn(s)}/>\n"
     if doc.is_box(kind) {
         lx, ly = doc.label_at(d, s)
         out = "${out}${label(s, lx, ly, pad)}"

@@ -43,7 +43,7 @@ the status line names the cell the pointer is over.
 
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
-copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
+copy, paste, delete, duplicate, write a label, bold, italic, copy a look and give it, select all; the back-to-front order, grouping, aligning,
 spreading, laying out as a tree, making room for words, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
@@ -100,6 +100,15 @@ stretch between two points of a line, polyline or polygon puts a point in
 there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
+
+**Type and looks.** Words are in a serif, sans or mono face, bold and italic or
+not, and at a size: in the properties, by Bold (Ctrl+B) and Italic in the Edit
+menu, or by a script (`family`, `bold`, `italic`, `font`). The machine's own
+faces are used, so words measure a little differently on another;
+where one has no italic, the upright letters are leant over. **Copy its
+look** and **Give that look** pass on an object's colours, stroke, type,
+corners, marks and route, as far as each takes them: a box's colours are not
+given to a line or a text. A script says `like 3 5 6`: 5 and 6 to look like 3.
 
 **Connectors.** A right-angled one goes round what is between its shapes:
 boxes, polygons, texts and pictures, but not lines, paths, or a panel that

@@ -6,7 +6,7 @@ import std.intarr
 import examples.vaector.doc
 import examples.vaector.layout
 
-exports(fit, layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(toggle, look, give_look, fit, layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
@@ -166,6 +166,45 @@ write(d: ptr, id: int, key: string, words: string) -> string {
     return why
 }
 
+// Turn bold or italic on for the selected objects that have words, or off
+// when they all have it.
+toggle(d: ptr, prop: string) -> string {
+    ids = doc.selection(d)
+    n = intarr.intarr_size(ids)
+    on = true
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        v, _k = doc.get_prop(d, id, prop)
+        if doc.takes_text(doc.s_kind(doc.shape(d, id))) && v != "yes" { on = false }
+    }
+    intarr.intarr_free(ids)
+    if on { return style(d, prop, "no") }
+    return style(d, prop, "yes")
+}
+
+// The look of the one selected object, to give to others: (it, "") or ("",
+// why not).
+look(d: ptr) -> (string, string) {
+    if doc.selected_count(d) != 1 { return "", "Select one object to copy its look." }
+    ids = doc.selection(d)
+    got = doc.look_of(d, intarr.intarr_get_raw(ids, 0))
+    intarr.intarr_free(ids)
+    if got == "" { return "", "A group has no look of its own: select one of its objects." }
+    return got, ""
+}
+
+// Give a look to what is selected, as one step for undo.
+give_look(d: ptr, look_: string) -> string {
+    if look_ == "" { return "Copy the look of an object first." }
+    if doc.selected_count(d) == 0 { return "nothing is selected" }
+    ids = doc.selection(d)
+    doc.begin(d)
+    for (i = 0; i < intarr.intarr_size(ids); i++) { doc.wear(d, intarr.intarr_get_raw(ids, i), look_) }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    return ""
+}
+
 // Make what is selected big enough for its words, those in groups too.
 fit(d: ptr) -> string {
     if doc.selected_count(d) == 0 { return "nothing is selected" }
@@ -206,7 +245,7 @@ style(d: ptr, prop: string, value: string) -> string {
     why = ""
     doc.begin(d)
     for (i = 0; i < n; i++) {
-        no, _understood = doc.set_prop(d, intarr.intarr_get_raw(ids, i), prop, value)
+        no, _understood = doc.give(d, intarr.intarr_get_raw(ids, i), prop, value)
         if no == "" { took = took + 1 } else { why = no }
     }
     doc.commit(d)

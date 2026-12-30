@@ -29,7 +29,7 @@ import examples.vaector.wayround
 
 exports(new, free, clear, version, page_w, page_h, set_page,
     count, count_kind, nth, shape, has, kind_known, kinds_text,
-    s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, s_fill,
+    s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, type_of, look_of, wear, s_fill,
     s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_head, mark, s_selected,
     is_box, is_points, path_d, outline, route, line_points, label_at, bounds, extent, z_of,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
@@ -79,6 +79,9 @@ struct Shape {
     to: int
     route: string  // straight or elbow
     arrow: string  // none, start, end or both
+    family: string // what its words are in: serif, sans or mono,
+    bold: bool
+    italic: bool
     head: string   // the mark there: triangle, open, diamond, circle or bar
     way: ptr       // the way round last found for this elbow, null for none,
     way_for: long  // and what it was found for (way_key)
@@ -377,6 +380,9 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.to_side = "auto"
     s.arrow = "none"
     s.head = "triangle"
+    s.family = "serif"
+    s.bold = false
+    s.italic = false
     s.way = null
     s.way_for = 0
     s.selected = false
@@ -653,7 +659,8 @@ path_d(sp: ptr) -> string {
 struct Measure { width: fn }
 var g_measure: ptr = null
 
-// Measure words with width(text, size), which answers 0 when it cannot.
+// Measure words with width(text, size, type), type as type_of has it, which
+// answers 0 when it cannot.
 measure_with(width: @keep fn) {
     if g_measure == null { g_measure = heap.new(Measure) }
     m = g_measure as *Measure
@@ -661,19 +668,29 @@ measure_with(width: @keep fn) {
 }
 
 // How wide a line of text is, or `guess` when nothing can say.
-wide(text: string, size: float, guess: float) -> float {
+wide(text: string, size: float, type_: string, guess: float) -> float {
     if g_measure == null { return guess }
     m = g_measure as *Measure
-    float w = call(m.width, text, size)
+    float w = call(m.width, text, size, type_)
     if w <= 0.0 { return guess }
     return w
+}
+
+// What an object's words are set in: its family, and bold and italic when
+// they are.
+type_of(sp: ptr) -> string {
+    s = sp as *Shape
+    out = s.family
+    if s.bold { out = "${out} bold" }
+    if s.italic { out = "${out} italic" }
+    return out
 }
 
 // A text's box, from its words.
 text_box(s: *Shape) {
     guess = s.font * 0.6 * string.length(s.text)
     if guess < s.font { guess = s.font }
-    s.w = wide(s.text, s.font, guess)
+    s.w = wide(s.text, s.font, type_of(s), guess)
     s.h = s.font * 1.25
 }
 
@@ -1227,7 +1244,7 @@ letters(text: string) -> int {
 }
 
 // How wide a line of a label is.
-line_wide(text: string, font: float) -> float { return wide(text, font, letters(text) * font * A_LETTER) }
+line_wide(s: *Shape, text: string) -> float { return wide(text, s.font, type_of(s), letters(text) * s.font * A_LETTER) }
 
 // How wide a line of a box's label may be, clear of its outline.
 label_room(s: *Shape) -> float {
@@ -1255,7 +1272,7 @@ label_lines(sp: ptr) -> string {
             w = string.string_array_get(words, k)
             longer = w
             if k > 0 { longer = "${line} ${w}" }
-            if k > 0 && string.trim(line) != "" && line_wide(longer, s.font) > most {
+            if k > 0 && string.trim(line) != "" && line_wide(s, longer) > most {
                 out = "${out}${line}\n"
                 line = string.copy(w)
             } else { line = string.copy(longer) }
@@ -1302,7 +1319,7 @@ fit(doc: ptr, id: int) {
     longest = 0.0
     given = string.split(string.replace_all(s.text, "\\n", " "), " ")
     for (i = 0; i < string.string_array_size(given); i++) {
-        this = line_wide(string.string_array_get(given, i), s.font)
+        this = line_wide(s, string.string_array_get(given, i))
         if this > longest { longest = this }
     }
     string.string_array_free(given)
@@ -1324,12 +1341,84 @@ fit(doc: ptr, id: int) {
     if grown { touch(d) }
 }
 
+yes_no(v: bool) -> string {
+    if v { return "yes" }
+    return "no"
+}
+
+// ---- an object's look, given to others --------------------------------------
+// The properties a look is, those an object has: a line each, its name and
+// its value; and first the sort of thing it is, for a line's colours do not
+// suit a box, nor a box's a text.
+const LOOK = "fill gradient stroke width dash opacity font family bold italic rx arrow head route"
+
+sort_of(kind: string) -> string {
+    if kind == "text" { return "text" }
+    if kind == "line" || kind == "polyline" || kind == "path" || kind == "connector" { return "line" }
+    return "solid"
+}
+
+look_of(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null || s.kind == "group" { return "" }
+    out = sort_of(s.kind)
+    names = string.split(LOOK, " ")
+    for (i = 0; i < string.string_array_size(names); i++) {
+        name = string.string_array_get(names, i)
+        v, known = get_prop(doc, id, name)
+        if known && has_look(s, name) { out = "${out}\n${name} ${v}" }
+    }
+    string.string_array_free(names)
+    return out
+}
+has_look(s: *Shape, name: string) -> bool {
+    if name == "font" || name == "family" || name == "bold" || name == "italic" { return takes_text(s.kind) }
+    if name == "rx" { return s.kind == "rect" || s.kind == "square" }
+    if name == "arrow" || name == "head" { return s.kind == "line" || s.kind == "polyline" || s.kind == "connector" }
+    if name == "route" { return s.kind == "connector" }
+    if name == "gradient" { return sort_of(s.kind) == "solid" && s.kind != "svg" }
+    if s.kind == "svg" { return name == "opacity" }
+    return true
+}
+
+// Give an object a look, as much of it as it can take: a group's members
+// each.
+wear(doc: ptr, id: int, look: string) {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 || look == "" { return }
+    s = at(d, i)
+    if s.kind == "group" {
+        ids = intarr.intarr_new_raw(block_end(d, i) - i - 1)
+        for (k = 0; k < intarr.intarr_size(ids); k++) { intarr.intarr_set_raw(ids, k, at(d, i + 1 + k).id) }
+        for (k = 0; k < intarr.intarr_size(ids); k++) {
+            if find(d, intarr.intarr_get_raw(ids, k)).kind != "group" { wear(doc, intarr.intarr_get_raw(ids, k), look) }
+        }
+        intarr.intarr_free(ids)
+        return
+    }
+    lines = string.split(look, "\n")
+    alike = string.string_array_get(lines, 0) == sort_of(s.kind)
+    for (k = 1; k < string.string_array_size(lines); k++) {
+        line = string.string_array_get(lines, k)
+        name = word(line, 0)
+        paint_ = name == "fill" || name == "stroke" || name == "width" || name == "dash" || name == "gradient"
+        if has_look(s, name) && (alike || !paint_) {
+            v = string.substring(line, string.length(name) + 1, string.length(line))
+            if (name == "gradient" || name == "dash") && v == "" { v = "none" }
+            _no, _known = give(doc, id, name, v)
+        }
+    }
+    string.string_array_free(lines)
+}
+
 // Set a property as a person or a script does: as set_prop, and a box whose
 // words or letters are changed is made big enough for them. (A file's boxes
 // are the size it says.)
 give(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     why, known = set_prop(doc, id, prop, value)
-    if why == "" && (prop == "text" || prop == "font") { fit(doc, id) }
+    if why == "" && (prop == "text" || prop == "font" || prop == "family" || prop == "bold" || prop == "italic") { fit(doc, id) }
     return why, known
 }
 
@@ -1367,7 +1456,7 @@ label_at(doc: ptr, sp: ptr) -> (float, float) {
     longest = 0.0
     for (i = 0; i < rows; i++) {
         one = string.string_array_get(lines, i)
-        this = wide(one, s.font, letters(one) * s.font * 0.6)
+        this = wide(one, s.font, type_of(s), letters(one) * s.font * 0.6)
         if this > longest { longest = this }
     }
     string.string_array_free(lines)
@@ -1672,7 +1761,7 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, head, route, from-side, to-side, angle, name" }
+prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name" }
 
 // Whether text can be an object's name: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
@@ -1843,6 +1932,18 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         if n < 4.0 || n > 200.0 { return "the font size must be 4..200", true }
         s.font = n
         if s.kind == "text" { text_box(s) }
+    } else if prop == "family" {
+        v = string.to_lower(value)
+        if v != "serif" && v != "sans" && v != "mono" { return "the families are serif, sans and mono", false }
+        if !takes_text(s.kind) { return "a ${s.kind} has no text", true }
+        s.family = string.copy(v)
+        if s.kind == "text" { text_box(s) }
+    } else if prop == "bold" || prop == "italic" {
+        v = string.to_lower(value)
+        if v != "yes" && v != "no" { return "${prop} takes yes or no", false }
+        if !takes_text(s.kind) { return "a ${s.kind} has no text", true }
+        if prop == "bold" { s.bold = v == "yes" } else { s.italic = v == "yes" }
+        if s.kind == "text" { text_box(s) }
     } else if prop == "rx" {
         if !numeric { return "rx takes a number", false }
         if s.kind != "rect" && s.kind != "square" { return "only a rect or square has rounded corners", true }
@@ -1916,6 +2017,9 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "rx" { return geom.num(s.rx), true }
     if prop == "arrow" { return s.arrow, true }
     if prop == "head" { return s.head, true }
+    if prop == "family" { return s.family, true }
+    if prop == "bold" { return yes_no(s.bold), true }
+    if prop == "italic" { return yes_no(s.italic), true }
     if prop == "route" { return s.route, true }
     if prop == "from-side" { return s.from_side, true }
     if prop == "to-side" { return s.to_side, true }
@@ -2351,6 +2455,9 @@ copy_shape(s: *Shape) -> *Shape {
     c.to_side = s.to_side
     c.arrow = s.arrow
     c.head = s.head
+    c.family = s.family
+    c.bold = s.bold
+    c.italic = s.italic
     c.way = null
     c.way_for = 0
     c.selected = s.selected
@@ -2986,6 +3093,7 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }
     if s.kind == "connector" && (s.from_side != "auto" || s.to_side != "auto") { out = "${out},\"fromSide\":\"${s.from_side}\",\"toSide\":\"${s.to_side}\"" }
     if s.kind == "line" || s.kind == "polyline" || s.kind == "connector" { out = "${out},\"arrow\":\"${s.arrow}\"" }
+    if type_of(s) != "serif" { out = "${out},\"type\":\"${type_of(s)}\"" }
     if s.head != "triangle" { out = "${out},\"head\":\"${s.head}\"" }
     if s.selected { out = "${out},\"selected\":true" }
     return "${out}}"

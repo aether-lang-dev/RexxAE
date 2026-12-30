@@ -31,7 +31,7 @@ keys(d: ptr, id: int) -> string {
     if plain && kind != "text" && kind != "connector" { out = "${out} gradient" }
     if plain { out = "${out} stroke width dash" }
     if kind != "group" { out = "${out} opacity" }
-    if plain && !doc.is_points(kind) { out = "${out} font" }
+    if plain && !doc.is_points(kind) { out = "${out} font family bold italic" }
     if kind == "rect" || kind == "square" { out = "${out} rx" }
     if kind == "line" || kind == "polyline" || kind == "connector" { out = "${out} arrow head" }
     if kind == "connector" { out = "${out} route from from-side to to-side" }
@@ -57,6 +57,9 @@ label(key: string) -> string {
     if key == "gradient" { return "Fades to" }
     if key == "opacity" { return "Opacity" }
     if key == "font" { return "Font size" }
+    if key == "family" { return "Typeface" }
+    if key == "bold" { return "Bold" }
+    if key == "italic" { return "Italic" }
     if key == "rx" { return "Corner radius" }
     if key == "arrow" { return "Line ends" }
     if key == "head" { return "Their mark" }
@@ -88,7 +91,7 @@ value(d: ptr, id: int, key: string) -> string {
 aid(key: string) -> int {
     if key == "x" || key == "y" || key == "w" || key == "h" || key == "angle" || key == "width" || key == "opacity" || key == "font" || key == "rx" { return STEP }
     if key == "fill" || key == "stroke" { return COLOUR }
-    if key == "gradient" || key == "dash" || key == "arrow" || key == "head" || key == "route" || key == "from-side" || key == "to-side" { return CHOICE }
+    if key == "gradient" || key == "dash" || key == "arrow" || key == "head" || key == "family" || key == "bold" || key == "italic" || key == "route" || key == "from-side" || key == "to-side" { return CHOICE }
     return NO_AID
 }
 
@@ -101,6 +104,8 @@ offers(key: string) -> string {
     if key == "font" || key == "rx" { return "-5=-5|-1=-1|+1=1|+5=5" }
     if key == "width" { return "-1=-1|-0.5=-0.5|+0.5=0.5|+1=1" }
     if key == "opacity" { return "-0.25=-0.25|-0.05=-0.05|+0.05=0.05|+0.25=0.25" }
+    if key == "family" { return "Serif=serif|Sans=sans|Mono=mono" }
+    if key == "bold" || key == "italic" { return "Yes=yes|No=no" }
     if key == "head" { return "Triangle=triangle|Open=open|Diamond=diamond|Circle=circle|Bar=bar" }
     if key == "arrow" { return "None=none|At the start=start|At the end=end|At both=both" }
     if key == "route" { return "Straight=straight|Right-angled=elbow" }

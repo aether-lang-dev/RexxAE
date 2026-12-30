@@ -72,7 +72,7 @@ import examples.vaector.layout
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, fit, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
+    return "add, connect, move, nudge, resize, fit, like, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -386,6 +386,19 @@ on_shapes(d: ptr, verb: string, text: string) -> (int, string, string) {
         id, no = doc.group(d, ids)
         why = no
         if no == "" { result = doc.id_text(id) }
+    } else if verb == "like" {
+        for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
+            if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
+        }
+        if why == "" && intarr.intarr_size(ids) < 2 {
+            rc = 8
+            why = "like takes the shape to look like, then those that are to"
+        }
+        if why == "" {
+            look = doc.look_of(d, intarr.intarr_get_raw(ids, 0))
+            if look == "" { why = "a group has no look of its own" }
+            for (i = 1; i < intarr.intarr_size(ids) && why == ""; i++) { doc.wear(d, intarr.intarr_get_raw(ids, i), look) }
+        }
     } else if verb == "fit" {
         for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
             if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
@@ -585,7 +598,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
         if argc != 2 || !wok || !hok { return 8, "", "page takes nothing, or W H" }
         return did(doc.set_page(d, w, h))
     }
-    if verb == "group" || verb == "align" || verb == "distribute" || verb == "fit" || verb == "select" { return on_shapes(d, verb, text) }
+    if verb == "group" || verb == "align" || verb == "distribute" || verb == "fit" || verb == "like" || verb == "select" { return on_shapes(d, verb, text) }
     if verb == "move" || verb == "nudge" || verb == "resize" || verb == "rotate" || verb == "set" || verb == "get" ||
         verb == "delete" || verb == "duplicate" || verb == "front" || verb == "back" || verb == "forward" ||
         verb == "backward" || verb == "ungroup" || verb == "place" || verb == "point" {

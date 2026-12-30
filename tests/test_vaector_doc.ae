@@ -180,7 +180,7 @@ main() {
             spec.assert_str_eq(said(d, "connect 1"), "8||connect takes SHAPE SHAPE, then straight or elbow", "one end")
             spec.assert_str_eq(said(d, "connect 1 2 wavy"), "8||connect takes SHAPE SHAPE, then straight or elbow", "a route there is not")
             said(d, "add square 100 100 40")
-            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, head, route, from-side, to-side, angle, name", "a property there is not")
+            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name", "a property there is not")
             spec.assert_str_eq(said(d, "set 1 fill #12"), "8||a colour is none, #rgb, #rrggbb or a name", "a colour that is not one")
             spec.assert_str_eq(said(d, "set 1 fill url(#g)"), "8||a colour is none, #rgb, #rrggbb or a name", "nor a reference")
             spec.assert_str_eq(said(d, "set 1 width wide"), "8||width takes a number", "a width that is not a number")
@@ -274,6 +274,51 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "what words are set in, and an object's look") {
+        spec.it("is serif, sans or mono, bold and italic, for what has words") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            spec.assert_str_eq("${said(d, "get 1 family")} ${said(d, "get 1 bold")} ${said(d, "get 1 italic")} ${doc.type_of(doc.shape(d, 1))}", "0|serif| 0|no| 0|no| serif", "as made")
+            said(d, "set 1 family SANS")
+            said(d, "set 1 bold yes")
+            said(d, "set 1 italic Yes")
+            spec.assert_str_eq(doc.type_of(doc.shape(d, 1)), "sans bold italic", "all three")
+            said(d, "set 1 bold no")
+            spec.assert_str_eq(doc.type_of(doc.shape(d, 1)), "sans italic", "and one off")
+            said(d, "add line 10 10 90 90")
+            spec.assert_str_eq("${said(d, "set 1 family Comic")} ${said(d, "set 1 bold maybe")} ${said(d, "set 2 bold yes")}", "8||the families are serif, sans and mono 8||bold takes yes or no 4||a line has no text", "refused")
+            doc.free(d)
+        }
+        spec.it("is given to others by like, each taking what it can") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "set 1 fill red")
+            said(d, "set 1 stroke none")
+            said(d, "set 1 gradient white 45")
+            said(d, "set 1 dash 6 3")
+            said(d, "set 1 font 20")
+            said(d, "set 1 family mono")
+            said(d, "set 1 rx 8")
+            said(d, "set 1 text Mine")
+            said(d, "add circle 300 100 60")
+            said(d, "add text 20 200 Words")
+            said(d, "add line 10 10 90 90")
+            said(d, "set 4 text x")
+            spec.assert_str_eq(said(d, "like 1 2 3 4"), "0||", "done")
+            spec.assert_str_eq("${said(d, "get 2 fill")} ${said(d, "get 2 stroke")} ${said(d, "get 2 gradient")} ${said(d, "get 2 dash")} ${said(d, "get 2 font")} ${said(d, "get 2 family")} ${said(d, "get 2 text")}", "0|red| 0|none| 0|white 45| 0|6 3| 0|20| 0|mono| 0||", "a circle: all but the words")
+            spec.assert_str_eq("${said(d, "get 3 fill")} ${said(d, "get 3 font")} ${said(d, "get 3 family")}", "0|#111827| 0|20| 0|mono|", "a text: its type, not a box's colours")
+            spec.assert_str_eq("${said(d, "get 4 stroke")} ${said(d, "get 4 fill")}", "0|#1e293b| 0|none|", "a line keeps its own")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 2 fill"), "0|#f07333|", "one step for undo")
+            said(d, "add rect 200 200 20 20")
+            said(d, "add rect 240 200 20 20")
+            said(d, "group 5 6")
+            said(d, "like 1 7")
+            spec.assert_str_eq("${said(d, "get 5 fill")} ${said(d, "get 6 fill")}", "0|red| 0|red|", "a group's members")
+            spec.assert_str_eq("${said(d, "like 7 1")} ${said(d, "like 1")}", "4||a group has no look of its own 8||like takes the shape to look like, then those that are to", "refused")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "a box and its words") {
         spec.it("grows about its middle for a label too tall or a word too wide, and only then") callback {
             d = doc.new()
@@ -318,13 +363,18 @@ main() {
         }
         spec.it("goes by what measures words, when one is lent") callback {
             // Every letter 10 wide, whatever its size; and none for a ?.
-            doc.measure_with() callback |text: string, _size: float| {
+            doc.measure_with() callback |text: string, _size: float, type_: string| {
                 if text == "?" { return 0.0 }
+                if type_ == "mono bold" { return string.length(text) * 20.0 }
                 return string.length(text) * 10.0
             }
             d = doc.new()
             said(d, "add text 20 20 Hello")
             spec.assert_str_eq(said(d, "get 1 bounds"), "0|20 20 50 20|", "a text is as wide as it is")
+            said(d, "set 1 family mono")
+            said(d, "set 1 bold yes")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|20 20 100 20|", "in what it is set in")
+            said(d, "set 1 bold no")
             said(d, "set 1 text ?")
             spec.assert_str_eq(said(d, "get 1 w"), "0|16|", "one it cannot tell is guessed at")
             said(d, "add rect 100 100 108 60")
@@ -334,7 +384,7 @@ main() {
             spec.assert_str_eq(doc.label_lines(doc.shape(d, 2)), "aaaa\nbbbbbb cc", "one letter more, and it goes on the next")
             doc.free(d)
             // As it was, for the specs after this one.
-            doc.measure_with() callback |_t: string, _s: float| { return 0.0 }
+            doc.measure_with() callback |_t: string, _s: float, _y: string| { return 0.0 }
         }
     }
     spec.describe(fw, "a label's lines") {

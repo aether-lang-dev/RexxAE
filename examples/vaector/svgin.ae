@@ -67,6 +67,7 @@ struct Ctx {
     dash: string      // stroke-dasharray, as written: "" for none
     opacity: float
     font: float
+    type_: string   // serif, sans or mono, with bold and italic after
 }
 
 // Whether text looks like an SVG document.
@@ -211,6 +212,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     c.dash = from.dash
     c.opacity = from.opacity
     c.font = from.font
+    c.type_ = from.type_
     if attr(node, "fill") != "" {
         c.fill = colour(L, attr(node, "fill"))
         c.fill_as = string.copy(attr(node, "fill"))
@@ -228,6 +230,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     c.width = number(node, "stroke-width", c.width)
     if attr(node, "stroke-dasharray") != "" { c.dash = string.copy(attr(node, "stroke-dasharray")) }
     c.opacity = c.opacity * number(node, "opacity", 1.0)
+    c.type_ = type_from(node, c.type_)
     if attr(node, "font-size") != "" { c.font = utils.parse_font_size(attr(node, "font-size")) }
     return c
 }
@@ -236,6 +239,43 @@ release(c: *Ctx) {
     floatarr.floatarr_free(c.m)
     if c.above != null { floatarr.floatarr_free(c.above) }
     heap.free(c)
+}
+
+// What words are set in here, `from` where the element does not say. Names
+// of faces come down to the family each is of.
+type_from(node: ptr, from: string) -> string {
+    family = "serif"
+    if string.starts_with(from, "sans") == 1 { family = "sans" }
+    if string.starts_with(from, "mono") == 1 { family = "mono" }
+    bold = string.contains(from, "bold") == 1
+    italic = string.contains(from, "italic") == 1
+    given = string.to_lower(attr(node, "font-family"))
+    if given != "" {
+        family = "sans"
+        if string.contains(given, "times") == 1 || string.contains(given, "georgia") == 1 || (string.contains(given, "serif") == 1 && string.contains(given, "sans") == 0) { family = "serif" }
+        if string.contains(given, "mono") == 1 || string.contains(given, "courier") == 1 || string.contains(given, "consolas") == 1 { family = "mono" }
+    }
+    weight = string.to_lower(attr(node, "font-weight"))
+    if weight != "" {
+        n, no = string.to_float(weight)
+        bold = weight == "bold" || weight == "bolder" || (no == "" && n >= 600.0)
+    }
+    slant = string.to_lower(attr(node, "font-style"))
+    if slant != "" { italic = slant == "italic" || string.starts_with(slant, "oblique") == 1 }
+    out = family
+    if bold { out = "${out} bold" }
+    if italic { out = "${out} italic" }
+    return out
+}
+
+// Set an object's words in a type.
+set_in(L: *Load, id: int, type_: string) {
+    family = "serif"
+    if string.starts_with(type_, "sans") == 1 { family = "sans" }
+    if string.starts_with(type_, "mono") == 1 { family = "mono" }
+    doc.set_prop(L.d, id, "family", family)
+    if string.contains(type_, "bold") == 1 { doc.set_prop(L.d, id, "bold", "yes") }
+    if string.contains(type_, "italic") == 1 { doc.set_prop(L.d, id, "italic", "yes") }
 }
 
 // Give a new object the paint its element came with.
@@ -268,6 +308,8 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if parser.node_attr(node, "data-gradient") != "" && parser.node_attr(node, "data-fill") != "" {
         doc.set_prop(L.d, id, "gradient", parser.node_attr(node, "data-gradient"))
     }
+    if parser.node_attr(node, "data-type") != "" { set_in(L, id, parser.node_attr(node, "data-type")) }
+    if parser.node_attr(node, "data-font") != "" { doc.set_prop(L.d, id, "font", parser.node_attr(node, "data-font")) }
     label = plain(parser.node_attr(node, "data-label"))
     if label != "" { doc.set_prop(L.d, id, "text", label) }
     arrow = parser.node_attr(node, "data-arrow")
@@ -667,6 +709,10 @@ add_text(L: *Load, node: ptr, c: *Ctx) -> int {
     id, why = doc.add_text(L.d, 0.0, 0.0, words)
     if why != "" { return 0 }
     doc.set_prop(L.d, id, "font", geom.num(size))
+    // Vaector's own say what they are in by themselves; those from before it
+    // could choose asked for sans-serif, and were drawn in serif.
+    if parser.node_attr(node, "data-type") != "" { set_in(L, id, parser.node_attr(node, "data-type")) }
+    else if parser.node_attr(node, "data-kind") == "" { set_in(L, id, c.type_) }
     s = doc.shape(L.d, id)
     w = doc.s_w(s)
     h = doc.s_h(s)
@@ -702,6 +748,18 @@ kind_for(node: ptr, tag: string, w: float, h: float) -> string {
 
 skip(L: *Load, tag: string) { L.skipped = "${L.skipped}${tag} " }
 
+// A label's own text is not read, being on its object; but a file from before
+// its size was kept there has it here alone.
+label_size(L: *Load, node: ptr, tag: string) {
+    if tag != "text" || parser.node_has_attr(node, "data-part-of") != 1 { return }
+    of = parser.node_attr(node, "data-part-of")
+    size = parser.node_attr(node, "font-size")
+    if size == "" || map.map_has(L.ids, of) != 1 { return }
+    known, _e = map.get_string(L.ids, of)
+    id, no = string.to_int(known)
+    if no == "" { doc.set_prop(L.d, id, "font", size) }
+}
+
 // Whether an element is left out without a word: it draws nothing itself,
 // or Vaector drew it for another object and will draw it again.
 silent(node: ptr, tag: string) -> bool {
@@ -718,6 +776,7 @@ silent(node: ptr, tag: string) -> bool {
 // objects it made at its own level, each followed by a space.
 walk(L: *Load, node: ptr, from: *Ctx) -> string {
     tag = parser.node_tag(node)
+    label_size(L, node, tag)
     if silent(node, tag) { return "" }
     c = inherit(L, node, from)
     id = 0
@@ -928,6 +987,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     top.dash = ""
     top.opacity = 1.0
     top.font = 16.0
+    top.type_ = "serif"
     top.above = null
     base = inherit(L, root, top)
     // The root's own transform does not apply to it; its paint is inherited.

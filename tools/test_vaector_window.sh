@@ -732,6 +732,17 @@ write("A note"); do("tool:select")
 check("and choosing a tool keeps it", ">A note</text>" in file(), True)
 click(505, 385); key("Delete")
 
+# Bold and italic, and one object's look given to another.
+do("tool:rect"); drag(300, 340, 380, 380); drag(420, 340, 500, 380); do("tool:select")
+click(340, 360); do("fill:#ef4444"); do("bold", "Bold"); do("italic", "Italic")
+check("Bold and Italic set the selected object's words", 'data-type="serif bold italic"' in file(), True)
+do("copy-look", "Copy its look"); click(460, 360); do("give-look", "Give that look")
+svg = file()
+check("and its look is given to another", (svg.count('data-type="serif bold italic"'), len(re.findall(r'data-kind="rect"[^>]*fill="#ef4444"', svg))), (2, 2))
+do("undo")
+check("as one step for undo", file().count('data-type="serif bold italic"'), 1)
+key("Delete"); click(340, 360); key("Delete")
+
 # The selection's handles, dragged: a corner, a side with the corner across
 # staying put, and the round one above that turns it.
 do("tool:rect"); drag(300, 340, 360, 370); do("tool:select")

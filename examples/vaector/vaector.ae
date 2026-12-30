@@ -54,6 +54,7 @@ import examples.vaector.edit
 import examples.vaector.geom
 import examples.vaector.icons
 import examples.vaector.jot
+import examples.vaector.letters
 import examples.vaector.menus
 import examples.vaector.outline
 import examples.vaector.paint
@@ -124,11 +125,11 @@ struct App {
     tree_over: int  // the row it is over, and which part of it
     tree_zone: int
     tree_taps: ptr  // the table's own memory of the last press, for a double tap
+    look: string    // the look last copied, "" for none
     clip: string    // what was last copied, cut or pasted, as text
     clip_steps: int // and how many steps of 20 away its next paste goes
     split: ui.Widget // the divider between the canvas and the panel beside it
-    split_w: int    // how wide it and both its sides were when it was last put right; 0 before it is laid out
-    panel_w: int    // how wide the panel beside the canvas is kept, the divider with it
+    divider: ptr    // viewport.ae's: where it goes
     press_x: float  // where the press of the gesture under way was, on its canvas
     press_y: float
     press_edits: int // the drawing's count of changes when the gesture under way began
@@ -1407,6 +1408,7 @@ perform(app: *App, cmd: string) {
     else if cmd == "front" || cmd == "forward" || cmd == "backward" || cmd == "back" { why = edit.order(d, cmd) }
     else if cmd == "group" { why = edit.group(d) }
     else if cmd == "ungroup" { why = edit.ungroup(d) }
+    else if cmd == "fit-words" { why = edit.fit(d) }
     else if cmd == "turn" { why = edit.turn(d, 15.0) }
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
     else if string.starts_with(cmd, "layout:") == 1 { why = edit.layout_tree(d, cmd == "layout:across") }
@@ -1416,6 +1418,16 @@ perform(app: *App, cmd: string) {
         why = no
         if id != 0 { start_writing(app, id) }
     }
+    else if cmd == "bold" || cmd == "italic" { why = edit.toggle(d, cmd) }
+    else if cmd == "copy-look" {
+        got, no = edit.look(d)
+        why = no
+        if no == "" {
+            app.look = string.copy(got)
+            why = "Select others, and give them that look."
+        }
+    }
+    else if cmd == "give-look" { why = edit.give_look(d, app.look) }
     else if cmd == "select-all" { doc.select_all(d) }
     else if cmd == "select-none" { doc.select_none(d) }
     else if string.starts_with(cmd, "nudge:") == 1 {
@@ -1729,18 +1741,14 @@ touch_scale(app: *App) -> float {
 // panel beside the canvas keeps the width it had, or was dragged to, and
 // the canvas has the rest.
 split_sized(app: *App, w: int) {
-    if app.split_w == 0 { app.panel_w = w - ui.split_position(app.split) }
-    app.split_w = w
-    at = viewport.divide(w, app.panel_w, CANVAS_LEAST)
+    at = viewport.widened(app.divider, w)
     if at != ui.split_position(app.split) { ui.split_set_position(app.split, at) }
+    viewport.moved(app.divider, w, ui.split_position(app.split))
 }
 
-// The panel has another width. With the split view as wide as it was, the
-// divider was dragged, and that is the width to keep; otherwise it is the
-// toolkit fitting a new window, which split_sized answers.
+// The panel has been laid out: perhaps for the divider being dragged.
 panel_sized(app: *App) {
-    if app.split_w == 0 || ui.get_width(app.split) != app.split_w { return }
-    app.panel_w = app.split_w - ui.split_position(app.split)
+    if app.split != ui.NO_WIDGET { viewport.moved(app.divider, ui.get_width(app.split), ui.split_position(app.split)) }
 }
 
 // Size the icon strip for a mouse or, bigger, for a finger: its scene keeps
@@ -1872,6 +1880,7 @@ main() {
     app = heap.new(App)
     app.drawing = doc.new()
     app.camera = photo.new()
+    doc.measure_with(letters.width)
     doc.set_painter(app.drawing) callback |what: string, width: int| {
         png, why = photo.take(app.camera, app.drawing, what, width)
         doc.set_fault(app.drawing, why)
@@ -1912,11 +1921,11 @@ main() {
     app.tree_over = -1
     app.tree_zone = 0
     app.tree_taps = pointer.new()
+    app.look = ""
     app.clip = ""
     app.clip_steps = 1
     app.split = ui.NO_WIDGET
-    app.split_w = 0
-    app.panel_w = 0
+    app.divider = viewport.divider(PANEL_W + 1, CANVAS_LEAST)
     app.press_x = 0.0
     app.press_y = 0.0
     app.press_edits = 0
@@ -2201,6 +2210,7 @@ main() {
         })
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }
+        ui.shortcut("Primary+B") callback { perform(app, "bold") }
         ui.shortcut("Primary+D") callback { perform(app, "duplicate") }
         ui.shortcut("Primary+G") callback { perform(app, "group") }
         ui.shortcut("Primary+Shift+G") callback { perform(app, "ungroup") }

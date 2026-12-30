@@ -937,6 +937,25 @@ main() {
             spec.assert_str_eq("${id4} ${why4}", "1 ", "a box")
             doc.free(d)
         }
+        spec.it("in bold or not, and with another's look, is for what is selected") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add rect 200 100 80 40")
+            said(d, "add line 10 10 90 90")
+            said(d, "set 1 bold yes")
+            said(d, "select 1 2 3")
+            spec.assert_str_eq("${edit.toggle(d, "bold")} ${said(d, "get 1 bold")} ${said(d, "get 2 bold")}", " 0|yes| 0|yes|", "on for all, when one had it not")
+            spec.assert_str_eq("${edit.toggle(d, "bold")} ${said(d, "get 1 bold")} ${said(d, "get 2 bold")}", " 0|no| 0|no|", "and off, when all had it")
+            _l, why = edit.look(d)
+            spec.assert_str_eq(why, "Select one object to copy its look.", "one")
+            said(d, "set 1 fill red")
+            said(d, "select 1")
+            got, _w = edit.look(d)
+            said(d, "select 2")
+            spec.assert_str_eq("${edit.give_look(d, got)} ${said(d, "get 2 fill")}", " 0|red|", "given")
+            spec.assert_str_eq(edit.give_look(d, ""), "Copy the look of an object first.", "none copied")
+            doc.free(d)
+        }
         spec.it("is one step for undo, and none when it is what it was or is refused") callback {
             d = doc.new()
             said(d, "add rect 100 100 80 40")

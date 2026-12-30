@@ -9,6 +9,7 @@ import vg
 import vg.offscreen
 import examples.vaector.doc
 import examples.vaector.command
+import examples.vaector.letters
 import examples.vaector.paint
 import examples.vaector.photo
 import examples.vaector.picture
@@ -35,6 +36,27 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
 }
 
 // A base64 PNG's size, as its own header has it.
+// How many pixels of a part of a picture are dark: ink.
+dark(off: ptr, x: int, y: int, w: int, h: int) -> int {
+    n = 0
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            r, _g, _b, _a = offscreen.pixel_at(off, i, j)
+            if r < 120 { n = n + 1 }
+        }
+    }
+    return n
+}
+
+// The first dark pixel of row y at or after x, among the next w.
+leftmost(off: ptr, x: int, w: int, y: int) -> int {
+    for (i = x; i < x + w; i++) {
+        r, _g, _b, _a = offscreen.pixel_at(off, i, y)
+        if r < 120 { return i }
+    }
+    return -1000
+}
+
 // A picture to be kept, as WxH and one pixel's red, green, blue and alpha.
 developed(camera: ptr, d: ptr, selected: bool, times: float, clear: bool, x: int, y: int) -> string {
     film, w, h, why = photo.expose(camera, d, selected, times, clear)
@@ -300,6 +322,97 @@ main() {
             off3 = painted(d, 1.0, 0.0, 0.0, true)
             spec.assert_str_eq(seen(off3, 100, 67), "255 255 255", "a turned object's are turned with it: a corner is at the top")
             spec.assert_str_eq(seen(off3, 123, 123), PAGE, "and none where it was")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "how wide words are") {
+        spec.it("is as they are painted") callback {
+            doc.measure_with(letters.width)
+            d = doc.new()
+            command.run(d, "add text 100 100 Willow, mmm")
+            command.run(d, "set 1 font 40")
+            command.run(d, "set 1 fill #000000")
+            x, y, w, h = doc.bounds(d, 1)
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, (x + w) as int - 12, y as int, 12, h as int) > 10, "ink up to its right edge")
+            spec.assert_true(dark(off, (x + w) as int + 2, y as int, 40, h as int) == 0, "and none past it")
+            spec.assert_true(letters.width("iii", 20.0, "serif") < letters.width("mmm", 20.0, "serif") / 2.0, "an i is not an m")
+            command.run(d, "add rect 100 200 100 30")
+            command.run(d, "set 2 fill #ffffff")
+            command.run(d, "set 2 text Extraordinary performances everywhere")
+            bx, by, bw, bh = doc.bounds(d, 2)
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off2, bx as int - 30, by as int, 28, bh as int) == 0 && dark(off2, (bx + bw) as int + 3, by as int, 28, bh as int) == 0, "a label stays between its box's sides")
+            spec.assert_true(dark(off2, bx as int, by as int - 20, bw as int, 18) == 0 && dark(off2, bx as int, (by + bh) as int + 3, bw as int, 18) == 0, "and its top and bottom")
+            doc.free(d)
+            doc.measure_with() callback |_t: string, _s: float, _y: string| { return 0.0 }
+        }
+    }
+    spec.describe(fw, "what words are set in") {
+        spec.it("shows: bold has more ink, mono's letters are one width, and each is as wide as is said") callback {
+            doc.measure_with(letters.width)
+            d = doc.new()
+            command.run(d, "add text 40 40 illim")
+            command.run(d, "set 1 font 40")
+            command.run(d, "set 1 fill #000000")
+            types = ["family serif", "bold yes", "family sans", "italic yes", "family mono"]
+            ptr before = null
+            plain = 0
+            for (i = 0; i < 5; i++) {
+                command.run(d, "set 1 ${types[i]}")
+                x, y, w, h = doc.bounds(d, 1)
+                off = painted(d, 1.0, 0.0, 0.0, false)
+                ink = dark(off, x as int, y as int, w as int + 4, h as int + 6)
+                spec.assert_true(ink > 100 && dark(off, (x + w) as int + 8, y as int, 60, h as int) == 0, types[i])
+                if i == 0 { plain = ink }
+                if i == 1 { spec.assert_true(ink > plain * 5 / 4, "bold is heavier") }
+            }
+            spec.assert_true(letters.width("iii", 20.0, "mono") == letters.width("mmm", 20.0, "mono"), "mono")
+            spec.assert_true(letters.width("mmm", 20.0, "sans bold") > letters.width("mmm", 20.0, "sans"), "bold is wider")
+            doc.free(d)
+            doc.measure_with() callback |_t: string, _s: float, _y: string| { return 0.0 }
+        }
+    }
+    spec.describe(fw, "italic") {
+        spec.it("leans, in every family, whether the machine has one or not") callback {
+            families = ["serif", "sans", "mono"]
+            for (i = 0; i < 3; i++) {
+                // An upright l has its ink in one column; one that leans has
+                // its top to the right of its foot.
+                d = doc.new()
+                command.run(d, "add text 100 100 l")
+                command.run(d, "set 1 font 100")
+                command.run(d, "set 1 fill #000000")
+                command.run(d, "set 1 family ${families[i]}")
+                off = painted(d, 1.0, 0.0, 0.0, false)
+                up = leftmost(off, 60, 140, 140) - leftmost(off, 60, 140, 175)
+                command.run(d, "set 1 italic yes")
+                off2 = painted(d, 1.0, 0.0, 0.0, false)
+                over = leftmost(off2, 60, 140, 140) - leftmost(off2, 60, 140, 175)
+                spec.assert_true(over >= up + 4, "${families[i]}: ${over} and not ${up}")
+                doc.free(d)
+            }
+        }
+    }
+    spec.describe(fw, "words on what is turned") {
+        spec.it("are turned with it: a text, and a box's label") callback {
+            d = doc.new()
+            command.run(d, "add text 100 100 MMMMMMMM")
+            command.run(d, "add rect 300 60 160 80")
+            command.run(d, "set 2 fill #ffffff")
+            command.run(d, "set 2 stroke none")
+            command.run(d, "set 2 text MMMMMMMM")
+            x, y, w, h = doc.bounds(d, 1)
+            cx = (x + w / 2.0) as int
+            cy = (y + h / 2.0) as int
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, cx + 15, cy - 8, 20, 16) > 20 && dark(off, cx - 8, cy + 15, 16, 20) == 0, "level, a text runs across")
+            spec.assert_true(dark(off, 395, 92, 20, 16) > 20 && dark(off, 372, 115, 16, 20) == 0, "and so does a label")
+            command.run(d, "rotate 1 90")
+            command.run(d, "rotate 2 90")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off2, cx + 15, cy - 8, 20, 16) == 0 && dark(off2, cx - 8, cy + 15, 16, 20) > 20, "turned a quarter, down")
+            spec.assert_true(dark(off2, 395, 92, 20, 16) == 0 && dark(off2, 372, 115, 16, 20) > 20, "both")
             doc.free(d)
         }
     }

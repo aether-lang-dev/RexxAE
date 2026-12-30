@@ -217,6 +217,7 @@ b=base64.b64decode(sys.stdin.read()); print(b[1:4].decode().lower(), *struct.unp
 # An agent that speaks MCP: rexx mcp, its messages on stdin and stdout.
 cat > "$WORK/mcp.py" <<'PY'
 import base64, json, subprocess, sys
+sys.stdout.reconfigure(newline="\n")    # Windows' Python would end lines with \r\n
 p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 def ask(method, params):
     p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"); p.stdin.flush()
@@ -241,6 +242,25 @@ b'PNG'
 0" -- env PYTHONIOENCODING=ascii:backslashreplace python3 "$WORK/mcp.py" "$REXX" mcp --port:"$SVGNAME" --auth:vaector
 check "rexx mcp says so when nothing is listening, and is ready when something is" 0 "nobody was not reached: nothing listening on 127.0.0.1" -- \
     sh -c "printf '%s\n%s\n' '{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"help\"}}' | \"$REXX\" mcp --port:nobody --auth:vaector | tail -1 | grep -o 'nobody was not reached: nothing listening on 127.0.0.1'"
+cat > "$WORK/five.sh" <<'SH'
+count() { "$1" command count; }
+before="$(count "$1")"
+for s in ring star bars month; do "$1" run "$2/$s.rexx"; done
+"$1" do "ADDRESS VAECTOR 'add rect 300 20 30 30'" do "'select' RESULT"
+"$1" run "$2/around.rexx"
+"$1" do "ADDRESS VAECTOR" do "'count rect'" do "SAY RESULT"
+for k in 1 2 3 4 5 6; do "$1" command undo; done
+[ "$(count "$1")" = "$before" ] && echo "all undone"
+SH
+RECTS=$("$SVGSEND" command 'count rect')
+check "ring, star, bars, month and around each draw what they say, each one step for undo" 0 "24 letters set round
+a star of 5 points
+a chart of 4
+January 2027 has 31 days
+8 round the middle
+$((RECTS + 43))
+all undone" -- \
+    sh -c "sh \"$WORK/five.sh\" \"$SVGSEND\" \"$SCRIPTS\" | grep -v '^\$'"
 check "cycle.rexx draws a circle of arrows, each one's point in the notch of the next, as one group" 0 "a circle of 5 arrows
 cycle group 6
 shape-11 shape-7 #6d6e71 none

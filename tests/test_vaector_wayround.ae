@@ -1,0 +1,117 @@
+// A right-angled way round boxes (examples/vaector/wayround.ae). Needs
+// neither a drawing nor aether-ui.
+import std.spec
+import std.floatarr
+import examples.vaector.geom
+import examples.vaector.wayround
+
+// "x,y x,y ..." and the caller's points are freed; "none" for no way.
+points(p: ptr) -> string {
+    if p == null { return "none" }
+    out = ""
+    for (i = 0; i < floatarr.floatarr_size(p) / 2; i++) {
+        if i > 0 { out = "${out} " }
+        out = "${out}${geom.num(floatarr.floatarr_get_raw(p, i * 2))},${geom.num(floatarr.floatarr_get_raw(p, i * 2 + 1))}"
+    }
+    floatarr.floatarr_free(p)
+    return out
+}
+
+// From the right of a box at the left to the left of one 300 across.
+sideways() -> ptr {
+    w = wayround.new(640.0, 420.0)
+    wayround.box(w, 20.0, 180.0, 60.0, 40.0)
+    wayround.box(w, 380.0, 180.0, 60.0, 40.0)
+    wayround.leave(w, 80.0, 200.0, 1.0, 0.0, 0.0)
+    wayround.arrive(w, 380.0, 200.0, 0.0 - 1.0, 0.0, 0.0)
+    return w
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a way between two boxes") {
+        spec.it("is straight across when nothing is between") callback {
+            w = sideways()
+            spec.assert_str_eq(points(wayround.find(w)), "80,200 380,200", "two points")
+            wayround.free(w)
+        }
+        spec.it("goes round what is between, by the shorter side, clear of it") callback {
+            w = sideways()
+            wayround.box(w, 200.0, 170.0, 60.0, 100.0)
+            spec.assert_str_eq(points(wayround.find(w)), "80,200 188,200 188,158 272,158 272,200 380,200", "over it")
+            wayround.free(w)
+            v = sideways()
+            wayround.box(v, 200.0, 110.0, 60.0, 100.0)
+            way = wayround.find(v)
+            spec.assert_eq(wayround.crosses(v, way), -1, "through nothing")
+            spec.assert_true(floatarr.floatarr_get_raw(way, 5) == 222.0, "under it")
+            floatarr.floatarr_free(way)
+            wayround.free(v)
+        }
+        spec.it("goes round several, and does not mind those that are not in its way") callback {
+            w = sideways()
+            wayround.box(w, 150.0, 150.0, 40.0, 100.0)
+            wayround.box(w, 250.0, 60.0, 40.0, 160.0)
+            wayround.box(w, 500.0, 20.0, 40.0, 40.0)
+            way = wayround.find(w)
+            spec.assert_true(way != null && wayround.crosses(w, way) < 0, "through none of them")
+            floatarr.floatarr_free(way)
+            wayround.free(w)
+        }
+        spec.it("leaves and arrives by the best of the places it may") callback {
+            w = wayround.new(640.0, 420.0)
+            wayround.box(w, 100.0, 100.0, 60.0, 40.0)
+            wayround.box(w, 100.0, 300.0, 60.0, 40.0)
+            wayround.leave(w, 160.0, 120.0, 1.0, 0.0, 0.0)
+            wayround.leave(w, 130.0, 140.0, 0.0, 1.0, 0.0)
+            wayround.arrive(w, 160.0, 320.0, 1.0, 0.0, 0.0)
+            wayround.arrive(w, 130.0, 300.0, 0.0, 0.0 - 1.0, 0.0)
+            spec.assert_str_eq(points(wayround.find(w)), "130,140 130,300", "straight down")
+            wayround.box(w, 110.0, 200.0, 45.0, 40.0)
+            spec.assert_str_eq(points(wayround.find(w)), "160,120 172,120 172,320 160,320", "and by the sides with something between")
+            wayround.free(w)
+        }
+        spec.it("goes round its own two boxes when it is told to leave the wrong way") callback {
+            w = wayround.new(640.0, 420.0)
+            wayround.box(w, 100.0, 100.0, 60.0, 40.0)
+            wayround.box(w, 300.0, 100.0, 60.0, 40.0)
+            wayround.leave(w, 100.0, 120.0, 0.0 - 1.0, 0.0, 0.0)
+            wayround.arrive(w, 300.0, 120.0, 0.0 - 1.0, 0.0, 0.0)
+            way = wayround.find(w)
+            spec.assert_true(way != null && wayround.crosses(w, way) < 0, "not through itself")
+            floatarr.floatarr_free(way)
+            wayround.free(w)
+        }
+        spec.it("may be joined inside a box, on the outline of what is in it") callback {
+            w = wayround.new(640.0, 420.0)
+            wayround.box(w, 20.0, 180.0, 60.0, 40.0)
+            wayround.box(w, 380.0, 180.0, 60.0, 40.0)
+            wayround.leave(w, 72.0, 190.0, 1.0, 0.0, 0.0)
+            wayround.arrive(w, 390.0, 190.0, 0.0 - 1.0, 0.0, 0.0)
+            spec.assert_str_eq(points(wayround.find(w)), "72,190 390,190", "from a circle's edge to another's")
+            p = floatarr.floatarr_new_raw(4)
+            floatarr.floatarr_set_raw(p, 0, 28.0)
+            floatarr.floatarr_set_raw(p, 1, 190.0)
+            floatarr.floatarr_set_raw(p, 2, 390.0)
+            floatarr.floatarr_set_raw(p, 3, 190.0)
+            spec.assert_eq(wayround.crosses(w, p), 0, "but right across its own box is through it")
+            floatarr.floatarr_free(p)
+            wayround.free(w)
+        }
+        spec.it("squeezes through a gap, and is none when there is no way") callback {
+            w = sideways()
+            wayround.box(w, 200.0, 0.0, 60.0, 195.0)
+            wayround.box(w, 200.0, 205.0, 60.0, 215.0)
+            spec.assert_str_eq(points(wayround.find(w)), "80,200 380,200", "a gap of ten")
+            wayround.free(w)
+            v = sideways()
+            wayround.box(v, 200.0, 0.0, 60.0, 420.0)
+            spec.assert_str_eq(points(wayround.find(v)), "none", "a wall across the page")
+            wayround.free(v)
+            u = wayround.new(640.0, 420.0)
+            spec.assert_str_eq(points(wayround.find(u)), "none", "no boxes")
+            wayround.free(u)
+        }
+    }
+    return spec.run_summary(fw)
+}

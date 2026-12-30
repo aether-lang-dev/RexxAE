@@ -232,6 +232,30 @@ Now, after a blank, only a builtin or a label of the program is called
 `join_parentheses_abutted`; the assignments are parity
 (`tests/join_cases.json`).
 
+### 15. A comma that ends a line
+
+```rexx
+SAY 'a',
+    'b'                /* classic and RexxAE: a b; RexxJS: 'a', then b */
+x = 'one' || ,
+    'two'              /* classic and RexxAE: onetwo */
+SAY MAX(1,
+        2)             /* RexxAE: 2; RexxJS: 0 */
+```
+
+In classic Rexx a comma at the end of a line, but for blanks and comments, is
+how a clause carries on to the next: the comma and the line end are a blank.
+RexxJS runs the two lines apart and reports nothing, so a script written the
+classic way does something else.
+
+RexxAE does this since 2026-12-29, with one departure. Classic Rexx makes the
+comma a blank between arguments too, so that `MAX(1,` carried on is `MAX(1 2)`
+and a list needs `,,`. There RexxAE keeps it a comma, as those used to other
+languages mean it, and takes `,,` as well; the same goes for the members of
+`[...]` and `{...}`. A comma with an empty line or nothing after it is an error.
+Pinned: `comma_carries_say`, `comma_carries_expression`,
+`comma_ends_argument_line`.
+
 ## What RexxJS could take from RexxAE
 
 - **Internal routines as functions** (classic Rexx, TRL 4.3): `f(x)` in an

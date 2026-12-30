@@ -43,8 +43,8 @@ the status line names the cell the pointer is over.
 
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
-copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
-spreading, laying out as a tree, turning; properties, numbers on or off, zoom, and the settings.
+copy, paste, delete, duplicate, write a label, bold, italic, copy a look and give it, select all; the back-to-front order, grouping, aligning,
+spreading, laying out as a tree, making room for words, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
 
@@ -100,6 +100,27 @@ stretch between two points of a line, polyline or polygon puts a point in
 there, and a double click on a point takes it away. A selected connector
 shows one at each end: drag an end onto another shape to join it there
 instead, or to another part of the same shape to choose the side it uses.
+
+**Type and looks.** Words are in a serif, sans or mono face, bold and italic or
+not, and at a size: in the properties, by Bold (Ctrl+B) and Italic in the Edit
+menu, or by a script (`family`, `bold`, `italic`, `font`). The machine's own
+faces are used, so words measure a little differently on another;
+where one has no italic, the upright letters are leant over. **Copy its
+look** and **Give that look** pass on an object's colours, stroke, type,
+corners, marks and route, as far as each takes them: a box's colours are not
+given to a line or a text. A script says `like 3 5 6`: 5 and 6 to look like 3.
+
+**Connectors.** A right-angled one goes round what is between its shapes:
+boxes, polygons, texts and pictures, but not lines, paths, or a panel that
+lies behind either end. Left to itself it leaves and arrives by whichever
+sides make the shortest way with fewest turns. With no way round it goes
+straight through, as a straight one always does. Connectors do not keep off
+each other. An end joins a side's middle, or anywhere along it: drag the end
+there, or give the side and how far along in hundredths, from the top or the
+left (`set 3 to-side left 25`). On a circle, ellipse, diamond or triangle it
+meets the outline; a turned shape is met at its box. The marks a line,
+polyline or connector may end in are a triangle, an open arrow, a diamond, a
+circle or a bar (`head`), the same at both ends.
 
 **Writing a label.** A double click on a box, a text or a connector opens a
 field on it with its label; so do Return, and Write its label in the Edit menu,
@@ -314,7 +335,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
 | `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
 | `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words; a box's label is dark or white, whichever is read better on its fill, and wraps to the box's width; `\n` in it starts a new line), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words; a box's label is dark or white, whichever is read better on its fill, and wraps to the box's width; writing one, or giving it bigger letters, makes the box grow to hold it, about its middle and never smaller; `\n` in it starts a new line), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -324,6 +345,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
 | `'align left 1 2 3'` | `left right top bottom center middle`, to the box around them. |
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
+| `'fit 1 2'` | Grown, if they must be, to hold their labels. Setting `text` or `font` does this by itself; a box resized smaller afterwards, or opened from a file, keeps its size. |
 | `'outline Ann\n Bob\n  Cy\n Di'` | A box a line, joined to the line it is indented under and laid out as a tree, below what is there. `RESULT` is the boxes' ids, in the lines' order. |
 | `'layout tree'` | Sets everything joined by connectors out as a tree, each shape over the middle of those below it; `layout tree across` runs it left to right. With one shape after it, that and all below it; with several, those. The page grows if it must. |
 | `'select 1 3'`, `'select all'`, `'select none'`, `'selection'` | The window's selection, set and read. |
@@ -358,12 +380,20 @@ environment and the functions above: `SVG()` hands it text, `paste` takes
 text, and the file stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has seven:
+[scripts/](scripts) has twelve:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
 - [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
+- [ring.rexx](scripts/ring.rexx) sets words round a circle, or along its top or
+  bottom, each letter turned to it; plain letters only, for the engine's
+  `SUBSTR` takes no accented ones yet;
+- [star.rexx](scripts/star.rexx) draws a star or a seal,
+  [bars.rexx](scripts/bars.rexx) a bar chart from names and numbers, and
+  [month.rexx](scripts/month.rexx) a month's calendar, a box a day;
+- [around.rexx](scripts/around.rexx) sets copies of what is selected round the
+  middle of the page;
 - [cycle.rexx](scripts/cycle.rexx) draws a circle of arrows, each pointing
   into the notch of the next: how many, between which two shades, with what
   words and which way round is asked for (below);
@@ -475,9 +505,9 @@ caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
 kept whole. An `<image>` is painted when its picture is inside it (a
 `data:` href) or in a file at its path; one whose picture is not found
-shows nothing, and is still placed, selected by its box and saved. A text's box is estimated, since the
-drawing cannot measure a font, and a text's own words come before its
-`<tspan>`s'.
+shows nothing, and is still placed, selected by its box and saved. A text's box is as wide as
+its words in the face they are drawn in (estimated where that cannot be read),
+and a text's own words come before its `<tspan>`s'.
 
 ## The plain text file
 
@@ -502,8 +532,7 @@ edges:
 Open with changes not saved asks by being asked twice, not with a
 dialog. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table cuts a
-long id or label to its column, by estimated widths. Connectors join the middle of a side
-or the edge facing the other shape, not any point along a side, and take
+long id or label to its column, by estimated widths. Connectors take
 the box of a turned object, not its outline. Moving one point of a turned
 shape puts the turn into its points: it looks the same, and its angle
 reads 0.
@@ -566,7 +595,8 @@ no backend files or flags.
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
-| [layout.ae](layout.ae), [jot.ae](jot.ae) | Joined shapes laid out as a tree; pasted text made into shapes. |
+| [layout.ae](layout.ae), [jot.ae](jot.ae), [wayround.ae](wayround.ae) | Joined shapes laid out as a tree; pasted text made into shapes; a right-angled way round boxes. |
+| [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

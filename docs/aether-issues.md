@@ -16,17 +16,22 @@ error: error writing to -: Invalid argument` and once with `GCC not found.
 Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
 foreground. Not reproduced here, where there is no Windows.
 
-**aether-ui: an offscreen surface cannot be given back.** `vg.offscreen` has
-`offscreen(w, h)` and nothing to free one: its pixels stay for as long as
-the program does. Vaector's `picture` command keeps one and paints it again,
-and makes another only when the size asked for changes. An `offscreen_free`
-would do.
+**aether-ui: an offscreen surface cannot be given back.** Answered by
+`offscreen_free` in aether-ui 1d6408d4 (2026-12-29), which also gives back
+what each `frame` built. Vaector does not use it yet: it is on 1c9e006, and
+keeps one surface and paints it again.
 
 **aether-ui: a picture on the clipboard cannot be read.** `clipboard_read`
 gives text and `clipboard_read_files` paths; a screenshot, or a picture
 copied from a browser, is neither, and nothing says it is there. Vaector
 would place one as it places a picture file, from PNG bytes. As of
 aether-ui b5fa34b.
+
+**aether-ui: AeVG's text stays upright under a rotation.** `vg.transform(t,
+"rotate(...)")` on a `text` moves where it starts and draws it level, in a
+window and offscreen (1c9e006; `shape_text` is unchanged at b5fa34b), where
+SVG turns it. The canvas can draw turned text (`canvas_fill_text_turned`).
+Vaector paints turned words as outlines (`text_path_in`) meanwhile.
 
 ## Resolved
 

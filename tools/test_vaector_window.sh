@@ -321,7 +321,7 @@ check("as it starts, the menus are popup menus: labels that pop their menus up",
 press("Arrange")
 up_now = popped()
 menu = [m for m in json.loads(get("/menus")) if m["handle"] == up_now["menu"]][0]
-check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 17, 5, 30))
+check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 18, 5, 30))
 view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
 check("a setting that is on has its check mark there too", sorted(view_menu.get("checked", [])), ["Line up with other objects", "Show numbers"])
 
@@ -413,6 +413,9 @@ do("arrow:none")
 check("a plain line has none", 'data-arrow="none"' in file(), True)
 do("arrow:end")
 check("--> at the end only", 'data-arrow="end"' in file(), True)
+do("properties"); type_in("Their mark", "open")
+check("its mark is another when the properties say so", 'data-head="open"' in file(), True)
+type_in("Their mark", "triangle"); do("properties")
 do("dash:dashed")
 shot("dashed")
 check("the dashed cell dashes its stroke", 'stroke-dasharray="8 5"' in file(), True)
@@ -728,6 +731,17 @@ check("a text just placed is there to be written", (writer() or {}).get("text"),
 write("A note"); do("tool:select")
 check("and choosing a tool keeps it", ">A note</text>" in file(), True)
 click(505, 385); key("Delete")
+
+# Bold and italic, and one object's look given to another.
+do("tool:rect"); drag(300, 340, 380, 380); drag(420, 340, 500, 380); do("tool:select")
+click(340, 360); do("fill:#ef4444"); do("bold", "Bold"); do("italic", "Italic")
+check("Bold and Italic set the selected object's words", 'data-type="serif bold italic"' in file(), True)
+do("copy-look", "Copy its look"); click(460, 360); do("give-look", "Give that look")
+svg = file()
+check("and its look is given to another", (svg.count('data-type="serif bold italic"'), len(re.findall(r'data-kind="rect"[^>]*fill="#ef4444"', svg))), (2, 2))
+do("undo")
+check("as one step for undo", file().count('data-type="serif bold italic"'), 1)
+key("Delete"); click(340, 360); key("Delete")
 
 # The selection's handles, dragged: a corner, a side with the corner across
 # staying put, and the round one above that turns it.
@@ -1085,6 +1099,11 @@ do("run-again", "Run it again")
 check("Run it again asks again, with the last answers", (form_field("How many arrows")["text"], form_field("Words, with commas between")["text"]), ("3", "It's, a, cycle"))
 press("Cancel")
 check("Cancel puts the form away and runs nothing", (form_field("How many arrows"), many()), (None, n + 7))
+do("script:ring", "Circle of text...")
+check("Circle of text asks for its words and where they go", [form_field(l)["text"] for l in ("Where on the circle", "Letter size")], ["round", "26"])
+fill("Words", "Up and over"); fill("Where on the circle", "top"); press("Run"); told = status(); shot("ring")     # the page is 300 by 200 here
+check("and sets them, a text a letter, as one group", (many() - n - 7, "9 letters set round, the circle made 164 wide to fit" in told), (10, True), seen=told)
+do("undo")
 open(os.path.join(work, "bad.rexx"), "w").write("a = 1\nb = a + 1 /* ask number: Sum */\nADDRESS VAECTOR 'add square 50 50 20'\n")
 answer("open", os.path.join(work, "bad.rexx")); do("run-script", "Run a script...")
 check("a chosen script whose ask cannot be used is not run, and says which line", ("bad.rexx is not run: line 2: ask goes after a name" in status(), many()), (True, n + 7), seen=status())
@@ -1149,7 +1168,7 @@ titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the five menus, each with its commands",
       sorted(m["items"][0] for m in bar), ["Bring to front", "Circle of arrows...", "Open...", "Properties", "Undo"])
 arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
-check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (17, 5))
+check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (18, 5))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
 check("a setting that is on has a check mark on its item, and one that is off has none",

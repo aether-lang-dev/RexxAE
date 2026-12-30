@@ -5,6 +5,7 @@
 import std.spec
 import std.string
 import examples.vaector.doc
+import examples.vaector.geom
 import examples.vaector.command
 import examples.vaector.edit
 import examples.vaector.svgout
@@ -75,7 +76,7 @@ main() {
             said(d, "rotate 1 30")
             said(d, "add text 20 300 5 > 3")
             said(d, "set 2 font 20")
-            spec.assert_str_eq(body(svgout.text(d)), "  <rect id=\"shape-1\" data-kind=\"rect\" x=\"100\" y=\"100\" width=\"100\" height=\"40\" rx=\"8\" data-label=\"a &lt; b &amp; &quot;c&quot;\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\" opacity=\"0.5\" transform=\"rotate(30 150 120)\"/>\n  <text data-part-of=\"shape-1\" x=\"150\" y=\"124.9\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\" transform=\"rotate(30 150 120)\">a &lt; b &amp; &quot;c&quot;</text>\n  <text id=\"shape-2\" data-kind=\"text\" x=\"20\" y=\"320\" font-family=\"sans-serif\" font-size=\"20\" fill=\"#111827\" stroke=\"none\" stroke-width=\"1.5\">5 &gt; 3</text>\n", "a labelled, turned rect and a text")
+            spec.assert_str_eq(body(svgout.text(d)), "  <rect id=\"shape-1\" data-kind=\"rect\" x=\"100\" y=\"100\" width=\"100\" height=\"40\" rx=\"8\" data-label=\"a &lt; b &amp; &quot;c&quot;\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"1.5\" opacity=\"0.5\" transform=\"rotate(30 150 120)\"/>\n  <text data-part-of=\"shape-1\" x=\"150\" y=\"124.9\" font-family=\"serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\" transform=\"rotate(30 150 120)\">a &lt; b &amp; &quot;c&quot;</text>\n  <text id=\"shape-2\" data-kind=\"text\" x=\"20\" y=\"320\" font-family=\"serif\" font-size=\"20\" fill=\"#111827\" stroke=\"none\" stroke-width=\"1.5\">5 &gt; 3</text>\n", "a labelled, turned rect and a text")
             doc.free(d)
         }
         spec.it("writes a connector as its route, with its arrow head and label as parts") callback {
@@ -84,7 +85,7 @@ main() {
             said(d, "add square 300 100 40")
             said(d, "connect 1 2")
             said(d, "set 3 text next")
-            spec.assert_true(string.contains(svgout.text(d), "  <path id=\"shape-3\" data-kind=\"connector\" data-from=\"shape-1\" data-to=\"shape-2\" data-route=\"straight\" d=\"M 120 100 L 280 100\" data-arrow=\"end\" data-label=\"next\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n  <path data-part-of=\"shape-3\" d=\"M 280 100 L 270 104.5 L 270 95.5 Z\" fill=\"#1e293b\" stroke=\"none\"/>\n  <text data-part-of=\"shape-3\" x=\"200\" y=\"96.5\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\">next</text>\n") == 1, "the route, the head, the label above the line")
+            spec.assert_true(string.contains(svgout.text(d), "  <path id=\"shape-3\" data-kind=\"connector\" data-from=\"shape-1\" data-to=\"shape-2\" data-route=\"straight\" d=\"M 120 100 L 280 100\" data-arrow=\"end\" data-label=\"next\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n  <path data-part-of=\"shape-3\" d=\"M 280 100 L 270 104.5 L 270 95.5 Z\" fill=\"#1e293b\" stroke=\"none\"/>\n  <text data-part-of=\"shape-3\" x=\"200\" y=\"96.5\" font-family=\"serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#111827\">next</text>\n") == 1, "the route, the head, the label above the line")
             said(d, "move 2 100 300")
             spec.assert_true(string.contains(svgout.text(d), "<text data-part-of=\"shape-3\" x=\"122.8\" y=\"204.9\"") == 1, "beside an upright line, not on it")
             doc.free(d)
@@ -106,6 +107,70 @@ main() {
             spec.assert_str_eq(string.string_array_get(lines, 6), "  </g>", "the outer closes")
             spec.assert_true(string.starts_with(string.string_array_get(lines, 7), "  <rect id=\"shape-4\"") == 1, "before the one in no group")
             string.string_array_free(lines)
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a connector's sides, mark and way round") {
+        spec.it("are in the file, and the same when it is opened") callback {
+            d = doc.new()
+            said(d, "add rect 20 180 60 40")
+            said(d, "add rect 380 180 60 40")
+            said(d, "add rect 200 170 60 100")
+            said(d, "connect 1 2 elbow")
+            said(d, "set 4 to-side left 75")
+            said(d, "set 4 head open")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "data-to-side=\"left 75\"") == 1 && string.contains(svg, "data-head=\"open\"") == 1, "said")
+            spec.assert_true(string.contains(svg, "fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2\"/>") == 1, "an open mark is drawn, not filled")
+            back = read(svg)
+            spec.assert_str_eq("${said(back, "get 4 points")} ${said(back, "get 4 head")}", "${said(d, "get 4 points")} 0|open|", "the same")
+            spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "what words are set in") {
+        spec.it("is in the file as SVG has it, and kept, with a label's size") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 200 80")
+            said(d, "set 1 font 30")
+            said(d, "set 1 text Big")
+            said(d, "set 1 family sans")
+            said(d, "set 1 bold yes")
+            said(d, "add text 20 20 Code")
+            said(d, "set 2 family mono")
+            said(d, "set 2 italic yes")
+            said(d, "add rect 100 300 80 40")
+            said(d, "set 3 font 22")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, "font-family=\"sans-serif\" font-weight=\"bold\" font-size=\"30\" text-anchor=\"middle\"") == 1 && string.contains(svg, "font-family=\"monospace\" font-style=\"italic\"") == 1, "for other programs")
+            back = read(svg)
+            spec.assert_str_eq("${doc.type_of(doc.shape(back, 1))} ${said(back, "get 1 font")} ${doc.type_of(doc.shape(back, 2))} ${said(back, "get 3 font")}", "sans bold 0|30| mono italic 0|22|", "and for this one, a size with no label yet too")
+            spec.assert_str_eq(svgout.text(back), svg, "the same file again")
+            doc.free(d)
+        }
+        spec.it("is read from another program's, and from a file made before there was a choice") callback {
+            top = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\">"
+            d = read("${top}<g font-family=\"Helvetica, Arial\" font-weight=\"700\"><text x=\"10\" y=\"40\">a</text><text x=\"10\" y=\"80\" font-weight=\"400\" font-style=\"oblique\">b</text></g><text x=\"10\" y=\"120\" style=\"font-family: 'Courier New', serif\">c</text><text x=\"10\" y=\"160\">d</text></svg>")
+            spec.assert_str_eq("${doc.type_of(doc.shape(d, 1))}|${doc.type_of(doc.shape(d, 2))}|${doc.type_of(doc.shape(d, 4))}|${doc.type_of(doc.shape(d, 5))}", "sans bold|sans italic|mono|serif", "another's")
+            old = read("${top}<rect id=\"shape-1\" data-kind=\"rect\" x=\"100\" y=\"100\" width=\"200\" height=\"80\" data-label=\"Big\" fill=\"red\"/><text data-part-of=\"shape-1\" x=\"200\" y=\"150\" font-family=\"sans-serif\" font-size=\"40\" text-anchor=\"middle\">Big</text><text id=\"shape-2\" data-kind=\"text\" x=\"20\" y=\"36\" font-family=\"sans-serif\" font-size=\"16\">Words</text></svg>")
+            spec.assert_str_eq("${said(old, "get 1 font")} ${said(old, "get 1 text")} ${said(old, "count")} ${doc.type_of(doc.shape(old, 2))}", "0|40| 0|Big| 0|2| serif", "a label's size is had back, and what was drawn in serif is")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a turned text") {
+        spec.it("is where it was when the file is opened again, and a box keeps the size the file says") callback {
+            d = doc.new()
+            said(d, "add text 100 100 Turned words")
+            said(d, "rotate 1 90")
+            said(d, "add rect 300 100 30 20")
+            said(d, "set 2 text Go")
+            said(d, "resize 2 10 10")
+            back = read(svgout.text(d))
+            spec.assert_str_eq("${said(back, "bounds 1")} ${said(back, "get 1 angle")}", "${said(d, "bounds 1")} ${said(d, "get 1 angle")}", "the text")
+            spec.assert_str_eq(said(back, "bounds 2"), said(d, "bounds 2"), "the box, too small for its words as it is")
+            other = read("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\"><text x=\"200\" y=\"100\" font-size=\"20\" text-anchor=\"middle\" transform=\"rotate(90 200 100)\">Hi</text></svg>")
+            x, y, w, h = doc.bounds(other, 1)
+            spec.assert_true(geom.num(y + h / 2.0) == "100" && x + w / 2.0 > 195.0 && x + w / 2.0 < 215.0, "another program's, about the place it is turned about")
             doc.free(d)
         }
     }

@@ -1,0 +1,39 @@
+// How wide words are, in the typeface they are drawn in: the outlines of the
+// face the system answers serif, sans-serif or monospace with. The application lends `width` to the drawing
+// (doc.measure_with), which has no fonts of its own. It opens no window.
+import std.string
+import vg
+
+exports(face, width, leaned)
+
+// The face for a type ("serif", "sans bold", "mono bold italic": doc.ae's
+// type_of). Where the machine has no italic of it, the upright one, to be
+// leant over (leaned); null where none can be read.
+face(type_: string) -> ptr {
+    italic = string.contains(type_, "italic")
+    f = asked(type_, italic)
+    if f == null && italic == 1 { return asked(type_, 0) }
+    return f
+}
+
+asked(type_: string, italic: int) -> ptr {
+    bold = string.contains(type_, "bold")
+    if string.starts_with(type_, "mono") == 1 { return vg.text_face("monospace", bold, italic, 1) }
+    if string.starts_with(type_, "sans") == 1 { return vg.text_face("sans-serif", bold, italic, 0) }
+    return vg.text_face("serif", bold, italic, 0)
+}
+
+// How wide a line of text is at a size, 0 when it cannot be told.
+width(text: string, size: float, type_: string) -> float {
+    f = face(type_)
+    if f == null { return 0.0 }
+    return vg.text_paths_width_in(f, text, size)
+}
+
+// Whether an italic has to be made by leaning the face over: asked for one,
+// the machine answers with the upright.
+leaned(type_: string) -> bool {
+    if string.contains(type_, "italic") != 1 { return false }
+    f = face(type_)
+    return f != null && f == asked(type_, 0)
+}

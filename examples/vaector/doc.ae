@@ -23,13 +23,15 @@ import std.floatarr
 import std.intarr
 import std.list
 import std.string
+import std.math
 import examples.vaector.geom
+import examples.vaector.wayround
 
 exports(new, free, clear, version, page_w, page_h, set_page,
     count, count_kind, nth, shape, has, kind_known, kinds_text,
-    s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, s_fill,
-    s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_selected,
-    is_box, is_points, path_d, outline, route, line_points, arrow_at, label_at, bounds, extent, z_of,
+    s_id, s_kind, s_x, s_y, s_w, s_h, s_cx, s_cy, s_pts, s_ops, s_text, s_font, type_of, look_of, wear, s_fill,
+    s_stroke, s_width, s_opacity, s_angle, s_rx, s_parent, s_from, s_to, s_route, s_arrow, s_head, mark, s_selected,
+    is_box, is_points, path_d, outline, route, line_points, label_at, bounds, extent, z_of,
     add_box, add_sized, add_points, add_path, add_text, connect, connect_later, join, set_lenient,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, absorb, align, distribute,
@@ -38,7 +40,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
-    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, LEADING, takes_text, gradient_ok, gradient_line,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, measure_with, give, fit, LEADING, takes_text, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -77,6 +79,12 @@ struct Shape {
     to: int
     route: string  // straight or elbow
     arrow: string  // none, start, end or both
+    family: string // what its words are in: serif, sans or mono,
+    bold: bool
+    italic: bool
+    head: string   // the mark there: triangle, open, diamond, circle or bar
+    way: ptr       // the way round last found for this elbow, null for none,
+    way_for: long  // and what it was found for (way_key)
     selected: bool
     from_side: string // where a connector leaves and arrives: auto, left,
     to_side: string   // right, top, bottom or center
@@ -168,6 +176,7 @@ new() -> ptr {
 
 free_shape(s: *Shape) {
     if s.pts != null { floatarr.floatarr_free(s.pts) }
+    if s.way != null { floatarr.floatarr_free(s.way) }
     heap.free(s)
 }
 
@@ -309,6 +318,7 @@ s_from(s: ptr) -> int { return (s as *Shape).from }
 s_to(s: ptr) -> int { return (s as *Shape).to }
 s_route(s: ptr) -> string { return (s as *Shape).route }
 s_arrow(s: ptr) -> string { return (s as *Shape).arrow }
+s_head(s: ptr) -> string { return (s as *Shape).head }
 s_selected(s: ptr) -> bool { return (s as *Shape).selected }
 s_name(s: ptr) -> string { return (s as *Shape).name }
 s_markup(s: ptr) -> string { return (s as *Shape).markup }
@@ -369,6 +379,12 @@ blank(d: *Doc, kind: string) -> *Shape {
     s.from_side = "auto"
     s.to_side = "auto"
     s.arrow = "none"
+    s.head = "triangle"
+    s.family = "serif"
+    s.bold = false
+    s.italic = false
+    s.way = null
+    s.way_for = 0
     s.selected = false
     s.name = ""
     s.markup = ""
@@ -637,11 +653,44 @@ path_d(sp: ptr) -> string {
     return out
 }
 
-// A text's box, from its words: nothing here can measure a font, so this
-// is an estimate, good enough to point at and to connect to.
+// What measures words, for the whole program, since the typeface is: lent
+// by an application that has fonts (letters.ae). Without one they are
+// guessed at by how many letters there are.
+struct Measure { width: fn }
+var g_measure: ptr = null
+
+// Measure words with width(text, size, type), type as type_of has it, which
+// answers 0 when it cannot.
+measure_with(width: @keep fn) {
+    if g_measure == null { g_measure = heap.new(Measure) }
+    m = g_measure as *Measure
+    m.width = width
+}
+
+// How wide a line of text is, or `guess` when nothing can say.
+wide(text: string, size: float, type_: string, guess: float) -> float {
+    if g_measure == null { return guess }
+    m = g_measure as *Measure
+    float w = call(m.width, text, size, type_)
+    if w <= 0.0 { return guess }
+    return w
+}
+
+// What an object's words are set in: its family, and bold and italic when
+// they are.
+type_of(sp: ptr) -> string {
+    s = sp as *Shape
+    out = s.family
+    if s.bold { out = "${out} bold" }
+    if s.italic { out = "${out} italic" }
+    return out
+}
+
+// A text's box, from its words.
 text_box(s: *Shape) {
-    s.w = s.font * 0.6 * string.length(s.text)
-    if s.w < s.font { s.w = s.font }
+    guess = s.font * 0.6 * string.length(s.text)
+    if guess < s.font { guess = s.font }
+    s.w = wide(s.text, s.font, type_of(s), guess)
     s.h = s.font * 1.25
 }
 
@@ -864,17 +913,53 @@ extent(doc: ptr) -> (float, float, float, float) {
     return x, y, w, h
 }
 
-side_ok(side: string) -> bool {
-    return side == "auto" || side == "left" || side == "right" || side == "top" || side == "bottom" || side == "center"
+// A side as it is kept: auto, center, or left, right, top or bottom and,
+// when it is not the middle of it, how far along in hundredths, from the top
+// or the left ("right 25"). "" for anything else.
+side_kept(given: string) -> string {
+    side = side_name(given)
+    if side != "auto" && side != "left" && side != "right" && side != "top" && side != "bottom" && side != "center" { return "" }
+    rest = string.trim(string.substring(given, string.length(side), string.length(given)))
+    if rest == "" { return side }
+    n, ok = geom.parse_num(rest)
+    if !ok || n < 0.0 || n > 100.0 || side == "auto" || side == "center" { return "" }
+    if n == 50.0 { return side }
+    return "${side} ${geom.num(n)}"
+}
+side_name(side: string) -> string {
+    blank = string.index_of(side, " ")
+    if blank < 0 { return string.copy(side) }
+    return string.substring(side, 0, blank)
+}
+// How far along it is, 0 to 1.
+side_part(side: string) -> float {
+    blank = string.index_of(side, " ")
+    if blank < 0 { return 0.5 }
+    n, _ok = geom.parse_num(string.trim(string.substring(side, blank + 1, string.length(side))))
+    return n / 100.0
 }
 
-// The middle of a side of the box x, y, w, h (or its centre).
-side_point(x: float, y: float, w: float, h: float, side: string) -> (float, float) {
-    if side == "left" { return x, y + h / 2.0 }
-    if side == "right" { return x + w, y + h / 2.0 }
-    if side == "top" { return x + w / 2.0, y }
-    if side == "bottom" { return x + w / 2.0, y + h }
-    return x + w / 2.0, y + h / 2.0
+// Where a connector joins a side of what is in the box x, y, w, h: on the
+// outline of a circle, an ellipse, a diamond or a triangle, otherwise on the
+// box's edge. `turned` ones go by their box.
+side_point(kind: string, turned: bool, x: float, y: float, w: float, h: float, given: string) -> (float, float) {
+    side = side_name(given)
+    part = side_part(given)
+    if side == "center" || side == "auto" { return x + w / 2.0, y + h / 2.0 }
+    // How far in from the box's edge the outline is there, as a part of it.
+    inward = 0.0
+    off = part * 2.0 - 1.0
+    if off < 0.0 { off = 0.0 - off }
+    if !turned && (kind == "circle" || kind == "ellipse") { inward = (1.0 - math.math_sqrt(1.0 - off * off)) / 2.0 }
+    if !turned && kind == "diamond" { inward = off / 2.0 }
+    if !turned && kind == "triangle" {
+        if side == "left" || side == "right" { inward = (1.0 - part) / 2.0 }
+        if side == "top" { inward = off }
+    }
+    if side == "left" { return x + w * inward, y + h * part }
+    if side == "right" { return x + w - w * inward, y + h * part }
+    if side == "top" { return x + w * part, y + h * inward }
+    return x + w * part, y + h - h * inward
 }
 
 // The side of the box x, y, w, h that the point (px, py) is nearest:
@@ -888,12 +973,19 @@ side_near(x: float, y: float, w: float, h: float, px: float, py: float) -> strin
     ay = ny
     if ay < 0.0 { ay = 0.0 - ay }
     if ax < 0.34 && ay < 0.34 { return "auto" }
+    side = "bottom"
+    along = nx
     if ax >= ay {
-        if nx < 0.0 { return "left" }
-        return "right"
-    }
-    if ny < 0.0 { return "top" }
-    return "bottom"
+        side = "right"
+        if nx < 0.0 { side = "left" }
+        along = ny
+    } else if ny < 0.0 { side = "top" }
+    // Near enough the middle is the middle; otherwise to the nearest 5.
+    if along < 0.25 && along > 0.0 - 0.25 { return side }
+    at = math.floor((along + 1.0) * 10.0 + 0.5) * 5.0
+    if at < 0.0 { at = 0.0 }
+    if at > 100.0 { at = 100.0 }
+    return side_kept("${side} ${geom.num(at)}")
 }
 
 const CLEAR: float = 16.0      // room enough between two shapes for a connector to turn in
@@ -919,8 +1011,8 @@ route(doc: ptr, sp: ptr) -> ptr {
     bround = b.kind == "circle" || b.kind == "ellipse"
     if s.route != "elbow" {
         // Each end aims at the other's: its side's middle, or its centre.
-        tx, ty = side_point(bx, by, bw, bh, s.to_side)
-        fx, fy = side_point(ax, ay, aw, ah, s.from_side)
+        tx, ty = side_point(b.kind, b.angle != 0.0, bx, by, bw, bh, s.to_side)
+        fx, fy = side_point(a.kind, a.angle != 0.0, ax, ay, aw, ah, s.from_side)
         x1 = fx
         y1 = fy
         if s.from_side == "auto" { x1, y1 = geom.box_edge(acx, acy, aw / 2.0, ah / 2.0, tx, ty, around) }
@@ -934,6 +1026,16 @@ route(doc: ptr, sp: ptr) -> ptr {
         floatarr.floatarr_set_raw(p, 3, y2)
         return p
     }
+    p = elbow(s, a, b, ax, ay, aw, ah, bx, by, bw, bh)
+    return round_what_is_between(d, s, a, b, p, ax, ay, aw, ah, bx, by, bw, bh)
+}
+
+// The plain elbow, as if nothing were in its way.
+elbow(s: *Shape, a: *Shape, b: *Shape, ax: float, ay: float, aw: float, ah: float, bx: float, by: float, bw: float, bh: float) -> ptr {
+    acx = ax + aw / 2.0
+    acy = ay + ah / 2.0
+    bcx = bx + bw / 2.0
+    bcy = by + bh / 2.0
     dx = bcx - acx
     dy = bcy - acy
     adx = dx
@@ -967,8 +1069,10 @@ route(doc: ptr, sp: ptr) -> ptr {
             if dy < 0.0 { to = "bottom" }
         }
     }
-    x1, y1 = side_point(ax, ay, aw, ah, from)
-    x2, y2 = side_point(bx, by, bw, bh, to)
+    x1, y1 = side_point(a.kind, a.angle != 0.0, ax, ay, aw, ah, from)
+    x2, y2 = side_point(b.kind, b.angle != 0.0, bx, by, bw, bh, to)
+    from = side_name(from)
+    to = side_name(to)
     out_across = from == "left" || from == "right"
     in_across = to == "left" || to == "right"
     if out_across != in_across {
@@ -1008,6 +1112,90 @@ route(doc: ptr, sp: ptr) -> ptr {
     return p
 }
 
+// Whether a shape is one an elbow goes round: something solid, that is not
+// one of its ends or in one, nor lies over one (as a panel behind them does).
+in_the_way(m: *Shape) -> bool {
+    return is_box(m.kind) || m.kind == "polygon" || m.kind == "text" || m.kind == "svg"
+}
+over(x: float, y: float, w: float, h: float, ox: float, oy: float, ow: float, oh: float) -> bool {
+    return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy
+}
+
+// The elbow p, or a way round when it would run through a shape between, or
+// through its own ends. p when there is no way round. p is freed if it is
+// not what is given back.
+round_what_is_between(d: *Doc, s: *Shape, a: *Shape, b: *Shape, p: @into ptr, ax: float, ay: float, aw: float, ah: float, bx: float, by: float, bw: float, bh: float) -> ptr {
+    w = wayround.new(d.page_w, d.page_h)
+    wayround.box(w, ax, ay, aw, ah)
+    wayround.box(w, bx, by, bw, bh)
+    n = list.list_size(d.shapes)
+    long key = 17
+    key = mixed(mixed(mixed(mixed(key, ax), ay), aw), ah)
+    key = mixed(mixed(mixed(mixed(key, bx), by), bw), bh)
+    for (i = 0; i < n; i++) {
+        m = at(d, i)
+        if m == a || m == b {
+            if m.kind == "group" { i = block_end(d, i) - 1 }
+        } else if in_the_way(m) {
+            x, y, mw, mh = leaf_bounds(m)
+            if !over(x, y, mw, mh, ax, ay, aw, ah) && !over(x, y, mw, mh, bx, by, bw, bh) {
+                wayround.box(w, x, y, mw, mh)
+                key = mixed(mixed(mixed(mixed(key, x), y), mw), mh)
+            }
+        }
+    }
+    if wayround.crosses(w, p) < 0 {
+        wayround.free(w)
+        return p
+    }
+    key = key * 31 + string.length(s.from_side) * 7 + string.length(s.to_side)
+    key = mixed(mixed(key, side_part(s.from_side)), side_part(s.to_side))
+    key = key * 31 + string.char_at(s.from_side, 0) * 257 + string.char_at(s.to_side, 0)
+    key = mixed(mixed(key, d.page_w), d.page_h)
+    // Asked for many times as it is painted: found once for how things are.
+    if s.way == null || s.way_for != key {
+        doors(w, a, ax, ay, aw, ah, s.from_side, p, true)
+        doors(w, b, bx, by, bw, bh, s.to_side, p, false)
+        found = wayround.find(w)
+        if s.way != null { floatarr.floatarr_free(s.way) }
+        s.way = found
+        // No way is remembered as well, as the elbow itself.
+        if found == null { s.way = geom.pts_copy(p) }
+        s.way_for = key
+    }
+    wayround.free(w)
+    floatarr.floatarr_free(p)
+    return geom.pts_copy(s.way)
+}
+mixed(key: long, v: float) -> long { return (key * 1000003 + ((v * 64.0) as long)) % 1000000007 }
+
+// The places an end may be joined at: the side it is told, or the middle of
+// each, the one the plain elbow p uses first.
+doors(w: ptr, m: *Shape, x: float, y: float, wide_: float, h: float, told: string, p: ptr, leaving: bool) {
+    names = "left right top bottom"
+    if told != "auto" && told != "center" { names = side_name(told) }
+    parts = string.split(names, " ")
+    k = 0
+    if !leaving { k = floatarr.floatarr_size(p) - 2 }
+    for (i = 0; i < string.string_array_size(parts); i++) {
+        side = string.string_array_get(parts, i)
+        given = side
+        if told != "auto" && told != "center" { given = told }
+        px, py = side_point(m.kind, m.angle != 0.0, x, y, wide_, h, given)
+        // Out from the box and not from the outline inside it.
+        dx = 0.0
+        dy = 0.0
+        if side == "left" { dx = 0.0 - 1.0 }
+        if side == "right" { dx = 1.0 }
+        if side == "top" { dy = 0.0 - 1.0 }
+        if side == "bottom" { dy = 1.0 }
+        less = 25.0
+        if px == floatarr.floatarr_get_raw(p, k) && py == floatarr.floatarr_get_raw(p, k + 1) { less = 0.0 }
+        if leaving { wayround.leave(w, px, py, dx, dy, less) } else { wayround.arrive(w, px, py, dx, dy, less) }
+    }
+    string.string_array_free(parts)
+}
+
 // The points a line, polyline or connector runs through, on the page
 // before any turn: a copy the caller frees.
 line_points(doc: ptr, sp: ptr) -> ptr {
@@ -1016,29 +1204,34 @@ line_points(doc: ptr, sp: ptr) -> ptr {
     return geom.pts_copy(s.pts)
 }
 
-// The arrow head at a line's or connector's start (`at_end` false) or
-// end, as three points the caller frees; null when it has none there.
-arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
+// The mark at one end of a line, polyline or connector, where it has one:
+// its points, which the caller frees, or null; and whether it is filled with
+// the line's colour, or drawn with its stroke.
+mark(doc: ptr, sp: ptr, at_end: bool) -> (ptr, bool) {
     s = sp as *Shape
     wanted = s.arrow == "both" || (at_end && s.arrow == "end") || (!at_end && s.arrow == "start")
-    if !wanted || (s.kind != "line" && s.kind != "polyline" && s.kind != "connector") { return null }
+    if !wanted || (s.kind != "line" && s.kind != "polyline" && s.kind != "connector") { return null, true }
     p = line_points(doc, sp)
     n = floatarr.floatarr_size(p) / 2
-    head = null
+    ptr head = null
+    filled = true
     size = 6.0 + s.width * 2.0
-    if n >= 2 && at_end {
-        head = geom.arrow_head(floatarr.floatarr_get_raw(p, n * 2 - 4), floatarr.floatarr_get_raw(p, n * 2 - 3),
-            floatarr.floatarr_get_raw(p, n * 2 - 2), floatarr.floatarr_get_raw(p, n * 2 - 1), size)
-    } else if n >= 2 {
-        head = geom.arrow_head(floatarr.floatarr_get_raw(p, 2), floatarr.floatarr_get_raw(p, 3),
-            floatarr.floatarr_get_raw(p, 0), floatarr.floatarr_get_raw(p, 1), size)
+    if n >= 2 {
+        k = 0
+        by = 2
+        if at_end {
+            k = n * 2 - 2
+            by = n * 2 - 4
+        }
+        head, filled = geom.end_mark(s.head, floatarr.floatarr_get_raw(p, by), floatarr.floatarr_get_raw(p, by + 1),
+            floatarr.floatarr_get_raw(p, k), floatarr.floatarr_get_raw(p, k + 1), size)
     }
     floatarr.floatarr_free(p)
-    return head
+    return head, filled
 }
 
 const LEADING: float = 1.2     // from one line of a label to the next, in font sizes
-const A_LETTER: float = 0.55   // about how wide a letter is, in font sizes
+const A_LETTER: float = 0.55   // about how wide a letter is, in font sizes, when nothing measures
 
 // How many letters are in some text: bytes that begin one.
 letters(text: string) -> int {
@@ -1050,22 +1243,25 @@ letters(text: string) -> int {
     return n
 }
 
+// How wide a line of a label is.
+line_wide(s: *Shape, text: string) -> float { return wide(text, s.font, type_of(s), letters(text) * s.font * A_LETTER) }
+
 // How wide a line of a box's label may be, clear of its outline.
 label_room(s: *Shape) -> float {
     if s.kind == "circle" || s.kind == "ellipse" { return s.w * 0.75 }
-    if s.kind == "diamond" || s.kind == "triangle" { return s.w * 0.6 }
+    if s.kind == "diamond" { return s.w * 0.6 }
+    if s.kind == "triangle" { return s.w * 0.4 }
     return s.w - 8.0
 }
 
 // A label's lines, a line end between them. A backslash and an n in the
 // text start a new one; in a box, so does a word that would not fit beside
-// those before it. (A word alone may be too wide: it is not broken.) Widths
-// are estimated, for nothing here has a font.
+// those before it. (A word alone may be too wide: it is not broken.)
 label_lines(sp: ptr) -> string {
     s = sp as *Shape
     text = string.replace_all(s.text, "\\n", "\n")
     if s.kind == "connector" { return text }
-    most = label_room(s) / (s.font * A_LETTER)
+    most = label_room(s)
     out = ""
     given = string.split(text, "\n")
     for (i = 0; i < string.string_array_size(given); i++) {
@@ -1076,7 +1272,7 @@ label_lines(sp: ptr) -> string {
             w = string.string_array_get(words, k)
             longer = w
             if k > 0 { longer = "${line} ${w}" }
-            if k > 0 && string.trim(line) != "" && letters(longer) > most {
+            if k > 0 && string.trim(line) != "" && line_wide(s, longer) > most {
                 out = "${out}${line}\n"
                 line = string.copy(w)
             } else { line = string.copy(longer) }
@@ -1086,6 +1282,144 @@ label_lines(sp: ptr) -> string {
     }
     string.string_array_free(given)
     return out
+}
+
+// How much of a box's height a label may take, clear of its outline.
+label_depth(s: *Shape) -> float {
+    if s.kind == "circle" || s.kind == "ellipse" { return s.h * 0.66 }
+    if s.kind == "diamond" || s.kind == "triangle" { return s.h * 0.4 }
+    return s.h - 6.0
+}
+
+// How tall a label is, in its box as wide as it is now.
+label_high(s: *Shape) -> float {
+    lines = string.split(label_lines(s), "\n")
+    n = string.string_array_size(lines)
+    string.string_array_free(lines)
+    return n * s.font * LEADING
+}
+
+// Give a box another size about its middle.
+widen(s: *Shape, w: float, h: float) -> bool {
+    s.x = s.x - (w - s.w) / 2.0
+    s.y = s.y - (h - s.h) / 2.0
+    s.w = w
+    s.h = h
+    return true
+}
+
+// Make a box big enough for its label, about its middle: as wide as the
+// longest word, then as tall as its lines come to. One that is big enough
+// stays as it is, and none is made smaller. One with a single size keeps
+// its shape. It stops at the largest a box may be.
+fit(doc: ptr, id: int) {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null || !is_box(s.kind) || string.trim(s.text) == "" { return }
+    longest = 0.0
+    given = string.split(string.replace_all(s.text, "\\n", " "), " ")
+    for (i = 0; i < string.string_array_size(given); i++) {
+        this = line_wide(s, string.string_array_get(given, i))
+        if this > longest { longest = this }
+    }
+    string.string_array_free(given)
+    grown = false
+    if !is_sized(s.kind) {
+        w = longest + 8.0
+        if s.kind == "ellipse" { w = longest / 0.75 }
+        if w > s.w && w <= MAX_SPAN { grown = widen(s, w, s.h) }
+        need = label_high(s)
+        h = need + 6.0
+        if s.kind == "ellipse" { h = need / 0.66 }
+        if h > s.h && h <= MAX_SPAN { grown = widen(s, s.w, h) }
+    }
+    // One with one size gets wider as it gets taller, and so may take fewer
+    // lines: it is grown a little at a time.
+    while is_sized(s.kind) && (label_room(s) < longest || label_depth(s) < label_high(s)) && s.w * 1.02 <= MAX_SIZE * 1.0 && s.h * 1.02 <= MAX_SIZE * 1.0 {
+        grown = widen(s, s.w * 1.02, s.h * 1.02)
+    }
+    if grown { touch(d) }
+}
+
+yes_no(v: bool) -> string {
+    if v { return "yes" }
+    return "no"
+}
+
+// ---- an object's look, given to others --------------------------------------
+// The properties a look is, those an object has: a line each, its name and
+// its value; and first the sort of thing it is, for a line's colours do not
+// suit a box, nor a box's a text.
+const LOOK = "fill gradient stroke width dash opacity font family bold italic rx arrow head route"
+
+sort_of(kind: string) -> string {
+    if kind == "text" { return "text" }
+    if kind == "line" || kind == "polyline" || kind == "path" || kind == "connector" { return "line" }
+    return "solid"
+}
+
+look_of(doc: ptr, id: int) -> string {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null || s.kind == "group" { return "" }
+    out = sort_of(s.kind)
+    names = string.split(LOOK, " ")
+    for (i = 0; i < string.string_array_size(names); i++) {
+        name = string.string_array_get(names, i)
+        v, known = get_prop(doc, id, name)
+        if known && has_look(s, name) { out = "${out}\n${name} ${v}" }
+    }
+    string.string_array_free(names)
+    return out
+}
+has_look(s: *Shape, name: string) -> bool {
+    if name == "font" || name == "family" || name == "bold" || name == "italic" { return takes_text(s.kind) }
+    if name == "rx" { return s.kind == "rect" || s.kind == "square" }
+    if name == "arrow" || name == "head" { return s.kind == "line" || s.kind == "polyline" || s.kind == "connector" }
+    if name == "route" { return s.kind == "connector" }
+    if name == "gradient" { return sort_of(s.kind) == "solid" && s.kind != "svg" }
+    if s.kind == "svg" { return name == "opacity" }
+    return true
+}
+
+// Give an object a look, as much of it as it can take: a group's members
+// each.
+wear(doc: ptr, id: int, look: string) {
+    d = doc as *Doc
+    i = index_of(d, id)
+    if i < 0 || look == "" { return }
+    s = at(d, i)
+    if s.kind == "group" {
+        ids = intarr.intarr_new_raw(block_end(d, i) - i - 1)
+        for (k = 0; k < intarr.intarr_size(ids); k++) { intarr.intarr_set_raw(ids, k, at(d, i + 1 + k).id) }
+        for (k = 0; k < intarr.intarr_size(ids); k++) {
+            if find(d, intarr.intarr_get_raw(ids, k)).kind != "group" { wear(doc, intarr.intarr_get_raw(ids, k), look) }
+        }
+        intarr.intarr_free(ids)
+        return
+    }
+    lines = string.split(look, "\n")
+    alike = string.string_array_get(lines, 0) == sort_of(s.kind)
+    for (k = 1; k < string.string_array_size(lines); k++) {
+        line = string.string_array_get(lines, k)
+        name = word(line, 0)
+        paint_ = name == "fill" || name == "stroke" || name == "width" || name == "dash" || name == "gradient"
+        if has_look(s, name) && (alike || !paint_) {
+            v = string.substring(line, string.length(name) + 1, string.length(line))
+            if (name == "gradient" || name == "dash") && v == "" { v = "none" }
+            _no, _known = give(doc, id, name, v)
+        }
+    }
+    string.string_array_free(lines)
+}
+
+// Set a property as a person or a script does: as set_prop, and a box whose
+// words or letters are changed is made big enough for them. (A file's boxes
+// are the size it says.)
+give(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
+    why, known = set_prop(doc, id, prop, value)
+    if why == "" && (prop == "text" || prop == "font" || prop == "family" || prop == "bold" || prop == "italic") { fit(doc, id) }
+    return why, known
 }
 
 // The colour a label is in: over a box, whichever ink is read better there;
@@ -1119,14 +1453,18 @@ label_at(doc: ptr, sp: ptr) -> (float, float) {
     // As wide as its longest line, and as tall as they all are.
     lines = string.split(label_lines(sp), "\n")
     rows = string.string_array_size(lines)
-    longest = 0
-    for (i = 0; i < rows; i++) { if letters(string.string_array_get(lines, i)) > longest { longest = letters(string.string_array_get(lines, i)) } }
+    longest = 0.0
+    for (i = 0; i < rows; i++) {
+        one = string.string_array_get(lines, i)
+        this = wide(one, s.font, type_of(s), letters(one) * s.font * 0.6)
+        if this > longest { longest = this }
+    }
     string.string_array_free(lines)
     across = x2 - x1
     if across < 0.0 { across = 0.0 - across }
     down = y2 - y1
     if down < 0.0 { down = 0.0 - down }
-    if down > across { return (x1 + x2) / 2.0 + s.font * 0.3 * longest + 6.0, (y1 + y2) / 2.0 }
+    if down > across { return (x1 + x2) / 2.0 + longest / 2.0 + 6.0, (y1 + y2) / 2.0 }
     return (x1 + x2) / 2.0, (y1 + y2) / 2.0 - s.font * (0.6 + (rows - 1) * LEADING / 2.0)
 }
 
@@ -1423,7 +1761,7 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, rx, arrow, route, from-side, to-side, angle, name" }
+prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name" }
 
 // Whether text can be an object's name: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
@@ -1594,6 +1932,18 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         if n < 4.0 || n > 200.0 { return "the font size must be 4..200", true }
         s.font = n
         if s.kind == "text" { text_box(s) }
+    } else if prop == "family" {
+        v = string.to_lower(value)
+        if v != "serif" && v != "sans" && v != "mono" { return "the families are serif, sans and mono", false }
+        if !takes_text(s.kind) { return "a ${s.kind} has no text", true }
+        s.family = string.copy(v)
+        if s.kind == "text" { text_box(s) }
+    } else if prop == "bold" || prop == "italic" {
+        v = string.to_lower(value)
+        if v != "yes" && v != "no" { return "${prop} takes yes or no", false }
+        if !takes_text(s.kind) { return "a ${s.kind} has no text", true }
+        if prop == "bold" { s.bold = v == "yes" } else { s.italic = v == "yes" }
+        if s.kind == "text" { text_box(s) }
     } else if prop == "rx" {
         if !numeric { return "rx takes a number", false }
         if s.kind != "rect" && s.kind != "square" { return "only a rect or square has rounded corners", true }
@@ -1604,14 +1954,19 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         if v != "none" && v != "start" && v != "end" && v != "both" { return "the arrows are none, start, end and both", false }
         if s.kind != "line" && s.kind != "polyline" && s.kind != "connector" { return "only a line, polyline or connector has arrows", true }
         s.arrow = string.copy(v)
+    } else if prop == "head" {
+        v = string.to_lower(value)
+        if v != "triangle" && v != "open" && v != "diamond" && v != "circle" && v != "bar" { return "the heads are triangle, open, diamond, circle and bar", false }
+        if s.kind != "line" && s.kind != "polyline" && s.kind != "connector" { return "only a line, polyline or connector has a head", true }
+        s.head = string.copy(v)
     } else if prop == "route" {
         v = string.to_lower(value)
         if v != "straight" && v != "elbow" { return "the routes are straight and elbow", false }
         if s.kind != "connector" { return "only a connector has a route", true }
         s.route = string.copy(v)
     } else if prop == "from-side" || prop == "to-side" {
-        v = string.to_lower(value)
-        if !side_ok(v) { return "the sides are auto, left, right, top, bottom and center", false }
+        v = side_kept(string.trim(string.to_lower(value)))
+        if v == "" { return "the sides are auto, left, right, top, bottom and center", false }
         if s.kind != "connector" { return "only a connector leaves and arrives by a side", true }
         if prop == "from-side" { s.from_side = string.copy(v) } else { s.to_side = string.copy(v) }
     } else if prop == "angle" {
@@ -1661,6 +2016,10 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "font" { return geom.num(s.font), true }
     if prop == "rx" { return geom.num(s.rx), true }
     if prop == "arrow" { return s.arrow, true }
+    if prop == "head" { return s.head, true }
+    if prop == "family" { return s.family, true }
+    if prop == "bold" { return yes_no(s.bold), true }
+    if prop == "italic" { return yes_no(s.italic), true }
     if prop == "route" { return s.route, true }
     if prop == "from-side" { return s.from_side, true }
     if prop == "to-side" { return s.to_side, true }
@@ -1862,7 +2221,7 @@ reattach(doc: ptr, id: int, at_end: bool, to: int, side: string) -> string {
     if s == null || s.kind != "connector" { return "no connector ${id_text(id)}" }
     if t == null { return "no ${id_text(to)}" }
     if t.kind == "connector" { return "a connector cannot join a connector" }
-    if !side_ok(side) { return "the sides are auto, left, right, top, bottom and center" }
+    if side_kept(side) == "" { return "the sides are auto, left, right, top, bottom and center" }
     other = s.from
     if !at_end { other = s.to }
     if other == to { return "a connector joins two different shapes" }
@@ -2095,6 +2454,12 @@ copy_shape(s: *Shape) -> *Shape {
     c.from_side = s.from_side
     c.to_side = s.to_side
     c.arrow = s.arrow
+    c.head = s.head
+    c.family = s.family
+    c.bold = s.bold
+    c.italic = s.italic
+    c.way = null
+    c.way_for = 0
     c.selected = s.selected
     c.name = s.name
     c.markup = s.markup
@@ -2728,6 +3093,8 @@ shape_obj(d: *Doc, s: *Shape) -> string {
     if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }
     if s.kind == "connector" && (s.from_side != "auto" || s.to_side != "auto") { out = "${out},\"fromSide\":\"${s.from_side}\",\"toSide\":\"${s.to_side}\"" }
     if s.kind == "line" || s.kind == "polyline" || s.kind == "connector" { out = "${out},\"arrow\":\"${s.arrow}\"" }
+    if type_of(s) != "serif" { out = "${out},\"type\":\"${type_of(s)}\"" }
+    if s.head != "triangle" { out = "${out},\"head\":\"${s.head}\"" }
     if s.selected { out = "${out},\"selected\":true" }
     return "${out}}"
 }

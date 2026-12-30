@@ -113,7 +113,7 @@ one(d: ptr, words: string, off: float) -> (string, string) {
         intarr.intarr_free(ids)
         s = doc.shape(d, id)
         if doc.is_box(doc.s_kind(s)) && doc.s_text(s) == "" {
-            no, _known = doc.set_prop(d, id, "text", words)
+            no, _known = doc.give(d, id, "text", words)
             return no, "Pasted as its label."
         }
     }
@@ -136,8 +136,6 @@ several(d: ptr, raw: ptr, n: int) -> (string, string, string) {
     }
     ids = intarr.intarr_new_raw(n)
     deeps = intarr.intarr_new_raw(n)
-    across = ((doc.page_w(d) - MARGIN * 2.0 + BESIDE) / (BOX_W + BESIDE)) as int
-    if across < 1 { across = 1 }
     why = ""
     k = 0
     joined = 0
@@ -146,7 +144,7 @@ several(d: ptr, raw: ptr, n: int) -> (string, string, string) {
         if words != "" {
             id, no = doc.add_box(d, "rect", MARGIN, MARGIN, BOX_W, BOX_H)
             why = no
-            if why == "" { why, _known = doc.set_prop(d, id, "text", words) }
+            if why == "" { why, _known = doc.give(d, id, "text", words) }
             intarr.intarr_set_raw(ids, k, id)
             intarr.intarr_set_raw(deeps, k, deep)
             // Under the nearest line above that is less far in.
@@ -165,10 +163,28 @@ several(d: ptr, raw: ptr, n: int) -> (string, string, string) {
         if why != "" { why = layout.tree(d, ids, true, true) }
     }
     if why == "" && joined == 0 {
+        // In rows, each as tall as its tallest, and columns, each as wide as
+        // the widest box there is.
         one = intarr.intarr_new_raw(1)
+        widest = BOX_W
         for (i = 0; i < n; i++) {
-            intarr.intarr_set_raw(one, 0, intarr.intarr_get_raw(ids, i))
-            doc.slide(d, one, (i % across) * (BOX_W + BESIDE), (i / across) * (BOX_H + BESIDE))
+            w = doc.s_w(doc.shape(d, intarr.intarr_get_raw(ids, i)))
+            if w > widest { widest = w }
+        }
+        across = ((doc.page_w(d) - MARGIN * 2.0 + BESIDE) / (widest + BESIDE)) as int
+        if across < 1 { across = 1 }
+        y = MARGIN
+        tallest = 0.0
+        for (i = 0; i < n; i++) {
+            if i > 0 && i % across == 0 {
+                y = y + tallest + BESIDE
+                tallest = 0.0
+            }
+            id = intarr.intarr_get_raw(ids, i)
+            bx, by, _bw, bh = doc.bounds(d, id)
+            if bh > tallest { tallest = bh }
+            intarr.intarr_set_raw(one, 0, id)
+            doc.slide(d, one, MARGIN + (i % across) * (widest + BESIDE) - bx, y - by)
         }
         intarr.intarr_free(one)
     }

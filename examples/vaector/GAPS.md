@@ -11,26 +11,36 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Not verified
 
+- [ ] **All since b3c6a72 on Windows and macOS** (2026-12-30): laying out a tree,
+  labels and names written in place, Export as PNG and a name given it with no
+  ending, pasting text and copied files, the new scripts, and above all what
+  rests on each system's own fonts: how wide words measure, boxes growing for
+  them, typefaces, and a made italic. Built and checked on Linux.
+- [ ] **The window's layout on Windows and macOS.** Round 10 (b3c6a72,
+  2026-12-29) found the canvas squeezed to 200 on Windows and not taking what
+  a bigger window gives on macOS, since the layout began to follow the window:
+  the panel's width was read off a divider not yet in its place. Changed
+  since, and not run there. To look at again with it, on macOS: the Objects
+  tab's label blank, a form's fields cut off at its right edge and its first
+  value not showing, and the colour buttons cut off at the right; and on
+  Windows, a window set for touch 15 too short for its status line.
 - [ ] **Writing a label, or a name in the table, with an on-screen keyboard** (the Chromebook): that
   it comes up with the field, and does not cover it low on the page; and on
   Windows and macOS that the field has the keyboard after a real double click
   and from the Edit menu. On Linux real clicks and keys do.
-- [ ] **`rexx mcp` with a real MCP client**, and it and `picture` on Windows
-  and macOS. Checked here with a client written for the test.
-- [ ] **A script's form, and the Scripts menu, on Windows and macOS**, and
-  whether the samples are found there.
+- [ ] **`rexx mcp` with an agent's own program**, Claude Desktop or the like.
+  The official MCP Python SDK's client (2.4.1) works it on Linux: all three
+  tools, a script's error and an unknown tool (2026-12-29).
+- [ ] **A script's form on macOS**, with the layout mended. The Scripts menu and
+  its samples, and the form, are fine on Windows (round 10).
 - [ ] **The buttons beside a properties field, on Windows and macOS, and under
   a finger:** that they stay while pressed, and a touch keyboard coming up
   with them.
 - [ ] **Snapping on Windows and macOS:** Command held on macOS (Ctrl
   elsewhere) letting go of it.
-- [ ] **Cut, copy and paste on Windows and macOS:** the keys on the canvas
-  (Command on macOS), a text field keeping its own, and SVG text to and
-  from another program.
-- [ ] **The layout following the window, on Windows and macOS.** Built and
-  checked on Linux. It rests on aether-ui's `on_layout` for a split view
-  and its panes, and on `vg_px` scenes taking a new size; the window test
-  asks the same six things there.
+- [ ] **Cut, copy and paste on macOS, by hand**, with Command. Seen on Windows
+  (round 10): the canvas's keys, the system's clipboard, and a text field
+  keeping its own.
 - [ ] **The window test on macOS, whole.** Round 9 failed one check of 130
   there, three runs of three: it read the icon strip's size for touch
   before AppKit had laid it out. It waits for it now; not re-run.
@@ -50,24 +60,22 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 ## Drawing
 
 - [ ] Filters other than a blur, in SVG kept whole: AeVG paints none of them.
-- [ ] A label taller than its box spills over it: it wraps to the width, and
-  the box does not grow. Where it wraps is by estimated widths.
-- [ ] A text's true box. The drawing estimates it, so selection frames and
-  connectors to text are approximate. `doc.ae` has no font metrics; the
-  window could measure with AeVG and hand the size in.
 
 - [ ] Gradients of more than two colours, and round ones. (Those in an
   opened SVG are kept whole.)
 - [ ] A hand-drawn line smoothed into curves; today it is a polyline.
 - [ ] A path's points added and taken away; today they are only moved.
-- [ ] Font family, weight and slant. Stroke caps and joins, and fill
-  rules. All are dropped, without a note, from shapes read as editable.
+- [ ] Faces by name; there are three families. Words of more than one face in
+  one object.
+- [ ] Stroke caps and joins, and fill rules. Dropped, without a note, from
+  shapes read as editable.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects
   kept whole.
 - [ ] Text on a path (left out on opening, and said).
-- [ ] Arrow heads of more than one style.
-- [ ] Connectors joined at any point along a side, and to a turned
-  object's outline, not its box.
+- [ ] Connectors to a turned object's outline, not its box.
+- [ ] Connectors that keep off each other: two that take the same way lie one
+  over the other, and must be parted by their sides.
+- [ ] A different mark at each end, and hollow ones.
 
 ## Editing
 
@@ -116,6 +124,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Rexx
 
+- [ ] MCP over HTTP, for an agent that takes only a web address: on this
+  computer first, with a token and web pages kept out; from elsewhere it wants
+  HTTPS and signing in. `rexx mcp` is stdio. Not wanted yet (Paul, 2026-12-29).
+- [ ] Accented letters in `ring.rexx`: the engine's SUBSTR refuses them.
 - [ ] The view from a script: zoom, pan, fit. They are the window's alone.
 - [ ] Open, Save as and Export from a script. By design the file is the
   application's and a script is handed text (`SVG()`); listed so that the
@@ -127,6 +139,13 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Serif, sans and mono, bold and italic; an object's look copied to others
+- [x] A box label's letter size kept in the file: it came back as 14, and is had back from files saved before
+- [x] Elbow connectors that go round what is between, ends anywhere along a side, and five marks to end in
+- [x] Words measured in the face they are drawn in: a text's box, where a label wraps, a box that grows for its label, and the SVG file asking for the same face
+- [x] A turned text put back in its place when its file is opened
+- [x] Turned text and labels, turned in the window and in pictures: they had stayed upright there, turned only in the SVG file
+- [x] On Windows: the clipboard from the canvas, the Scripts menu's samples, `picture` and `rexx mcp` (round 10)
 - [x] A tree from an indented list by one command, `outline`, for scripts and agents
 - [x] Plain text pasted: a line, a list, or an indented list as a joined tree; and copied files
 - [x] Export as PNG: the page or the selection, on white or on nothing

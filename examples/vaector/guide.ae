@@ -35,19 +35,25 @@ COMMANDS
   add svg X Y W H VX VY VW VH MARKUP    SVG kept as it is
   connect SHAPE SHAPE [straight|elbow]    from the first to the second, with an
                                    arrow there; elbow joins one shape above
-                                   another bottom to top, as an org chart does
+                                   another bottom to top, as an org chart does, and goes
+                                   round what is between
   move SHAPE X Y (its centre) | nudge SHAPE DX DY
   resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
+  like SHAPE SHAPE ...             the others made to look like the first
+  fit SHAPE ...                    grown, if it must be, to hold its words
   point SHAPE N [X Y] | point SHAPE N delete | point SHAPE add X Y
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
-                                   opacity text font rx angle name; for a line
-                                   or connector arrow (none start end both);
+                                   opacity text font (its size) family (serif
+                                   sans mono) bold italic (yes no) rx angle name; for a line
+                                   or connector arrow (none start end both)
+                                   and head (triangle open diamond circle bar);
                                    for a connector route (straight elbow)
                                    from-side to-side (auto left right top
-                                   bottom center)
+                                   bottom center; right 25 is a quarter down it)
                                    text is a label on a box or connector. In a
-                                   box it wraps to the width; \\n in it starts
+                                   box it wraps to the width, and the box grows
+                                   if its words need it; \\n in it starts
                                    a new line: 'set 3 text Ann\\nDirector'
   get SHAPE [PROPERTY]             also kind x y w h bounds parent from to
   delete SHAPE | duplicate SHAPE [DX DY]
@@ -88,8 +94,10 @@ THIS REXX
   PROCEDURE, PARSE, SELECT, DO, internal routines and CALL are there; so are
   MATH_SIN MATH_COS MATH_ROUND(x, 2) MIN MAX WORD WORDS SUBSTR LENGTH
   INDEX(text, wanted) ARRAY_LENGTH(list) D2X X2D.
-  A clause is one line: a comma at its end does not carry it on. Build a long
-  text up: t = 'Ann\\n', then t = t || ' Bob\\n', then 'outline' t.
+  A comma at a line's end carries the clause on to the next line:
+    'outline Ann\\n' || ,
+            ' Bob\\n' || ,
+            ' Cy'
   There are no hexadecimal strings ('0A'X): a line end in a label is \\n.
   RESULT and variables are gone when a script ends; ids and names stay.
   Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it

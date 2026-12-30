@@ -394,6 +394,9 @@ Supported now:
   innermost LEAVE/ITERATE, with existing loop variables restored as in RexxJS.
 - REQUIRE with a quoted reference and optional literal AS prefix, dispatched
   to an explicitly mounted resolver (none of the examples mounts one).
+- a comma that ends its line carries the clause on to the next, as in classic
+  Rexx; between arguments, or in `[...]` and `{...}`, it parts them still, and
+  `,,` carries on after it. RexxJS does not (a known difference)
 - SAY, ADDRESS and quoted commands (combined ADDRESS clauses take quoted and
   variable-led commands), integer EXIT, clause separators, comments, CRLF and
   doubled quotes. Keywords/functions ignore case; variables retain it.
@@ -458,17 +461,17 @@ commit in `REXXJS_GREEN` and here. Boundary cases that are unsupported are
 not counted as passing parity; [the reference report](docs/reference-update.md)
 lists the concrete gaps.
 
-**Totals.** On the supported core compiler, `make test` runs 591 native
+**Totals.** On the supported core compiler, `make test` runs 597 native
 std.spec cases in `make spec` (including 28 in each binary variant, 23 cron,
-20 logging, 16 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
+20 logging, 17 trace and 9 PORT_FOR specs) and 45 containment specs, ctypes protocol
 checks, twelve Python session/console tests, both C examples (commands;
 logging with a host clock) and the Python host harness. `make parity`
 compares 651 programs, including host-call arguments/results and 42 pipe cases, with RexxJS
 `30fce5c`. The dated standalone/vendor audit records the same results; its
 additional 28 boundary probes match 16 and remain separate from strict parity.
-Thirty-nine documented differences are pinned in
+Forty-two documented differences are pinned in
 [known_differences.json](tests/known_differences.json) and asserted
-separately, not counted as parity: thirty-three compatibility differences, most of
+separately, not counted as parity: thirty-six compatibility differences, most of
 them suspected RexxJS bugs listed in
 [rexxjs-suggestions.md](docs/rexxjs-suggestions.md), and six RexxAE
 extensions (`kind` `rexxae_extension`), which RexxJS sends to the default
@@ -483,15 +486,15 @@ prebuilt runtime. On 0.1039.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run elsewhere, where 0.1034.0
 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 227 specs (68 for the drawing
-and its commands, 43 for the pointer, 26 for pictures, settings, the view,
-properties and the Objects table's rows, 36 for SVG, 17 for the painted
+**Examples.** `make remote-test` runs Vaector's 254 specs (77 for the drawing
+and its commands, 44 for the pointer, 28 for pictures, settings, the view,
+properties and the Objects table's rows, 40 for SVG, 21 for the painted
 pixels, 9 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
-shapes), 22 remote
-session and protocol specs, 9 for MCP, and 79 process checks with Vaector headless;
+shapes, 7 for ways round), 22 remote
+session and protocol specs, 9 for MCP, and 80 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 220 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 226 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar

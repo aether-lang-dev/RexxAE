@@ -4,7 +4,7 @@ import std.floatarr
 import std.math
 import std.string
 
-exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, pts_new, pts_copy, simplify,
+exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, end_mark, pts_new, pts_copy, simplify,
     pts_text, colour_ok, norm_angle, bearing, rgb, step, light, ink_over, DARK_INK, LIGHT_INK)
 
 // A #rrggbb colour (or #rgb, or #rrggbbaa without its last two) as its red,
@@ -186,6 +186,58 @@ box_edge(cx: float, cy: float, hw: float, hh: float, tx: float, ty: float, round
     k = 0.0
     if ax * hh >= ay * hw { k = hw / ax } else { k = hh / ay }
     return cx + dx * k, cy + dy * k
+}
+
+// The mark at (x, y), the end of a line that comes from (px, py), as points,
+// and whether it is filled (otherwise it is drawn with the line's stroke):
+// a triangle, an open arrow, a diamond, a circle or a bar across. The caller
+// frees the points; null for a line of no length.
+end_mark(kind: string, px: float, py: float, x: float, y: float, size: float) -> (ptr, bool) {
+    dx = x - px
+    dy = y - py
+    long_ = math.math_sqrt(dx * dx + dy * dy)
+    if long_ < 0.001 { return null, true }
+    ux = dx / long_
+    uy = dy / long_
+    if kind == "circle" {
+        p = pts_new(32)
+        r = size * 0.5
+        for (i = 0; i < 16; i++) {
+            a = i * 3.14159265358979 / 8.0
+            floatarr.floatarr_set_raw(p, i * 2, x - ux * r + r * math.math_cos(a))
+            floatarr.floatarr_set_raw(p, i * 2 + 1, y - uy * r + r * math.math_sin(a))
+        }
+        return p, true
+    }
+    if kind == "diamond" {
+        p = pts_new(8)
+        s = size * 0.75
+        mark_at(p, 0, x, y, ux, uy, 0.0, 0.0)
+        mark_at(p, 1, x, y, ux, uy, s, s * 0.6)
+        mark_at(p, 2, x, y, ux, uy, s * 2.0, 0.0)
+        mark_at(p, 3, x, y, ux, uy, s, 0.0 - s * 0.6)
+        return p, true
+    }
+    if kind == "open" {
+        p = pts_new(6)
+        mark_at(p, 0, x, y, ux, uy, size, size * 0.55)
+        mark_at(p, 1, x, y, ux, uy, 0.0, 0.0)
+        mark_at(p, 2, x, y, ux, uy, size, 0.0 - size * 0.55)
+        return p, false
+    }
+    if kind == "bar" {
+        p = pts_new(4)
+        mark_at(p, 0, x, y, ux, uy, size * 0.4, size * 0.6)
+        mark_at(p, 1, x, y, ux, uy, size * 0.4, 0.0 - size * 0.6)
+        return p, false
+    }
+    return arrow_head(px, py, x, y, size), true
+}
+
+// Point k of a mark: `back` along its line from the tip and `off` to a side.
+mark_at(p: ptr, k: int, x: float, y: float, ux: float, uy: float, back: float, off: float) {
+    floatarr.floatarr_set_raw(p, k * 2, x - ux * back - uy * off)
+    floatarr.floatarr_set_raw(p, k * 2 + 1, y - uy * back + ux * off)
 }
 
 // The three corners of an arrow head whose tip is (x2, y2), on a line

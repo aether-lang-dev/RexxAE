@@ -54,6 +54,7 @@ import examples.vaector.edit
 import examples.vaector.geom
 import examples.vaector.icons
 import examples.vaector.jot
+import examples.vaector.letters
 import examples.vaector.menus
 import examples.vaector.outline
 import examples.vaector.paint
@@ -1406,6 +1407,7 @@ perform(app: *App, cmd: string) {
     else if cmd == "front" || cmd == "forward" || cmd == "backward" || cmd == "back" { why = edit.order(d, cmd) }
     else if cmd == "group" { why = edit.group(d) }
     else if cmd == "ungroup" { why = edit.ungroup(d) }
+    else if cmd == "fit-words" { why = edit.fit(d) }
     else if cmd == "turn" { why = edit.turn(d, 15.0) }
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
     else if string.starts_with(cmd, "layout:") == 1 { why = edit.layout_tree(d, cmd == "layout:across") }
@@ -1867,6 +1869,7 @@ main() {
     app = heap.new(App)
     app.drawing = doc.new()
     app.camera = photo.new()
+    doc.measure_with(letters.width)
     doc.set_painter(app.drawing) callback |what: string, width: int| {
         png, why = photo.take(app.camera, app.drawing, what, width)
         doc.set_fault(app.drawing, why)

@@ -21,7 +21,7 @@ items(menu: string) -> string {
     if menu == "File" { return "open place save save-as export export-png" }
     if menu == "Edit" { return "undo redo - cut copy paste - delete duplicate - label select-all" }
     if menu == "Arrange" {
-        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - turn"
+        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn"
     }
     if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
@@ -124,6 +124,7 @@ label(cmd: string) -> string {
     if cmd == "spread:vertical" { return "Spread down" }
     if cmd == "layout:down" { return "Lay out as a tree" }
     if cmd == "layout:across" { return "Lay out as a tree, across" }
+    if cmd == "fit-words" { return "Make room for its words" }
     if cmd == "turn" { return "Turn 15 degrees" }
     if cmd == "properties" { return "Properties" }
     if cmd == "ids" { return "Show numbers" }

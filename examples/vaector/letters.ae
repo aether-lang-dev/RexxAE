@@ -1,0 +1,17 @@
+// How wide words are, in the typeface Vaector draws in: the outlines of the
+// face the system answers `serif` with, which is what AeVG draws text in
+// when no family is named. The application lends `width` to the drawing
+// (doc.measure_with), which has no fonts of its own. It opens no window.
+import vg
+
+exports(face, width)
+
+// The face, or null on a machine where none can be read.
+face() -> ptr { return vg.text_face("serif", 0, 0, 0) }
+
+// How wide a line of text is at a size, 0 when it cannot be told.
+width(text: string, size: float) -> float {
+    f = face()
+    if f == null { return 0.0 }
+    return vg.text_paths_width_in(f, text, size)
+}

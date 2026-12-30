@@ -38,6 +38,7 @@ COMMANDS
                                    another bottom to top, as an org chart does
   move SHAPE X Y (its centre) | nudge SHAPE DX DY
   resize SHAPE SIZE | resize SHAPE W H | rotate SHAPE DEGREES
+  fit SHAPE ...                    grown, if it must be, to hold its words
   point SHAPE N [X Y] | point SHAPE N delete | point SHAPE add X Y
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
@@ -47,7 +48,8 @@ COMMANDS
                                    from-side to-side (auto left right top
                                    bottom center)
                                    text is a label on a box or connector. In a
-                                   box it wraps to the width; \\n in it starts
+                                   box it wraps to the width, and the box grows
+                                   if its words need it; \\n in it starts
                                    a new line: 'set 3 text Ann\\nDirector'
   get SHAPE [PROPERTY]             also kind x y w h bounds parent from to
   delete SHAPE | duplicate SHAPE [DX DY]

@@ -44,7 +44,7 @@ the status line names the cell the pointer is over.
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
 copy, paste, delete, duplicate, select all; the back-to-front order, grouping, aligning,
-spreading, laying out as a tree, turning; properties, numbers on or off, zoom, and the settings.
+spreading, laying out as a tree, making room for words, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
 
@@ -314,7 +314,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'rotate shape-3 45'` | Turned to that many degrees clockwise about its centre. |
 | `'point shape-3 2'`, `'point shape-3 2 100 20'` | A line's, polyline's, polygon's or path's second point: `RESULT` is `X Y`, or with X Y it is moved there. A path's curve control points count. |
 | `'point 3 add 60 60'`, `'point 3 insert 2 30 0'`, `'point 3 1 delete'` | A point appended, put in before the second, or taken away (a line with a third point becomes a polyline; a path's points are only moved). |
-| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words; a box's label is dark or white, whichever is read better on its fill, and wraps to the box's width; `\n` in it starts a new line), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
+| `'set shape-3 fill #ff8800'` | A property set: `fill` and `stroke` (`none`, `#rgb`, `#rrggbb` or a colour name), `gradient` (`none`, or the colour the fill fades to and the angle it runs at, in degrees clockwise from left-to-right: `white 90` fades downwards, as a colour alone does; not for text or a connector), `width`, `dash` (`none`, or up to 8 lengths of dash and gap in turn, such as `6 3`), `opacity` (0..1), `text` (a label on a box or connector, a text's words; a box's label is dark or white, whichever is read better on its fill, and wraps to the box's width; writing one, or giving it bigger letters, makes the box grow to hold it, about its middle and never smaller; `\n` in it starts a new line), `font`, `rx` (rounded corners), `arrow` (`none start end both`), `route` (`straight elbow`), `from-side` and `to-side` (a connector's: `auto left right top bottom center`), `angle`, `name` (the object's id; `'set shape-3 name'` takes it away). |
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
@@ -324,6 +324,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'group 1 2 4'`, `'ungroup 5'` | A group of objects (`RESULT` is its id); dissolved again. Groups nest. |
 | `'align left 1 2 3'` | `left right top bottom center middle`, to the box around them. |
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
+| `'fit 1 2'` | Grown, if they must be, to hold their labels. Setting `text` or `font` does this by itself; a box resized smaller afterwards, or opened from a file, keeps its size. |
 | `'outline Ann\n Bob\n  Cy\n Di'` | A box a line, joined to the line it is indented under and laid out as a tree, below what is there. `RESULT` is the boxes' ids, in the lines' order. |
 | `'layout tree'` | Sets everything joined by connectors out as a tree, each shape over the middle of those below it; `layout tree across` runs it left to right. With one shape after it, that and all below it; with several, those. The page grows if it must. |
 | `'select 1 3'`, `'select all'`, `'select none'`, `'selection'` | The window's selection, set and read. |
@@ -483,9 +484,9 @@ caps and joins, fill rules and fonts are not kept on shapes that
 are edited, without a note, and `<style>` sheets apply only inside objects
 kept whole. An `<image>` is painted when its picture is inside it (a
 `data:` href) or in a file at its path; one whose picture is not found
-shows nothing, and is still placed, selected by its box and saved. A text's box is estimated, since the
-drawing cannot measure a font, and a text's own words come before its
-`<tspan>`s'.
+shows nothing, and is still placed, selected by its box and saved. A text's box is as wide as
+its words in the face they are drawn in (estimated where that cannot be read),
+and a text's own words come before its `<tspan>`s'.
 
 ## The plain text file
 
@@ -575,6 +576,7 @@ no backend files or flags.
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
 | [layout.ae](layout.ae), [jot.ae](jot.ae) | Joined shapes laid out as a tree; pasted text made into shapes. |
+| [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

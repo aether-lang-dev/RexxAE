@@ -261,7 +261,7 @@ change(d: ptr, id: int, key: string, typed: string) -> string {
     } else {
         // A label keeps its spaces; everything else is one trimmed word.
         if key == "text" { given = typed }
-        no, _understood = doc.set_prop(d, id, key, given)
+        no, _understood = doc.give(d, id, key, given)
         why = no
     }
     return why

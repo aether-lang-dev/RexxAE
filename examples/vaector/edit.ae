@@ -6,7 +6,7 @@ import std.intarr
 import examples.vaector.doc
 import examples.vaector.layout
 
-exports(layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(fit, layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
@@ -161,9 +161,21 @@ write(d: ptr, id: int, key: string, words: string) -> string {
     was, _known = doc.get_prop(d, id, key)
     if was == words { return "" }
     doc.begin(d)
-    why, _done = doc.set_prop(d, id, key, words)
+    why, _done = doc.give(d, id, key, words)
     doc.commit(d)
     return why
+}
+
+// Make what is selected big enough for its words, those in groups too.
+fit(d: ptr) -> string {
+    if doc.selected_count(d) == 0 { return "nothing is selected" }
+    doc.begin(d)
+    for (i = 0; i < doc.count(d); i++) {
+        s = doc.nth(d, i)
+        if doc.s_selected(s) || doc.s_selected(doc.shape(d, doc.top_of(d, doc.s_id(s)))) { doc.fit(d, doc.s_id(s)) }
+    }
+    doc.commit(d)
+    return ""
 }
 
 // Set out as a tree what is selected, or one object and all it leads to, or

@@ -12,6 +12,7 @@ import std.map
 import std.string
 import vg
 import examples.vaector.doc
+import examples.vaector.letters
 import examples.vaector.geom
 import examples.vaector.handles
 import examples.vaector.snap
@@ -151,7 +152,7 @@ lettering(node: ptr, x: float, y: float, size: float, middle: bool, text: string
     anchor = ""
     if middle { anchor = "middle" }
     if angle == 0.0 { return vg.text_anchored(node, x, y, size, anchor, text) }
-    face = vg.text_face("serif", 0, 0, 0)
+    face = letters.face()
     if face == null { return vg.text_anchored(node, x, y, size, anchor, text) }
     left = x
     if middle { left = x - vg.text_paths_width_in(face, text, size) / 2.0 }

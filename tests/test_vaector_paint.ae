@@ -9,6 +9,7 @@ import vg
 import vg.offscreen
 import examples.vaector.doc
 import examples.vaector.command
+import examples.vaector.letters
 import examples.vaector.paint
 import examples.vaector.photo
 import examples.vaector.picture
@@ -313,6 +314,29 @@ main() {
             spec.assert_str_eq(seen(off3, 100, 67), "255 255 255", "a turned object's are turned with it: a corner is at the top")
             spec.assert_str_eq(seen(off3, 123, 123), PAGE, "and none where it was")
             doc.free(d)
+        }
+    }
+    spec.describe(fw, "how wide words are") {
+        spec.it("is as they are painted") callback {
+            doc.measure_with(letters.width)
+            d = doc.new()
+            command.run(d, "add text 100 100 Willow, mmm")
+            command.run(d, "set 1 font 40")
+            command.run(d, "set 1 fill #000000")
+            x, y, w, h = doc.bounds(d, 1)
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, (x + w) as int - 12, y as int, 12, h as int) > 10, "ink up to its right edge")
+            spec.assert_true(dark(off, (x + w) as int + 2, y as int, 40, h as int) == 0, "and none past it")
+            spec.assert_true(letters.width("iii", 20.0) < letters.width("mmm", 20.0) / 2.0, "an i is not an m")
+            command.run(d, "add rect 100 200 100 30")
+            command.run(d, "set 2 fill #ffffff")
+            command.run(d, "set 2 text Extraordinary performances everywhere")
+            bx, by, bw, bh = doc.bounds(d, 2)
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off2, bx as int - 30, by as int, 28, bh as int) == 0 && dark(off2, (bx + bw) as int + 3, by as int, 28, bh as int) == 0, "a label stays between its box's sides")
+            spec.assert_true(dark(off2, bx as int, by as int - 20, bw as int, 18) == 0 && dark(off2, bx as int, (by + bh) as int + 3, bw as int, 18) == 0, "and its top and bottom")
+            doc.free(d)
+            doc.measure_with() callback |_t: string, _s: float| { return 0.0 }
         }
     }
     spec.describe(fw, "words on what is turned") {

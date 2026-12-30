@@ -54,14 +54,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Drawing
 
-- [ ] The typeface: the window and pictures draw text in a serif face, and the
-  SVG file asks for `sans-serif`, so other programs show it otherwise.
 - [ ] Filters other than a blur, in SVG kept whole: AeVG paints none of them.
-- [ ] A label taller than its box spills over it: it wraps to the width, and
-  the box does not grow. Where it wraps is by estimated widths.
-- [ ] A text's true box. The drawing estimates it, so selection frames and
-  connectors to text are approximate. `doc.ae` has no font metrics; the
-  window could measure with AeVG and hand the size in.
 
 - [ ] Gradients of more than two colours, and round ones. (Those in an
   opened SVG are kept whole.)
@@ -138,6 +131,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Words measured in the face they are drawn in: a text's box, where a label wraps, a box that grows for its label, and the SVG file asking for the same face
+- [x] A turned text put back in its place when its file is opened
 - [x] Turned text and labels, turned in the window and in pictures: they had stayed upright there, turned only in the SVG file
 - [x] On Windows: the clipboard from the canvas, the Scripts menu's samples, `picture` and `rexx mcp` (round 10)
 - [x] A tree from an indented list by one command, `outline`, for scripts and agents

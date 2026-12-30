@@ -669,12 +669,16 @@ add_text(L: *Load, node: ptr, c: *Ctx) -> int {
     s = doc.shape(L.d, id)
     w = doc.s_w(s)
     h = doc.s_h(s)
-    // The file gives the start of the baseline; the drawing keeps the box.
-    left, base = apply(c.m, number(node, "x", 0.0), number(node, "y", 0.0))
+    // The file gives where the baseline starts, or its middle or end; the
+    // drawing keeps the box, whose middle is found before it is turned.
+    k = scale_of(c.m)
+    if k <= 0.0 { k = 1.0 }
+    mx = number(node, "x", 0.0) + w / 2.0 / k
     anchor = attr(node, "text-anchor")
-    if anchor == "middle" { left = left - w / 2.0 }
-    if anchor == "end" { left = left - w }
-    doc.move_to(L.d, id, left + w / 2.0, base - size + h / 2.0)
+    if anchor == "middle" { mx = mx - w / 2.0 / k }
+    if anchor == "end" { mx = mx - w / k }
+    cx, cy = apply(c.m, mx, number(node, "y", 0.0) + (h / 2.0 - size) / k)
+    doc.move_to(L.d, id, cx, cy)
     if kind_of(c.m) == 1 { doc.rotate(L.d, id, turn_of(c.m)) }
     return id
 }

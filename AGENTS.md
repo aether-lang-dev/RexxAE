@@ -27,7 +27,7 @@ language and builtins in `.ae` files.
   `command.ae`, `guide.ae`, `layout.ae`, `jot.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `snap.ae`, `ask.ae`, `edit.ae`, `menus.ae`,
   `settings.ae`, `props.ae`, `outline.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `photo.ae`,
-  `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
+  `letters.ae`, `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
   without a display; only `vaector.ae` opens a window. Every command has a
   name in `menus.ae` and is carried out in `vaector.ae`'s `perform`: add one
   there, not a button of its own. A script's command is in `guide.ae`'s text too,

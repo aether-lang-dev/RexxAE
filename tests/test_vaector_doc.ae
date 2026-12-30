@@ -262,6 +262,69 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a box and its words") {
+        spec.it("grows about its middle for a label too tall or a word too wide, and only then") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "set 1 text Ann")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|100 100 80 40|", "they fit")
+            said(d, "set 1 text one two three four five six seven")
+            x, y, w, h = doc.bounds(d, 1)
+            lines = string.split(doc.label_lines(doc.shape(d, 1)), "\n")
+            n = string.string_array_size(lines)
+            string.string_array_free(lines)
+            spec.assert_true(w == 80.0 && h >= n * 14.0 * 1.2 + 6.0 && h < n * 14.0 * 1.2 + 10.0, "as tall as its lines, no wider")
+            spec.assert_true(x + w / 2.0 == 140.0 && geom.num(y + h / 2.0) == "120", "about its middle")
+            said(d, "set 1 text extraordinarily")
+            _x, _y, w2, h2 = doc.bounds(d, 1)
+            spec.assert_true(w2 >= 15 * 14.0 * 0.55 + 7.9 && w2 < 15 * 14.0 * 0.55 + 8.1 && h2 == h, "as wide as its word, and no smaller than it was")
+            said(d, "resize 1 40 20")
+            spec.assert_str_eq(said(d, "get 1 w"), "0|40|", "a size it is given is kept")
+            said(d, "fit 1")
+            _a, _b, w3, _c = doc.bounds(d, 1)
+            spec.assert_true(w3 > 110.0, "until it is asked to fit")
+            said(d, "undo")
+            spec.assert_str_eq(said(d, "get 1 w"), "0|40|", "a step for undo")
+            said(d, "set 1 font 40")
+            _e, _f, w4, _g = doc.bounds(d, 1)
+            spec.assert_true(w4 > 300.0, "bigger letters need more")
+            doc.free(d)
+        }
+        spec.it("keeps the shape of one with a single size, and stops at the largest") callback {
+            d = doc.new()
+            said(d, "add circle 300 200 40")
+            said(d, "set 1 text Is it ready to go now?")
+            _x, _y, w, h = doc.bounds(d, 1)
+            spec.assert_true(w == h && w > 60.0 && w < 160.0, "a circle still")
+            said(d, "add square 300 200 40")
+            said(d, "set 2 font 200")
+            said(d, "set 2 text WWWWWWWWWWWWWWWW")
+            _a, _b, w2, _c = doc.bounds(d, 2)
+            spec.assert_true(w2 <= 400.0, "no bigger than a square may be")
+            spec.assert_str_eq("${said(d, "fit")} ${said(d, "fit 9")} ${said(d, "fit 1 2")}", "8||fit takes shapes, such as shape-1 4||no shape-9 0||", "the command")
+            doc.free(d)
+        }
+        spec.it("goes by what measures words, when one is lent") callback {
+            // Every letter 10 wide, whatever its size; and none for a ?.
+            doc.measure_with() callback |text: string, _size: float| {
+                if text == "?" { return 0.0 }
+                return string.length(text) * 10.0
+            }
+            d = doc.new()
+            said(d, "add text 20 20 Hello")
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|20 20 50 20|", "a text is as wide as it is")
+            said(d, "set 1 text ?")
+            spec.assert_str_eq(said(d, "get 1 w"), "0|16|", "one it cannot tell is guessed at")
+            said(d, "add rect 100 100 108 60")
+            said(d, "set 2 text aaaa bbbbb cc")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 2)), "aaaa bbbbb\ncc", "a line just fits: 100 of 108, less 8")
+            said(d, "set 2 text aaaa bbbbbb cc")
+            spec.assert_str_eq(doc.label_lines(doc.shape(d, 2)), "aaaa\nbbbbbb cc", "one letter more, and it goes on the next")
+            doc.free(d)
+            // As it was, for the specs after this one.
+            doc.measure_with() callback |_t: string, _s: float| { return 0.0 }
+        }
+    }
     spec.describe(fw, "a label's lines") {
         spec.it("are as many as it takes to fit the box, whole words on each") callback {
             d = doc.new()

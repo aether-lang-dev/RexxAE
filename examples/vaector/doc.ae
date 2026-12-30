@@ -38,7 +38,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
-    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, LEADING, takes_text, gradient_ok, gradient_line,
+    add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, measure_with, give, fit, LEADING, takes_text, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
@@ -637,11 +637,33 @@ path_d(sp: ptr) -> string {
     return out
 }
 
-// A text's box, from its words: nothing here can measure a font, so this
-// is an estimate, good enough to point at and to connect to.
+// What measures words, for the whole program, since the typeface is: lent
+// by an application that has fonts (letters.ae). Without one they are
+// guessed at by how many letters there are.
+struct Measure { width: fn }
+var g_measure: ptr = null
+
+// Measure words with width(text, size), which answers 0 when it cannot.
+measure_with(width: @keep fn) {
+    if g_measure == null { g_measure = heap.new(Measure) }
+    m = g_measure as *Measure
+    m.width = width
+}
+
+// How wide a line of text is, or `guess` when nothing can say.
+wide(text: string, size: float, guess: float) -> float {
+    if g_measure == null { return guess }
+    m = g_measure as *Measure
+    float w = call(m.width, text, size)
+    if w <= 0.0 { return guess }
+    return w
+}
+
+// A text's box, from its words.
 text_box(s: *Shape) {
-    s.w = s.font * 0.6 * string.length(s.text)
-    if s.w < s.font { s.w = s.font }
+    guess = s.font * 0.6 * string.length(s.text)
+    if guess < s.font { guess = s.font }
+    s.w = wide(s.text, s.font, guess)
     s.h = s.font * 1.25
 }
 
@@ -1038,7 +1060,7 @@ arrow_at(doc: ptr, sp: ptr, at_end: bool) -> ptr {
 }
 
 const LEADING: float = 1.2     // from one line of a label to the next, in font sizes
-const A_LETTER: float = 0.55   // about how wide a letter is, in font sizes
+const A_LETTER: float = 0.55   // about how wide a letter is, in font sizes, when nothing measures
 
 // How many letters are in some text: bytes that begin one.
 letters(text: string) -> int {
@@ -1050,22 +1072,25 @@ letters(text: string) -> int {
     return n
 }
 
+// How wide a line of a label is.
+line_wide(text: string, font: float) -> float { return wide(text, font, letters(text) * font * A_LETTER) }
+
 // How wide a line of a box's label may be, clear of its outline.
 label_room(s: *Shape) -> float {
     if s.kind == "circle" || s.kind == "ellipse" { return s.w * 0.75 }
-    if s.kind == "diamond" || s.kind == "triangle" { return s.w * 0.6 }
+    if s.kind == "diamond" { return s.w * 0.6 }
+    if s.kind == "triangle" { return s.w * 0.4 }
     return s.w - 8.0
 }
 
 // A label's lines, a line end between them. A backslash and an n in the
 // text start a new one; in a box, so does a word that would not fit beside
-// those before it. (A word alone may be too wide: it is not broken.) Widths
-// are estimated, for nothing here has a font.
+// those before it. (A word alone may be too wide: it is not broken.)
 label_lines(sp: ptr) -> string {
     s = sp as *Shape
     text = string.replace_all(s.text, "\\n", "\n")
     if s.kind == "connector" { return text }
-    most = label_room(s) / (s.font * A_LETTER)
+    most = label_room(s)
     out = ""
     given = string.split(text, "\n")
     for (i = 0; i < string.string_array_size(given); i++) {
@@ -1076,7 +1101,7 @@ label_lines(sp: ptr) -> string {
             w = string.string_array_get(words, k)
             longer = w
             if k > 0 { longer = "${line} ${w}" }
-            if k > 0 && string.trim(line) != "" && letters(longer) > most {
+            if k > 0 && string.trim(line) != "" && line_wide(longer, s.font) > most {
                 out = "${out}${line}\n"
                 line = string.copy(w)
             } else { line = string.copy(longer) }
@@ -1086,6 +1111,72 @@ label_lines(sp: ptr) -> string {
     }
     string.string_array_free(given)
     return out
+}
+
+// How much of a box's height a label may take, clear of its outline.
+label_depth(s: *Shape) -> float {
+    if s.kind == "circle" || s.kind == "ellipse" { return s.h * 0.66 }
+    if s.kind == "diamond" || s.kind == "triangle" { return s.h * 0.4 }
+    return s.h - 6.0
+}
+
+// How tall a label is, in its box as wide as it is now.
+label_high(s: *Shape) -> float {
+    lines = string.split(label_lines(s), "\n")
+    n = string.string_array_size(lines)
+    string.string_array_free(lines)
+    return n * s.font * LEADING
+}
+
+// Give a box another size about its middle.
+widen(s: *Shape, w: float, h: float) -> bool {
+    s.x = s.x - (w - s.w) / 2.0
+    s.y = s.y - (h - s.h) / 2.0
+    s.w = w
+    s.h = h
+    return true
+}
+
+// Make a box big enough for its label, about its middle: as wide as the
+// longest word, then as tall as its lines come to. One that is big enough
+// stays as it is, and none is made smaller. One with a single size keeps
+// its shape. It stops at the largest a box may be.
+fit(doc: ptr, id: int) {
+    d = doc as *Doc
+    s = find(d, id)
+    if s == null || !is_box(s.kind) || string.trim(s.text) == "" { return }
+    longest = 0.0
+    given = string.split(string.replace_all(s.text, "\\n", " "), " ")
+    for (i = 0; i < string.string_array_size(given); i++) {
+        this = line_wide(string.string_array_get(given, i), s.font)
+        if this > longest { longest = this }
+    }
+    string.string_array_free(given)
+    grown = false
+    if !is_sized(s.kind) {
+        w = longest + 8.0
+        if s.kind == "ellipse" { w = longest / 0.75 }
+        if w > s.w && w <= MAX_SPAN { grown = widen(s, w, s.h) }
+        need = label_high(s)
+        h = need + 6.0
+        if s.kind == "ellipse" { h = need / 0.66 }
+        if h > s.h && h <= MAX_SPAN { grown = widen(s, s.w, h) }
+    }
+    // One with one size gets wider as it gets taller, and so may take fewer
+    // lines: it is grown a little at a time.
+    while is_sized(s.kind) && (label_room(s) < longest || label_depth(s) < label_high(s)) && s.w * 1.02 <= MAX_SIZE * 1.0 && s.h * 1.02 <= MAX_SIZE * 1.0 {
+        grown = widen(s, s.w * 1.02, s.h * 1.02)
+    }
+    if grown { touch(d) }
+}
+
+// Set a property as a person or a script does: as set_prop, and a box whose
+// words or letters are changed is made big enough for them. (A file's boxes
+// are the size it says.)
+give(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
+    why, known = set_prop(doc, id, prop, value)
+    if why == "" && (prop == "text" || prop == "font") { fit(doc, id) }
+    return why, known
 }
 
 // The colour a label is in: over a box, whichever ink is read better there;
@@ -1119,14 +1210,18 @@ label_at(doc: ptr, sp: ptr) -> (float, float) {
     // As wide as its longest line, and as tall as they all are.
     lines = string.split(label_lines(sp), "\n")
     rows = string.string_array_size(lines)
-    longest = 0
-    for (i = 0; i < rows; i++) { if letters(string.string_array_get(lines, i)) > longest { longest = letters(string.string_array_get(lines, i)) } }
+    longest = 0.0
+    for (i = 0; i < rows; i++) {
+        one = string.string_array_get(lines, i)
+        this = wide(one, s.font, letters(one) * s.font * 0.6)
+        if this > longest { longest = this }
+    }
     string.string_array_free(lines)
     across = x2 - x1
     if across < 0.0 { across = 0.0 - across }
     down = y2 - y1
     if down < 0.0 { down = 0.0 - down }
-    if down > across { return (x1 + x2) / 2.0 + s.font * 0.3 * longest + 6.0, (y1 + y2) / 2.0 }
+    if down > across { return (x1 + x2) / 2.0 + longest / 2.0 + 6.0, (y1 + y2) / 2.0 }
     return (x1 + x2) / 2.0, (y1 + y2) / 2.0 - s.font * (0.6 + (rows - 1) * LEADING / 2.0)
 }
 

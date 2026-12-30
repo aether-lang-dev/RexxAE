@@ -19,16 +19,31 @@ IF STRIP(words) = '' THEN DO
   EXIT 4
 END
 
-/* How long the words are, letter by letter: a blank between two is about
-   a third of the letter size, an m three times an i. */
+/* The letters, all in one place for now, to be asked how wide each is. A
+   blank between two is about a third of the letter size. */
 long = 0
 DO i = 1 TO letters
-  long = long + WIDTH(SUBSTR(words, i, 1)) * font
+  letter = SUBSTR(words, i, 1)
+  wide.i = font * 0.32
+  id.i = ''
+  IF letter <> ' ' THEN DO
+    'add text' MATH_ROUND(cx - font, 2) MATH_ROUND(cy - font, 2) letter
+    IF RC <> 0 THEN CALL FAILED
+    id.i = RESULT
+    'set' id.i 'font' font
+    'set' id.i 'fill' colour
+    'get' id.i 'w'
+    wide.i = RESULT * 1.04
+  END
+  long = long + wide.i
 END
 circle = 2 * 3.14159265358979
 radius = across / 2
 most = MIN(cx, cy) - font * 0.7
 IF long / circle / 0.98 > most THEN DO
+  DO i = 1 TO letters
+    IF id.i <> '' THEN 'delete' id.i
+  END
   SAY 'the words are too long to go round on this page: make the letters smaller'
   EXIT 4
 END
@@ -44,11 +59,9 @@ IF where = 'round' THEN begin = 0
 things = ''
 gone = begin
 DO i = 1 TO letters
-  letter = SUBSTR(words, i, 1)
-  wide = WIDTH(letter) * font
-  angle = (gone + wide / 2) / radius
-  gone = gone + wide + spare
-  IF letter <> ' ' THEN DO
+  angle = (gone + wide.i / 2) / radius
+  gone = gone + wide.i + spare
+  IF id.i <> '' THEN DO
     /* Along the bottom the words run the other way, and stand on it. */
     side = -1
     tilt = angle
@@ -56,20 +69,10 @@ DO i = 1 TO letters
       side = 1
       tilt = 0 - angle
     END
-    x = cx + radius * MATH_SIN(angle)
-    y = cy + side * radius * MATH_COS(angle)
-    /* A letter starts at the left of its box, which is as wide as it is
-       tall: the box goes over by what the letter leaves of it. */
-    over = (font - wide) / 2
-    'add text' MATH_ROUND(cx, 2) MATH_ROUND(cy, 2) letter
+    'move' id.i MATH_ROUND(cx + radius * MATH_SIN(angle), 2) MATH_ROUND(cy + side * radius * MATH_COS(angle), 2)
     IF RC <> 0 THEN CALL FAILED
-    id = RESULT
-    'set' id 'font' font
-    'set' id 'fill' colour
-    'move' id MATH_ROUND(x + over * MATH_COS(tilt), 2) MATH_ROUND(y + over * MATH_SIN(tilt), 2)
-    IF RC <> 0 THEN CALL FAILED
-    'set' id 'angle' MATH_ROUND(tilt * 360 / circle, 1)
-    things = things id
+    'set' id.i 'angle' MATH_ROUND(tilt * 360 / circle, 1)
+    things = things id.i
   END
 END
 IF WORDS(things) > 1 THEN DO
@@ -82,12 +85,3 @@ EXIT
 FAILED:
 SAY 'stopped at letter' i':' ERRORTEXT
 EXIT 4
-
-/* About how wide a letter is, in letter sizes. */
-WIDTH: PROCEDURE
-ARG c
-IF INDEX(" ijl.,:;'!|", c) > 0 THEN RETURN 0.32
-IF INDEX('frtI()[]-*"/', c) > 0 THEN RETURN 0.42
-IF INDEX('mwMW@%', c) > 0 THEN RETURN 0.9
-IF INDEX('ABCDEFGHJKLNOPQRSTUVXYZ&', c) > 0 THEN RETURN 0.7
-RETURN 0.58

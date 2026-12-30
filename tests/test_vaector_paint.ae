@@ -35,6 +35,18 @@ painted(d: ptr, zoom: float, dx: float, dy: float, extras: bool) -> ptr {
 }
 
 // A base64 PNG's size, as its own header has it.
+// How many pixels of a part of a picture are dark: ink.
+dark(off: ptr, x: int, y: int, w: int, h: int) -> int {
+    n = 0
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            r, _g, _b, _a = offscreen.pixel_at(off, i, j)
+            if r < 120 { n = n + 1 }
+        }
+    }
+    return n
+}
+
 // A picture to be kept, as WxH and one pixel's red, green, blue and alpha.
 developed(camera: ptr, d: ptr, selected: bool, times: float, clear: bool, x: int, y: int) -> string {
     film, w, h, why = photo.expose(camera, d, selected, times, clear)
@@ -300,6 +312,28 @@ main() {
             off3 = painted(d, 1.0, 0.0, 0.0, true)
             spec.assert_str_eq(seen(off3, 100, 67), "255 255 255", "a turned object's are turned with it: a corner is at the top")
             spec.assert_str_eq(seen(off3, 123, 123), PAGE, "and none where it was")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "words on what is turned") {
+        spec.it("are turned with it: a text, and a box's label") callback {
+            d = doc.new()
+            command.run(d, "add text 100 100 MMMMMMMM")
+            command.run(d, "add rect 300 60 160 80")
+            command.run(d, "set 2 fill #ffffff")
+            command.run(d, "set 2 stroke none")
+            command.run(d, "set 2 text MMMMMMMM")
+            x, y, w, h = doc.bounds(d, 1)
+            cx = (x + w / 2.0) as int
+            cy = (y + h / 2.0) as int
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, cx + 15, cy - 8, 20, 16) > 20 && dark(off, cx - 8, cy + 15, 16, 20) == 0, "level, a text runs across")
+            spec.assert_true(dark(off, 395, 92, 20, 16) > 20 && dark(off, 372, 115, 16, 20) == 0, "and so does a label")
+            command.run(d, "rotate 1 90")
+            command.run(d, "rotate 2 90")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off2, cx + 15, cy - 8, 20, 16) == 0 && dark(off2, cx - 8, cy + 15, 16, 20) > 20, "turned a quarter, down")
+            spec.assert_true(dark(off2, 395, 92, 20, 16) == 0 && dark(off2, 372, 115, 16, 20) > 20, "both")
             doc.free(d)
         }
     }

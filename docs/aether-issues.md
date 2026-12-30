@@ -27,6 +27,12 @@ copied from a browser, is neither, and nothing says it is there. Vaector
 would place one as it places a picture file, from PNG bytes. As of
 aether-ui b5fa34b.
 
+**aether-ui: AeVG's text stays upright under a rotation.** `vg.transform(t,
+"rotate(...)")` on a `text` moves where it starts and draws it level, in a
+window and offscreen (1c9e006; `shape_text` is unchanged at b5fa34b), where
+SVG turns it. The canvas can draw turned text (`canvas_fill_text_turned`).
+Vaector paints turned words as outlines (`text_path_in`) meanwhile.
+
 ## Resolved
 
 | Issue | How |

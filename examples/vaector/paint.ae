@@ -143,15 +143,31 @@ head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
     floatarr.floatarr_free(p)
 }
 
+// A line of text at (x, y) on the canvas, its baseline's start or, with
+// `middle`, its middle; turned by `angle` about (ax, ay). AeVG's text stays
+// upright whatever its transform, so turned it is the letters' outlines, in
+// the face the system draws that text in.
+lettering(node: ptr, x: float, y: float, size: float, middle: bool, text: string, angle: float, ax: float, ay: float) -> ptr {
+    anchor = ""
+    if middle { anchor = "middle" }
+    if angle == 0.0 { return vg.text_anchored(node, x, y, size, anchor, text) }
+    face = vg.text_face("serif", 0, 0, 0)
+    if face == null { return vg.text_anchored(node, x, y, size, anchor, text) }
+    left = x
+    if middle { left = x - vg.text_paths_width_in(face, text, size) / 2.0 }
+    t = vg.text_path_in(node, face, left, y, size, text)
+    vg.transform(t, "rotate(${angle} ${ax} ${ay})")
+    return t
+}
+
 // A label's lines about (x, y) on the page, turned with its object.
 words(node: ptr, v: *View, x: float, y: float, size: float, text: string, colour: string) {
     lines = string.split(text, "\n")
     n = string.string_array_size(lines)
     for (i = 0; i < n; i++) {
         down = (i - (n - 1) / 2.0) * size * doc.LEADING + size * 0.35
-        t = vg.text_anchored(node, x * v.zoom + v.dx, (y + down) * v.zoom + v.dy, size * v.zoom, "middle", string.string_array_get(lines, i))
+        t = lettering(node, x * v.zoom + v.dx, (y + down) * v.zoom + v.dy, size * v.zoom, true, string.string_array_get(lines, i), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
         vg.fill(t, colour)
-        if v.angle != 0.0 { vg.transform(t, "rotate(${v.angle} ${v.cx * v.zoom + v.dx} ${v.cy * v.zoom + v.dy})") }
     }
     string.string_array_free(lines)
 }
@@ -215,10 +231,8 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
     }
     if kind == "text" {
         // The box's left edge, the baseline one font size down.
-        rx, ry = geom.rot(x, y + doc.s_font(s), v.cx, v.cy, v.angle)
-        t = vg.text_anchored(node, rx * v.zoom + v.dx, ry * v.zoom + v.dy, doc.s_font(s) * v.zoom, "", doc.s_text(s))
+        t = lettering(node, x * v.zoom + v.dx, (y + doc.s_font(s)) * v.zoom + v.dy, doc.s_font(s) * v.zoom, false, doc.s_text(s), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
         vg.fill(t, doc.s_fill(s))
-        if v.angle != 0.0 { vg.transform(t, "rotate(${v.angle} ${rx * v.zoom + v.dx} ${ry * v.zoom + v.dy})") }
         if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
         return
     }

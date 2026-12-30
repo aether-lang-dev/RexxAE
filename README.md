@@ -486,15 +486,15 @@ prebuilt runtime. On 0.1039.0, `make test`,
 (Ubuntu 24.04, with Valgrind); it has not been run elsewhere, where 0.1034.0
 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 229 specs (68 for the drawing
+**Examples.** `make remote-test` runs Vaector's 230 specs (68 for the drawing
 and its commands, 43 for the pointer, 28 for pictures, settings, the view,
-properties and the Objects table's rows, 36 for SVG, 17 for the painted
+properties and the Objects table's rows, 36 for SVG, 18 for the painted
 pixels, 9 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes), 22 remote
-session and protocol specs, 9 for MCP, and 79 process checks with Vaector headless;
+session and protocol specs, 9 for MCP, and 80 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 220 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 222 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar

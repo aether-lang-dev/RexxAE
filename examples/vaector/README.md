@@ -358,12 +358,20 @@ environment and the functions above: `SVG()` hands it text, `paste` takes
 text, and the file stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has seven:
+[scripts/](scripts) has twelve:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
 - [report.rexx](scripts/report.rexx) counts the shapes by kind with `SHAPES()`;
 - [tidy.rexx](scripts/tidy.rexx) lays every shape out on a grid and saves;
+- [ring.rexx](scripts/ring.rexx) sets words round a circle, or along its top or
+  bottom, each letter turned to it; plain letters only, for the engine's
+  `SUBSTR` takes no accented ones yet;
+- [star.rexx](scripts/star.rexx) draws a star or a seal,
+  [bars.rexx](scripts/bars.rexx) a bar chart from names and numbers, and
+  [month.rexx](scripts/month.rexx) a month's calendar, a box a day;
+- [around.rexx](scripts/around.rexx) sets copies of what is selected round the
+  middle of the page;
 - [cycle.rexx](scripts/cycle.rexx) draws a circle of arrows, each pointing
   into the notch of the next: how many, between which two shades, with what
   words and which way round is asked for (below);

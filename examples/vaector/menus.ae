@@ -25,7 +25,7 @@ items(menu: string) -> string {
     }
     if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
-    if menu == "Scripts" { return "script:cycle script:row script:recolour script:scarlet script:report - run-script run-again" }
+    if menu == "Scripts" { return "script:cycle script:ring script:star script:bars script:month script:around - script:row script:recolour script:scarlet script:report - run-script run-again" }
     return ""
 }
 
@@ -85,6 +85,11 @@ label(cmd: string) -> string {
     if cmd == "export" { return "Export selection..." }
     if cmd == "export-png" { return "Export as PNG..." }
     if cmd == "script:cycle" { return "Circle of arrows..." }
+    if cmd == "script:ring" { return "Circle of text..." }
+    if cmd == "script:star" { return "Star..." }
+    if cmd == "script:bars" { return "Bar chart..." }
+    if cmd == "script:month" { return "Month calendar..." }
+    if cmd == "script:around" { return "Copies round the middle..." }
     if cmd == "script:row" { return "Row of triangles" }
     if cmd == "script:recolour" { return "Amber copy of the selection" }
     if cmd == "script:scarlet" { return "Turn near reds scarlet" }

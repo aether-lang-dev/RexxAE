@@ -23,8 +23,9 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
   it comes up with the field, and does not cover it low on the page; and on
   Windows and macOS that the field has the keyboard after a real double click
   and from the Edit menu. On Linux real clicks and keys do.
-- [ ] **`rexx mcp` with a real MCP client.** Checked with a client written for
-  the test, on Linux, Windows and macOS (round 10).
+- [ ] **`rexx mcp` with an agent's own program**, Claude Desktop or the like.
+  The official MCP Python SDK's client (2.4.1) works it on Linux: all three
+  tools, a script's error and an unknown tool (2026-12-29).
 - [ ] **A script's form on macOS**, with the layout mended. The Scripts menu and
   its samples, and the form, are fine on Windows (round 10).
 - [ ] **The buttons beside a properties field, on Windows and macOS, and under
@@ -53,6 +54,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Drawing
 
+- [ ] The typeface: the window and pictures draw text in a serif face, and the
+  SVG file asks for `sans-serif`, so other programs show it otherwise.
 - [ ] Filters other than a blur, in SVG kept whole: AeVG paints none of them.
 - [ ] A label taller than its box spills over it: it wraps to the width, and
   the box does not grow. Where it wraps is by estimated widths.
@@ -120,6 +123,10 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Rexx
 
+- [ ] MCP over HTTP, for an agent that takes only a web address: on this
+  computer first, with a token and web pages kept out; from elsewhere it wants
+  HTTPS and signing in. `rexx mcp` is stdio. Not wanted yet (Paul, 2026-12-29).
+- [ ] Accented letters in `ring.rexx`: the engine's SUBSTR refuses them.
 - [ ] The view from a script: zoom, pan, fit. They are the window's alone.
 - [ ] Open, Save as and Export from a script. By design the file is the
   application's and a script is handed text (`SVG()`); listed so that the
@@ -131,6 +138,7 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] Turned text and labels, turned in the window and in pictures: they had stayed upright there, turned only in the SVG file
 - [x] On Windows: the clipboard from the canvas, the Scripts menu's samples, `picture` and `rexx mcp` (round 10)
 - [x] A tree from an indented list by one command, `outline`, for scripts and agents
 - [x] Plain text pasted: a line, a list, or an indented list as a joined tree; and copied files

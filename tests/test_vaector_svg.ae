@@ -128,6 +128,29 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "what is hidden or locked") {
+        spec.it("is in the file, not drawn by others, and so again when it is opened") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "set 1 text Secret")
+            said(d, "add rect 300 100 80 40")
+            said(d, "connect 1 2")
+            said(d, "add rect 100 200 80 40")
+            said(d, "add rect 200 200 80 40")
+            said(d, "group 4 5")
+            said(d, "set 1 hidden yes")
+            said(d, "set 6 hidden yes")
+            said(d, "set 2 locked yes")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, ">Secret<") == 0 && string.contains(svg, "data-hidden=\"yes\" display=\"none\"") == 1, "its words are not drawn")
+            back = read(svg)
+            spec.assert_str_eq("${said(back, "count")} ${said(back, "get 1 hidden")} ${said(back, "get 1 text")} ${said(back, "get 2 locked")} ${said(back, "get 3 hidden")} ${said(back, "get 6 hidden")}", "0|6| 0|yes| 0|Secret| 0|yes| 0|no| 0|yes|", "all of them there, the connector itself not hidden")
+            spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
+            said(d, "select 1 2")
+            spec.assert_true(string.contains(svgout.selection(d), "Secret") == 0, "an export of the selection leaves it out")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "what words are set in") {
         spec.it("is in the file as SVG has it, and kept, with a label's size") callback {
             d = doc.new()

@@ -7,6 +7,7 @@ import std.string
 import examples.vaector.doc
 import examples.vaector.geom
 import std.floatarr
+import std.intarr
 import examples.vaector.command
 
 // What a command answers, as "rc|result|error".
@@ -180,7 +181,7 @@ main() {
             spec.assert_str_eq(said(d, "connect 1"), "8||connect takes SHAPE SHAPE, then straight or elbow", "one end")
             spec.assert_str_eq(said(d, "connect 1 2 wavy"), "8||connect takes SHAPE SHAPE, then straight or elbow", "a route there is not")
             said(d, "add square 100 100 40")
-            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name", "a property there is not")
+            spec.assert_str_eq(said(d, "set 1 colour red"), "8||the properties are fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name, locked, hidden", "a property there is not")
             spec.assert_str_eq(said(d, "set 1 fill #12"), "8||a colour is none, #rgb, #rrggbb or a name", "a colour that is not one")
             spec.assert_str_eq(said(d, "set 1 fill url(#g)"), "8||a colour is none, #rgb, #rrggbb or a name", "nor a reference")
             spec.assert_str_eq(said(d, "set 1 width wide"), "8||width takes a number", "a width that is not a number")
@@ -271,6 +272,92 @@ main() {
             spec.assert_true(string.contains(doc.shape_json(d, 2), ",\"selected\":true}") == 1, "the selected one says so")
             spec.assert_true(string.starts_with(doc.shapes_json(d), "[{\"id\":\"shape-1\"") == 1 && string.contains(doc.shapes_json(d), "},{\"id\":\"shape-2\"") == 1, "all of them, back to front")
             spec.assert_str_eq(doc.shape_json(d, 7), "null", "none")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a hidden object, and a locked one") {
+        spec.it("hidden is there and not drawn, picked or gone round, nor is what joins it") callback {
+            d = doc.new()
+            said(d, "add rect 20 180 60 40")
+            said(d, "add rect 380 180 60 40")
+            said(d, "connect 1 2 elbow")
+            said(d, "add rect 200 170 60 100")
+            spec.assert_str_eq("${said(d, "get 4 hidden")} ${said(d, "set 4 hidden yes")} ${said(d, "get 4 hidden")} ${said(d, "count")}", "0|no| 0|| 0|yes| 0|4|", "it is there")
+            spec.assert_str_eq("${said(d, "at 230 220")} ${said(d, "get 3 points")}", "0|| 0|80,200 230,200 230,200 380,200|", "not picked, and the connector goes straight through where it is")
+            spec.assert_true(!doc.shows(d, doc.shape(d, 4)) && doc.shows(d, doc.shape(d, 3)), "not drawn")
+            said(d, "set 2 hidden yes")
+            spec.assert_true(!doc.shows(d, doc.shape(d, 3)), "nor the connector to one that is not")
+            said(d, "select all")
+            spec.assert_str_eq(said(d, "selection"), "0|shape-1 shape-3|", "select all is of what is seen")
+            said(d, "group 1 4")
+            said(d, "set 4 hidden no")
+            said(d, "set 5 hidden yes")
+            spec.assert_true(!doc.shows(d, doc.shape(d, 4)), "in a hidden group, hidden")
+            spec.assert_str_eq(said(d, "set 1 hidden perhaps"), "8||hidden takes yes or no", "refused")
+            doc.free(d)
+        }
+        spec.it("locked is seen, and only a script changes it") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 200 200")
+            said(d, "add rect 150 150 40 40")
+            said(d, "back 1")
+            said(d, "set 1 locked yes")
+            spec.assert_eq(doc.pick_at(d, 120.0, 120.0), 0, "not taken hold of")
+            spec.assert_str_eq(said(d, "at 120 120"), "0|shape-1|", "though a script is told of it")
+            said(d, "set 2 locked yes")
+            said(d, "set 1 locked no")
+            spec.assert_eq(doc.pick_at(d, 160.0, 160.0), 1, "what is under a locked one is")
+            said(d, "select 2")
+            ids = doc.movable(d)
+            spec.assert_eq(intarr.intarr_size(ids), 0, "not among what a drag moves")
+            intarr.intarr_free(ids)
+            spec.assert_str_eq("${said(d, "nudge 2 5 0")} ${said(d, "get 2 x")}", "0|| 0|175|", "a script may")
+            said(d, "duplicate 2")
+            spec.assert_str_eq(said(d, "get 3 locked"), "0|no|", "a copy of it is not")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "flipped") {
+        spec.it("objects change places about their middle, with their turn, points and fade") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "set 1 gradient white 30")
+            said(d, "rotate 1 20")
+            said(d, "add polygon 200 100 300 100 300 160")
+            said(d, "add text 240 200 Words")
+            before = "${said(d, "get 1 bounds")} ${said(d, "get 2 points")} ${said(d, "get 3 x")}"
+            spec.assert_str_eq(said(d, "flip across 1 2 3"), "0||", "left to right")
+            spec.assert_str_eq("${said(d, "get 1 angle")} ${said(d, "get 1 gradient")} ${said(d, "get 3 angle")} ${said(d, "get 3 text")}", "0|340| 0|white 150| 0|0| 0|Words|", "turned the other way, words left alone")
+            spec.assert_true(string.contains(said(d, "get 2 points"), ",100 ") == 1 && said(d, "get 2 points") != "0|200,100 300,100 300,160|", "its points mirrored")
+            said(d, "flip across 1 2 3")
+            spec.assert_str_eq("${said(d, "get 1 bounds")} ${said(d, "get 2 points")} ${said(d, "get 3 x")}", before, "and twice is as it was")
+            spec.assert_str_eq("${said(d, "flip sideways 1")} ${said(d, "flip across")} ${said(d, "flip across 9")}", "8||flip takes across or down, then shapes 8||flip takes how, then shapes, such as shape-1 4||no shape-9", "refused")
+            doc.free(d)
+        }
+        spec.it("a triangle stands on its point, and connectors use the other sides") callback {
+            d = doc.new()
+            said(d, "add triangle 100 100 40")
+            said(d, "add rect 200 80 60 40")
+            said(d, "connect 1 2")
+            said(d, "set 3 from-side right")
+            said(d, "set 3 to-side top 20")
+            said(d, "flip across 1 2")
+            spec.assert_str_eq("${said(d, "get 3 from-side")} ${said(d, "get 3 to-side")}", "0|left| 0|top 80|", "left to right")
+            said(d, "flip down 1 2")
+            spec.assert_str_eq("${said(d, "get 1 angle")} ${said(d, "get 3 to-side")}", "0|180| 0|bottom 80|", "top to bottom")
+            said(d, "group 1 2")
+            said(d, "flip across 4")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 3 from-side")}", "0|100| 0|right|", "a group whole, back where it was")
+            doc.free(d)
+        }
+        spec.it("kept SVG is mirrored in itself, and twice is the same") callback {
+            d = doc.new()
+            said(d, "add svg 100 100 50 50 10 0 20 20 <g fill=\"red\"><rect width=\"5\" height=\"5\"/></g><g><circle r=\"2\"/></g>")
+            was = string.copy(doc.s_markup(doc.shape(d, 1)))
+            said(d, "flip across 1")
+            spec.assert_str_eq(doc.s_markup(doc.shape(d, 1)), "<g transform=\"matrix(-1 0 0 1 40 0)\">${was}</g>", "about the middle of its viewBox")
+            said(d, "flip across 1")
+            spec.assert_str_eq(doc.s_markup(doc.shape(d, 1)), was, "as it was")
             doc.free(d)
         }
     }

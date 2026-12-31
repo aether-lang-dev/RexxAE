@@ -32,6 +32,18 @@ inked(off: ptr, x: int, y: int, w: int, h: int, ground: string) -> int {
 const STRIP = "241 245 249"   // the strip's ground
 const WHITE = "255 255 255"
 
+// The darkest red in a part of a picture.
+blackest(off: ptr, x: int, y: int, w: int, h: int) -> int {
+    least = 255
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            r, _g, _b, _a = offscreen.pixel_at(off, i, j)
+            if r < least { least = r }
+        }
+    }
+    return least
+}
+
 main() {
     fw = spec.init()
     spec.describe(fw, "the commands") {
@@ -49,7 +61,7 @@ main() {
             }
             string.string_array_free(parts)
             spec.assert_str_eq(unnamed, "", "none shows its own command word")
-            spec.assert_eq(count, 107, "6 File, 14 Edit, 18 Arrange, 11 View, 12 Scripts, 23 and 23 cells")
+            spec.assert_eq(count, 113, "6 File, 14 Edit, 22 Arrange, 13 View, 12 Scripts, 23 and 23 cells")
             spec.assert_str_eq(menus.menus(), "File Edit Arrange View Scripts", "the menus")
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
@@ -148,8 +160,8 @@ main() {
             node = offscreen.frame(off)
             treeview.paint(node, d, o, 300.0, 120.0, 0, -1, 0, 1.0)
             _p = offscreen.pixels(off)
-            spec.assert_str_eq(seen(off, 290, 10), "219 234 254", "the selected row is tinted")
-            spec.assert_str_eq(seen(off, 290, 30), WHITE, "the next is not")
+            spec.assert_str_eq(seen(off, 230, 10), "219 234 254", "the selected row is tinted")
+            spec.assert_str_eq(seen(off, 230, 30), WHITE, "the next is not")
             spec.assert_true(inked(off, 17, 2, 16, 16, "219 234 254") > 20, "the first row has its kind's icon")
             spec.assert_true(inked(off, 2, 20, 14, 19, WHITE) > 8, "the group's row has a twisty")
             spec.assert_true(inked(off, 2, 40, 14, 19, WHITE) == 0, "a member's row has none there: it is indented")
@@ -164,7 +176,7 @@ main() {
             node4 = offscreen.frame(big)
             treeview.paint(node4, d, o, 300.0, 120.0, 0, 1, outline.BEHIND, 1.25)
             _t = offscreen.pixels(big)
-            spec.assert_str_eq("${seen(big, 290, 23)}|${seen(big, 290, 27)}", "219 234 254|${WHITE}", "at a finger's size a row is 25 high, not 20")
+            spec.assert_str_eq("${seen(big, 230, 23)}|${seen(big, 230, 27)}", "219 234 254|${WHITE}", "at a finger's size a row is 25 high, not 20")
             spec.assert_str_eq(seen(big, 290, 50), "37 99 235", "and the line for a drop is at that row's foot")
             spec.assert_true(inked(big, 2, 53, 18, 20, WHITE) == 0 && inked(big, 39, 53, 18, 18, WHITE) > 20, "a member's icon is a bigger level in")
             off3 = offscreen.offscreen(300, 120)
@@ -175,6 +187,24 @@ main() {
             spec.assert_str_eq(seen(off3, 150, 50), WHITE, "collapsed, the group's members are not painted")
             spec.assert_str_eq(seen(off3, 150, 21), "37 99 235", "a frame around the group a drop would go into")
             spec.assert_true(treeview.twisty_hit(5.0, 0) && !treeview.twisty_hit(5.0, 1) && treeview.twisty_hit(18.0, 1), "the twisty is hit where it is drawn")
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("has an eye and a padlock at a row's end, dark when they are used") callback {
+            d = doc.new()
+            o = outline.new()
+            command.run(d, "add square 100 100 40")
+            command.run(d, "add square 200 100 40")
+            command.run(d, "set 1 hidden yes")
+            command.run(d, "set 1 locked yes")
+            command.run(d, "select none")
+            // Rows: square 2, square 1.
+            off = offscreen.offscreen(400, 40)
+            node = offscreen.frame(off)
+            treeview.paint(node, d, o, 400.0, 40.0, 0, -1, 0, 1.0)
+            _p = offscreen.pixels(off)
+            spec.assert_true(inked(off, 356, 0, 22, 19, WHITE) > 20 && inked(off, 378, 0, 22, 19, WHITE) > 20, "there for a row that uses neither")
+            spec.assert_true(blackest(off, 356, 0, 44, 19) > 150 && blackest(off, 356, 20, 22, 19) < 60 && blackest(off, 378, 20, 22, 19) < 60, "faint there, and dark for the one that does")
             outline.free(o)
             doc.free(d)
         }
@@ -193,7 +223,7 @@ main() {
             _p = offscreen.pixels(off)
             spec.assert_true(inked(off, 255, 2, 30, 16, WHITE) > 5 && inked(off, 152, 2, 90, 16, WHITE) == 0, "a label and no name")
             spec.assert_true(inked(off, 152, 22, 90, 16, WHITE) > 20 && inked(off, 252, 22, 100, 16, WHITE) == 0, "a long name that stops short of the labels")
-            spec.assert_str_eq("${treeview.column_at(20.0)}|${treeview.column_at(160.0)}|${treeview.column_at(300.0)}", "|name|text", "and pressed where they are painted")
+            spec.assert_str_eq("${treeview.column_at(20.0, 400.0, 1.0)}|${treeview.column_at(160.0, 400.0, 1.0)}|${treeview.column_at(300.0, 400.0, 1.0)}|${treeview.column_at(360.0, 400.0, 1.0)}|${treeview.column_at(390.0, 400.0, 1.0)}", "|name|text|hidden|locked", "and pressed where they are painted")
             spec.assert_str_eq("${treeview.cut("abcdef", 6)} ${treeview.cut("abcdefg", 6)} ${treeview.cut("\u00e9\u00e9\u00e9", 2)}", "abcdef abcde\u2026 \u00e9\u2026", "letters, not bytes")
             outline.free(o)
             doc.free(d)

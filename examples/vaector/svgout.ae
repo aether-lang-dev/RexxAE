@@ -97,7 +97,16 @@ label_attr(s: ptr) -> string {
 }
 
 head(s: ptr, tag: string) -> string {
-    return "<${tag} id=\"${doc.written_id(s)}\" data-kind=\"${doc.s_kind(s)}\""
+    return "<${tag} id=\"${doc.written_id(s)}\" data-kind=\"${doc.s_kind(s)}\"${kept_from(s)}"
+}
+
+// That it is locked or hidden. A hidden one is in the file, and drawn by no
+// program.
+kept_from(s: ptr) -> string {
+    out = ""
+    if doc.s_locked(s) { out = " data-locked=\"yes\"" }
+    if doc.s_hidden(s) { out = "${out} data-hidden=\"yes\" display=\"none\"" }
+    return out
 }
 
 // A label, centred on (cx, cy), drawn for the object `s`: a text a line.
@@ -123,6 +132,7 @@ sides(s: ptr) -> string {
 
 // An arrow head as a filled path drawn for `s`, "" when it has none there.
 arrow(d: ptr, s: ptr, at_end: bool, pad: string) -> string {
+    if !doc.shows(d, s) { return "" }
     p, filled = doc.mark(d, s, at_end)
     if p == null { return "" }
     dd = ""
@@ -191,7 +201,11 @@ element(d: ptr, s: ptr, pad: string) -> string {
         }
         out = "${pad}${head(s, "path")} data-from=\"${doc.written_id(doc.shape(d, doc.s_from(s)))}\" data-to=\"${doc.written_id(doc.shape(d, doc.s_to(s)))}\" data-route=\"${doc.s_route(s)}\"${sides(s)} d=\"${dd}\""
         floatarr.floatarr_free(p)
-        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${type_attr(s)}${paint(s)}/>\n"
+        out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${type_attr(s)}${paint(s)}"
+        // One that joins something hidden is not drawn either.
+        if !doc.shows(d, s) && !doc.s_hidden(s) { out = "${out} display=\"none\"" }
+        out = "${out}/>\n"
+        if !doc.shows(d, s) { return out }
         lx, ly = doc.label_at(d, s)
         return "${out}${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}${label(s, lx, ly, pad)}"
     }
@@ -199,7 +213,7 @@ element(d: ptr, s: ptr, pad: string) -> string {
         return "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
     }
     out = "${out}${label_attr(s)}${type_attr(s)}${paint(s)}${turn(s)}/>\n"
-    if doc.is_box(kind) {
+    if doc.is_box(kind) && doc.shows(d, s) {
         lx, ly = doc.label_at(d, s)
         out = "${out}${label(s, lx, ly, pad)}"
     }
@@ -229,7 +243,7 @@ chosen(d: ptr, s: ptr) -> bool {
 // selection, those chosen, and a connector only with both the objects it joins.
 written(d: ptr, s: ptr, only_selected: bool) -> bool {
     if !only_selected { return true }
-    if !chosen(d, s) { return false }
+    if !chosen(d, s) || !doc.shows(d, s) { return false }
     if doc.s_kind(s) != "connector" { return true }
     return chosen(d, doc.shape(d, doc.s_from(s))) && chosen(d, doc.shape(d, doc.s_to(s)))
 }
@@ -249,6 +263,7 @@ lines(d: ptr, only_selected: bool) -> string {
             }
             if doc.s_kind(s) == "group" {
                 out = "${out}${spaces(depth + 1)}<g id=\"${doc.written_id(s)}\""
+                out = "${out}${kept_from(s)}"
                 if doc.s_angle(s) != 0.0 { out = "${out} data-angle=\"${n(doc.s_angle(s))}\"" }
                 out = "${out}>\n"
                 intarr.intarr_set_raw(open, depth, doc.s_id(s))

@@ -6,13 +6,13 @@ import std.intarr
 import examples.vaector.doc
 import examples.vaector.layout
 
-exports(toggle, look, give_look, fit, layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
+exports(flip, lock, conceal, bring_back, toggle, look, give_look, fit, layout_tree, wordable, write, delete, duplicate, paste, landing, home, order, group, ungroup, align, distribute, style, nudge, turn)
 
 
 nothing_selected() -> string { return "nothing is selected" }
 
 delete(d: ptr) -> string {
-    ids = doc.selection(d)
+    ids = loose(d)
     n = intarr.intarr_size(ids)
     doc.begin(d)
     for (i = 0; i < n; i++) {
@@ -21,7 +21,7 @@ delete(d: ptr) -> string {
     }
     doc.commit(d)
     intarr.intarr_free(ids)
-    if n == 0 { return nothing_selected() }
+    if n == 0 { return none_loose(d) }
     return ""
 }
 
@@ -132,7 +132,7 @@ ungroup(d: ptr) -> string {
 }
 
 align(d: ptr, how: string) -> string {
-    ids = doc.selection(d)
+    ids = loose(d)
     doc.begin(d)
     why = doc.align(d, how, ids)
     doc.commit(d)
@@ -164,6 +164,86 @@ write(d: ptr, id: int, key: string, words: string) -> string {
     why, _done = doc.give(d, id, key, words)
     doc.commit(d)
     return why
+}
+
+// The selected objects that are not locked: what a change of place, or a
+// deletion, is of. The caller frees it.
+loose(d: ptr) -> ptr {
+    ids = doc.selection(d)
+    n = 0
+    for (i = 0; i < intarr.intarr_size(ids); i++) { if !doc.fixed(d, doc.shape(d, intarr.intarr_get_raw(ids, i))) { n = n + 1 } }
+    out = intarr.intarr_new_raw(n)
+    k = 0
+    for (i = 0; i < intarr.intarr_size(ids); i++) {
+        id = intarr.intarr_get_raw(ids, i)
+        if !doc.fixed(d, doc.shape(d, id)) {
+            intarr.intarr_set_raw(out, k, id)
+            k = k + 1
+        }
+    }
+    intarr.intarr_free(ids)
+    return out
+}
+
+// Why there are none of them, "" when what is selected is only not of the
+// kind that moves.
+none_loose(d: ptr) -> string {
+    if doc.selected_count(d) == 0 { return nothing_selected() }
+    ids = loose(d)
+    n = intarr.intarr_size(ids)
+    intarr.intarr_free(ids)
+    if n == 0 { return "Locked: unlock it first." }
+    return ""
+}
+
+// Mirror the selection across its own middle.
+flip(d: ptr, down: bool) -> string {
+    ids = doc.movable(d)
+    n = intarr.intarr_size(ids)
+    doc.begin(d)
+    if n > 0 { doc.flip(d, ids, down) }
+    doc.commit(d)
+    intarr.intarr_free(ids)
+    if n == 0 { return none_loose(d) }
+    return ""
+}
+
+// Lock what is selected, or unlock it when all of it is.
+lock(d: ptr) -> string {
+    ids = doc.selection(d)
+    all = true
+    for (i = 0; i < intarr.intarr_size(ids); i++) { if !doc.s_locked(doc.shape(d, intarr.intarr_get_raw(ids, i))) { all = false } }
+    intarr.intarr_free(ids)
+    if all { return style(d, "locked", "no") }
+    why = style(d, "locked", "yes")
+    if why != "" { return why }
+    return "Locked. Its padlock in the Objects table unlocks it."
+}
+
+// Hide what is selected, which is selected no longer.
+conceal(d: ptr) -> string {
+    why = style(d, "hidden", "yes")
+    if why != "" { return why }
+    doc.select_none(d)
+    return "Hidden. Its eye in the Objects table, or Show what is hidden, brings it back."
+}
+
+// Every object that is hidden shown again, or every one locked unlocked:
+// `prop` says which. One step for undo.
+bring_back(d: ptr, prop: string) -> string {
+    n = 0
+    doc.begin(d)
+    for (i = 0; i < doc.count(d); i++) {
+        id = doc.s_id(doc.nth(d, i))
+        v, _k = doc.get_prop(d, id, prop)
+        if v == "yes" {
+            doc.set_prop(d, id, prop, "no")
+            n = n + 1
+        }
+    }
+    doc.commit(d)
+    if n == 0 { return "Nothing is ${prop}." }
+    return ""
 }
 
 // Turn bold or italic on for the selected objects that have words, or off
@@ -229,7 +309,7 @@ layout_tree(d: ptr, across: bool) -> string {
 }
 
 distribute(d: ptr, how: string) -> string {
-    ids = doc.selection(d)
+    ids = loose(d)
     doc.begin(d)
     why = doc.distribute(d, how, ids)
     doc.commit(d)
@@ -266,7 +346,7 @@ nudge(d: ptr, dx: float, dy: float) -> string {
     }
     doc.commit(d)
     intarr.intarr_free(ids)
-    if doc.selected_count(d) == 0 { return nothing_selected() }
+    if n == 0 { return none_loose(d) }
     return ""
 }
 
@@ -281,6 +361,6 @@ turn(d: ptr, by: float) -> string {
     }
     doc.commit(d)
     intarr.intarr_free(ids)
-    if doc.selected_count(d) == 0 { return nothing_selected() }
+    if n == 0 { return none_loose(d) }
     return ""
 }

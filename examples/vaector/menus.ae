@@ -21,9 +21,9 @@ items(menu: string) -> string {
     if menu == "File" { return "open place save save-as export export-png" }
     if menu == "Edit" { return "undo redo - cut copy copy-picture paste - delete duplicate - label bold italic - copy-look give-look - select-all" }
     if menu == "Arrange" {
-        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn"
+        return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn flip:across flip:down - lock unlock-all"
     }
-    if menu == "View" { return "properties ids - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
+    if menu == "View" { return "properties ids - hide show-all - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
     if menu == "Scripts" { return "script:cycle script:ring script:star script:bars script:month script:around - script:row script:recolour script:scarlet script:report - run-script run-again" }
     return ""
@@ -130,6 +130,12 @@ label(cmd: string) -> string {
     if cmd == "layout:down" { return "Lay out as a tree" }
     if cmd == "layout:across" { return "Lay out as a tree, across" }
     if cmd == "fit-words" { return "Make room for its words" }
+    if cmd == "flip:across" { return "Flip left to right" }
+    if cmd == "flip:down" { return "Flip top to bottom" }
+    if cmd == "lock" { return "Lock, or unlock" }
+    if cmd == "unlock-all" { return "Unlock everything" }
+    if cmd == "hide" { return "Hide" }
+    if cmd == "show-all" { return "Show what is hidden" }
     if cmd == "turn" { return "Turn 15 degrees" }
     if cmd == "properties" { return "Properties" }
     if cmd == "ids" { return "Show numbers" }

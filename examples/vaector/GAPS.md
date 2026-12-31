@@ -79,7 +79,6 @@ Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
 
 ## Editing
 
-- [ ] Flip and mirror.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
 - [ ] A turned object sized with others, by a different amount each way, is
@@ -88,7 +87,6 @@ Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
   units, a stronger line each 50.
 - [ ] Snapping to equal gaps between objects, and to the angles and middles
   of a turned one: it goes by the upright box around it.
-- [ ] Locking and hiding objects.
 - [ ] Layers by name. The back-to-front order and groups stand in.
 - [ ] Moving one point of a turned shape keeps its angle; today the turn
   goes into the points and the angle reads 0.
@@ -137,6 +135,7 @@ Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
 
 ## Closed
 
+- [x] Objects locked, hidden and flipped, with an eye and a padlock in the Objects table
 - [x] A picture pasted from the clipboard, and the drawing copied as one
 - [x] The properties in sections, a line's weight with less and more beside it and the usual ones to choose from
 - [x] Serif, sans and mono, bold and italic; an object's look copied to others

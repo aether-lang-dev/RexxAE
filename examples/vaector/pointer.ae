@@ -255,6 +255,8 @@ only(d: ptr) -> int {
     ids = doc.selection(d)
     id = intarr.intarr_get_raw(ids, 0)
     intarr.intarr_free(ids)
+    // One that is locked or hidden has no points to take hold of.
+    if doc.fixed(d, doc.shape(d, id)) || !doc.shows(d, doc.shape(d, id)) { return 0 }
     return id
 }
 
@@ -299,7 +301,7 @@ double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
     spot = on_point(d, x, y, reach)
     stretch = doc.segment_near(d, id, x, y, reach)
     if spot < 0 && stretch < 0 {
-        if kind == "path" && doc.shape_at(d, x, y) == id { return "a path's points are moved, not added or removed" }
+        if kind == "path" && doc.pick_at(d, x, y) == id { return "a path's points are moved, not added or removed" }
         return ""
     }
     doc.begin(d)
@@ -314,7 +316,7 @@ double(pointer: ptr, d: ptr, x: float, y: float, reach: float) -> string {
 // one; otherwise 0.
 words_at(pointer: ptr, d: ptr, x: float, y: float) -> int {
     if (pointer as *Pointer).tool != "select" { return 0 }
-    id = doc.shape_at(d, x, y)
+    id = doc.pick_at(d, x, y)
     if id == 0 || !doc.takes_text(doc.s_kind(doc.shape(d, id))) { return 0 }
     return id
 }
@@ -421,7 +423,7 @@ begin(p: *Pointer, d: ptr, x: float, y: float, reach: float, extend: bool) {
         }
         return
     }
-    hit = doc.shape_at(d, x, y)
+    hit = doc.pick_at(d, x, y)
     if hit != 0 {
         top = doc.top_of(d, hit)
         if doc.s_selected(doc.shape(d, top)) {
@@ -578,7 +580,7 @@ band_select(p: *Pointer, d: ptr) {
     }
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
-        if doc.s_parent(s) == 0 {
+        if doc.s_parent(s) == 0 && doc.shows(d, s) && !doc.s_locked(s) {
             bx, by, bw, bh = doc.bounds(d, doc.s_id(s))
             if bx <= x1 && bx + bw >= x0 && by <= y1 && by + bh >= y0 { doc.select_add(d, doc.s_id(s)) }
         }
@@ -671,7 +673,7 @@ release(pointer: ptr, d: ptr, x: float, y: float) -> string {
     if (p.mode == RESIZING || p.mode == TURNING) && x == p.x0 && y == p.y0 {
         // A click on a handle is for what is under it, when that is
         // something else.
-        hit = doc.shape_at(d, x, y)
+        hit = doc.pick_at(d, x, y)
         if hit != 0 && p.extending { doc.select_toggle(d, doc.top_of(d, hit)) }
         else if hit != 0 && !doc.s_selected(doc.shape(d, doc.top_of(d, hit))) { doc.select_only(d, doc.top_of(d, hit)) }
     }

@@ -44,7 +44,7 @@ the status line names the cell the pointer is over.
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
 copy, copy as a picture, paste, delete, duplicate, write a label, bold, italic, copy a look and give it, select all; the back-to-front order, grouping, aligning,
-spreading, laying out as a tree, making room for words, turning; properties, numbers on or off, zoom, and the settings.
+spreading, laying out as a tree, making room for words, turning, flipping, locking; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
 
@@ -109,6 +109,21 @@ where one has no italic, the upright letters are leant over. **Copy its
 look** and **Give that look** pass on an object's colours, stroke, type,
 corners, marks and route, as far as each takes them: a box's colours are not
 given to a line or a text. A script says `like 3 5 6`: 5 and 6 to look like 3.
+
+**Locked and hidden.** At the end of an object's row in the Objects table are
+an eye and a padlock, faint until they are used; the Arrange and View menus
+have them too, with Unlock everything and Show what is hidden. A **locked**
+object is seen and cannot be taken hold of: a press goes to what is under it,
+a band passes over it, and moving, turning, flipping or deleting it is
+refused, though its colours and words may be changed. A script may change
+it. A **hidden** one is not drawn, here, in a picture or by a program that
+opens the file, is not pressed or gone round, and a connector to it is hidden
+with it; it is in the file, and in the table to bring back. A group's go for
+all in it.
+
+**Flipping** mirrors what is selected over its own middle, left to right or
+top to bottom: places, points, turns, fades, and the sides connectors join. Words
+are moved and never turned about. Kept SVG and pictures are mirrored whole.
 
 **Connectors.** A right-angled one goes round what is between its shapes:
 boxes, polygons, texts and pictures, but not lines, paths, or a panel that
@@ -354,6 +369,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'distribute horizontal 1 2 3'` | Centres evenly spaced, `horizontal` or `vertical`. |
 | `'fit 1 2'` | Grown, if they must be, to hold their labels. Setting `text` or `font` does this by itself; a box resized smaller afterwards, or opened from a file, keeps its size. |
 | `'outline Ann\n Bob\n  Cy\n Di'` | A box a line, joined to the line it is indented under and laid out as a tree, below what is there. `RESULT` is the boxes' ids, in the lines' order. |
+| `'flip across 1 2'` | Mirrored over their middle, `across` (left to right) or `down`. |
 | `'layout tree'` | Sets everything joined by connectors out as a tree, each shape over the middle of those below it; `layout tree across` runs it left to right. With one shape after it, that and all below it; with several, those. The page grows if it must. |
 | `'select 1 3'`, `'select all'`, `'select none'`, `'selection'` | The window's selection, set and read. |
 | `'ids'`, `'count'`, `'count circle'` | Every id, back to front; how many objects, or of one kind. |

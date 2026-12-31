@@ -2,8 +2,8 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-31: Aether 0.1055.0, aether-ui 56928c9. Nothing
-here has been filed upstream. What Vaector itself lacks is in
+Last gone through on 2026-12-31: Aether 0.1055.0, aether-ui 56928c9. Only
+what says so has been asked of anyone. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
 
@@ -29,6 +29,13 @@ never set.** `MapKeys` counts in an `int` and `AetherStringArray` in a
 An index inside the array is read rightly; one outside may not be refused.
 Valgrind says so of AeVG's `flatpath._generation_free`, at each picture
 Vaector takes (0.1055.0, ae2d b4a3c05).
+
+**AeVG: nothing writes a scene as SVG.** `load_svg` paints and keeps no
+groups or ids; there is no way back. Asked of aether-ui on 2026-12-31: a
+scene written with its groups nested, ids carried by the transpiler, and a
+loader that builds a scene. The scene has the group tree already, and the
+transpiler loses only the ids. Vaector does not wait for it: `svgout.ae` is
+its own.
 
 ## Resolved
 

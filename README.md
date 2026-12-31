@@ -483,8 +483,9 @@ executables under AddressSanitizer and LeakSanitizer, an extra lane for a
 host where Valgrind cannot start; it instruments the generated C, not the
 prebuilt runtime. On 0.1053.0, `make test`,
 `make parity`, `make containment`, `make memcheck` and `make asan` pass on Linux x86_64
-(Ubuntu 24.04, with Valgrind); it has not been run elsewhere, where 0.1034.0
-passed (the table below).
+(Ubuntu 24.04, with Valgrind), and `make test`, `make parity` and
+`make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
+where 0.1034.0 passed (the table below).
 
 **Examples.** `make remote-test` runs Vaector's 255 specs (77 for the drawing
 and its commands, 44 for the pointer, 29 for pictures, settings, the view,

@@ -154,7 +154,7 @@ wordable(d: ptr) -> (int, string) {
     return id, ""
 }
 
-// Give an object its label ("text") or its name ("name"), as one step for
+// Give an object its label ("text") or its id ("id"), as one step for
 // undo. The same as it has is no step. Returns "" or why not.
 write(d: ptr, id: int, key: string, words: string) -> string {
     if !doc.has(d, id) { return "it is no longer there" }

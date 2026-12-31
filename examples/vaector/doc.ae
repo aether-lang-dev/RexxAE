@@ -36,7 +36,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     move_to, move_by, resize, resize_square, rotate, remove, set_prop, get_prop,
     front, back, forward, backward, group, ungroup, duplicate, absorb, align, distribute,
     select_only, select_add, select_toggle, select_none, select_all, selection, selected_count, movable, around, drift, slide, stretch, swing,
-    s_name, named, name_ok, written_id, place,
+    s_name, named, name_ok, written_id, id_of, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
@@ -1915,9 +1915,9 @@ was_lost(d: *Doc, gone: ptr, id: int) -> bool {
     return i < 0 || intarr.intarr_get_raw(gone, i) == 1
 }
 
-prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, name, locked, hidden" }
+prop_names() -> string { return "fill, gradient, stroke, width, dash, opacity, text, font, family, bold, italic, rx, arrow, head, route, from-side, to-side, angle, id, locked, hidden" }
 
-// Whether text can be an object's name: a letter or _ first, then
+// Whether text can be an object's own id: a letter or _ first, then
 // letters, digits, _ . and -, at most 64, and not starting shape-, which
 // is how every object's number is written.
 name_ok(text: string) -> bool {
@@ -1932,7 +1932,7 @@ name_ok(text: string) -> bool {
     return string.starts_with(string.to_lower(text), "shape-") != 1
 }
 
-// The object named `name`, 0 when there is none.
+// The object whose own id is `name`, 0 when there is none.
 named(doc: ptr, name: string) -> int {
     d = doc as *Doc
     if name == "" { return 0 }
@@ -1948,6 +1948,12 @@ written_id(sp: ptr) -> string {
     s = sp as *Shape
     if s.name != "" { return s.name }
     return id_text(s.id)
+}
+// The same, of an object by its number; shape-N for one there is not.
+id_of(doc: ptr, id: int) -> string {
+    s = find(doc as *Doc, id)
+    if s == null { return id_text(id) }
+    return written_id(s)
 }
 
 // A gradient as the drawing keeps one: "" for none (given as none), or
@@ -2031,8 +2037,8 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     s = find(d, id)
     if s == null { return "no ${id_text(id)}", true }
     n, numeric = geom.parse_num(value)
-    if s.kind == "svg" && prop != "opacity" && prop != "angle" && prop != "name" {
-        return "an svg object keeps its own look; it is moved, sized, turned and named", true
+    if s.kind == "svg" && prop != "opacity" && prop != "angle" && prop != "id" {
+        return "an svg object keeps its own look; it is moved, sized, turned and given an id", true
     }
     if prop == "fill" || prop == "stroke" {
         v = string.to_lower(value)
@@ -2130,11 +2136,14 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     } else if prop == "angle" {
         if !numeric { return "angle takes a number", false }
         return rotate(d, id, n), true
-    } else if prop == "name" {
-        if value != "" && !name_ok(value) { return "a name starts with a letter, then letters, digits, _ . or -, and not with shape-", false }
-        other = named(d, value)
-        if value != "" && other != 0 && other != id { return "${id_text(other)} is already named ${value}", true }
-        s.name = string.copy(value)
+    } else if prop == "id" {
+        // Its own number's form is having none of its own.
+        given = value
+        if given == id_text(id) { given = "" }
+        if given != "" && !name_ok(given) { return "an id starts with a letter, then letters, digits, _ . or -, and not with shape-", false }
+        other = named(d, given)
+        if given != "" && other != 0 && other != id { return "${given} is already the id of ${id_text(other)}", true }
+        s.name = string.copy(given)
     } else {
         return "the properties are ${prop_names()}", false
     }
@@ -2184,12 +2193,12 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     if prop == "from-side" { return s.from_side, true }
     if prop == "to-side" { return s.to_side, true }
     if prop == "angle" { return geom.num(s.angle), true }
-    if prop == "name" { return s.name, true }
+    if prop == "id" { return written_id(s), true }
     if prop == "markup" && s.kind == "svg" { return s.markup, true }
     if prop == "view" && s.kind == "svg" { return s.view, true }
-    if prop == "parent" { return ref_text(s.parent), true }
-    if prop == "from" { return ref_text(s.from), true }
-    if prop == "to" { return ref_text(s.to), true }
+    if prop == "parent" { return ref_text(d, s.parent), true }
+    if prop == "from" { return ref_text(d, s.from), true }
+    if prop == "to" { return ref_text(d, s.to), true }
     if prop == "d" && s.kind == "path" { return path_d(s), true }
     if prop == "points" {
         if s.kind == "connector" {
@@ -2204,9 +2213,9 @@ get_prop(doc: ptr, id: int, prop: string) -> (string, bool) {
     return "", false
 }
 
-ref_text(id: int) -> string {
+ref_text(d: *Doc, id: int) -> string {
     if id == 0 { return "" }
-    return id_text(id)
+    return id_of(d, id)
 }
 
 // An object's width and height before any turn; a group's or connector's
@@ -2285,7 +2294,7 @@ set_point(doc: ptr, id: int, n: int, x: float, y: float) -> string {
     d = doc as *Doc
     s, why = pointed(d, id)
     if why != "" { return why }
-    if n < 0 || n >= point_count(s) { return "${id_text(id)} has points 1..${point_count(s)}" }
+    if n < 0 || n >= point_count(s) { return "${id_of(d, id)} has points 1..${point_count(s)}" }
     if far_off(x, y) { return "a point is too far from the canvas" }
     settle(s)
     floatarr.floatarr_set_raw(s.pts, n * 2, x)
@@ -2335,7 +2344,7 @@ delete_point(doc: ptr, id: int, n: int) -> string {
     if why != "" { return why }
     count = point_count(s)
     if s.kind == "path" { return "a path's points are moved, not added or removed" }
-    if n < 0 || n >= count { return "${id_text(id)} has points 1..${count}" }
+    if n < 0 || n >= count { return "${id_of(d, id)} has points 1..${count}" }
     if s.kind == "polygon" && count <= 3 { return "a polygon keeps three points" }
     if s.kind != "polygon" && count <= 2 { return "a ${s.kind} keeps two points" }
     settle(s)
@@ -2484,7 +2493,7 @@ place(doc: ptr, id: int, how: string, anchor: int) -> string {
     a = at(d, ai)
     if id == anchor { return "a shape is not placed by itself" }
     if inside(d, a, id) { return "a group is not placed within itself" }
-    if how == "into" && a.kind != "group" { return "${id_text(anchor)} is not a group" }
+    if how == "into" && a.kind != "group" { return "${id_of(d, anchor)} is not a group" }
     was = s.parent
     to = ai
     if how != "behind" { to = block_end(d, ai) }
@@ -2520,7 +2529,7 @@ ids_ok(d: *Doc, ids: ptr) -> string {
     for (i = 0; i < n; i++) {
         id = intarr.intarr_get_raw(ids, i)
         if find(d, id) == null { return "no ${id_text(id)}" }
-        if among(ids, i, id) { return "${id_text(id)} is given twice" }
+        if among(ids, i, id) { return "${id_of(d, id)} is given twice" }
     }
     return ""
 }
@@ -2571,7 +2580,7 @@ ungroup(doc: ptr, id: int) -> string {
     d = doc as *Doc
     g = find(d, id)
     if g == null { return "no ${id_text(id)}" }
-    if g.kind != "group" { return "${id_text(id)} is not a group" }
+    if g.kind != "group" { return "${id_of(d, id)} is not a group" }
     j = 0
     while j < list.list_size(d.shapes) {
         m = at(d, j)
@@ -3273,7 +3282,7 @@ quoted(text: string) -> string {
 
 shape_obj(d: *Doc, s: *Shape) -> string {
     x, y, w, h = bounds(d, s.id)
-    out = "{\"id\":\"${id_text(s.id)}\",\"kind\":\"${s.kind}\",\"x\":${geom.num(x + w / 2.0)},\"y\":${geom.num(y + h / 2.0)},\"size\":${geom.num(size_of(d, s))}"
+    out = "{\"id\":\"${written_id(s)}\",\"kind\":\"${s.kind}\",\"x\":${geom.num(x + w / 2.0)},\"y\":${geom.num(y + h / 2.0)},\"size\":${geom.num(size_of(d, s))}"
     out = "${out},\"w\":${geom.num(own_w(d, s))},\"h\":${geom.num(own_h(d, s))},\"z\":${index_of(d, s.id) + 1}"
     if s.kind != "group" && s.kind != "svg" {
         out = "${out},\"fill\":\"${s.fill}\",\"stroke\":\"${s.stroke}\",\"width\":${geom.num(s.width)},\"opacity\":${geom.num(s.opacity)}"
@@ -3281,10 +3290,9 @@ shape_obj(d: *Doc, s: *Shape) -> string {
         if s.fade != "" { out = "${out},\"gradient\":\"${s.fade}\"" }
     }
     out = "${out},\"angle\":${geom.num(s.angle)}"
-    if s.name != "" { out = "${out},\"name\":\"${s.name}\"" }
     if s.text != "" { out = "${out},\"text\":${quoted(s.text)}" }
-    if s.parent != 0 { out = "${out},\"parent\":\"${id_text(s.parent)}\"" }
-    if s.kind == "connector" { out = "${out},\"from\":\"${id_text(s.from)}\",\"to\":\"${id_text(s.to)}\",\"route\":\"${s.route}\"" }
+    if s.parent != 0 { out = "${out},\"parent\":\"${id_of(d, s.parent)}\"" }
+    if s.kind == "connector" { out = "${out},\"from\":\"${id_of(d, s.from)}\",\"to\":\"${id_of(d, s.to)}\",\"route\":\"${s.route}\"" }
     if s.kind == "connector" && (s.from_side != "auto" || s.to_side != "auto") { out = "${out},\"fromSide\":\"${s.from_side}\",\"toSide\":\"${s.to_side}\"" }
     if s.kind == "line" || s.kind == "polyline" || s.kind == "connector" { out = "${out},\"arrow\":\"${s.arrow}\"" }
     if s.locked { out = "${out},\"locked\":\"yes\"" }
@@ -3346,7 +3354,7 @@ text_savable(doc: ptr) -> string {
     for (i = 0; i < list.list_size(d.shapes); i++) {
         s = at(d, i)
         if !is_sized(s.kind) || s.w != s.h || s.angle != 0.0 || s.parent != 0 {
-            return "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep ${id_text(s.id)}, a ${s.kind}"
+            return "a plain text file holds only squares, circles, triangles and diamonds; name the file .svg to keep ${written_id(s)}, a ${s.kind}"
         }
     }
     return ""

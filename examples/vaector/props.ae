@@ -23,7 +23,7 @@ keys(d: ptr, id: int) -> string {
     s = doc.shape(d, id)
     if s == null { return "" }
     kind = doc.s_kind(s)
-    out = "id kind name"
+    out = "number kind id"
     plain = kind != "group" && kind != "svg"
     if plain && !doc.is_points(kind) { out = "${out} text" }
     if doc.s_parent(s) != 0 { out = "${out} parent" }
@@ -61,7 +61,7 @@ laid(rows: string) -> string {
     on_line = 0
     for (i = 0; i < string.string_array_size(all); i++) {
         key = string.string_array_get(all, i)
-        if key != "" && key != "id" && key != "kind" {
+        if key != "" && key != "number" && key != "kind" {
             of = section(key)
             if of != in_ || on_line == 2 || key == "width" || key == "from" || key == "to" {
                 if out != "" { out = "${out}|" }
@@ -82,9 +82,9 @@ laid(rows: string) -> string {
 
 // What a row is called.
 label(key: string) -> string {
-    if key == "id" { return "Number" }
+    if key == "number" { return "Number" }
     if key == "kind" { return "Kind" }
-    if key == "name" { return "Id (name)" }
+    if key == "id" { return "Id" }
     if key == "text" { return "Label" }
     if key == "x" { return "Centre X" }
     if key == "y" { return "Centre Y" }
@@ -115,7 +115,6 @@ label(key: string) -> string {
 
 // The same beside its section's name.
 brief(key: string) -> string {
-    if key == "name" { return "Id" }
     if key == "stroke" { return "Colour" }
     if key == "width" { return "Weight" }
     if key == "fill" { return "Colour" }
@@ -130,12 +129,12 @@ brief(key: string) -> string {
 
 // Whether a row's value can be typed over.
 editable(key: string) -> bool {
-    return key != "id" && key != "kind" && key != "from" && key != "to" && key != "parent"
+    return key != "number" && key != "kind" && key != "from" && key != "to" && key != "parent"
 }
 
 // A row's value now, "" for a key the object has not.
 value(d: ptr, id: int, key: string) -> string {
-    if key == "id" {
+    if key == "number" {
         if !doc.has(d, id) { return "" }
         return doc.id_text(id)
     }
@@ -245,7 +244,7 @@ shared(d: ptr, ids: ptr) -> string {
     rows = string.split(first, " ")
     for (i = 0; i < string.string_array_size(rows); i++) {
         key = string.string_array_get(rows, i)
-        all = editable(key) && key != "name"
+        all = editable(key) && key != "id"
         for (k = 1; all && k < n; k++) { all = has_row(d, intarr.intarr_get_raw(ids, k), key) }
         if all { out = "${out} ${key}" }
     }

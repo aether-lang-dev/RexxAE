@@ -1,5 +1,5 @@
 /* A month's calendar over the page: a box a day, whose label is there to be
-   written on. It is one group, named month when that name is free. */
+   written on. It is one group, with the id month when that is free. */
 month = 1              /* ask whole 1 to 12: Month */
 year = 2027            /* ask whole 1800 to 2400: Year */
 first = 'Monday'       /* ask Monday or Sunday: Weeks start on */
@@ -48,7 +48,7 @@ DO day = 1 TO days
   things = things box
 END
 'group' things
-'set' RESULT 'name month'
+'set' RESULT 'id month'
 SAY WORD(names, month) year 'has' days 'days'
 EXIT
 

@@ -161,7 +161,7 @@ main() {
             none_joined = chart(2, "")
             spec.assert_str_eq(said(none_joined, "layout tree"), "4||connect some shapes first: a tree is laid out by its connectors", "no connectors")
             usage = "8||layout takes tree, then down or across, then shapes if not all"
-            spec.assert_str_eq("${said(d, "layout")} ${said(d, "layout grid")} ${said(d, "layout tree up")}", "${usage} ${usage} 4||no shape named up", "not understood")
+            spec.assert_str_eq("${said(d, "layout")} ${said(d, "layout grid")} ${said(d, "layout tree up")}", "${usage} ${usage} 4||no shape with the id up", "not understood")
             spec.assert_str_eq(said(d, "layout tree 9"), "4||no shape-9", "no such shape")
             doc.free(none_joined)
             doc.free(d)

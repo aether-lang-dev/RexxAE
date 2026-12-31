@@ -335,7 +335,7 @@ kept_from(L: *Load, id: int, node: ptr) {
 remember(L: *Load, id: int, given: string) {
     if given == "" || map.map_has(L.ids, given) == 1 { return }
     map.map_put(L.ids, given, string.from_int(id))
-    if doc.name_ok(given) { doc.set_prop(L.d, id, "name", given) }
+    if doc.name_ok(given) { doc.set_prop(L.d, id, "id", given) }
 }
 
 // ---- SVG kept whole ---------------------------------------------------------

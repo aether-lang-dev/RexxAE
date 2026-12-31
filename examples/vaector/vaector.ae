@@ -178,7 +178,7 @@ struct App {
     sheet_on: bool  // whether the overlay is wanted
     writing: int    // the field a label is written in, 0 for none
     writing_id: int // whose label it is,
-    writing_key: string // or name: "text" or "name",
+    writing_key: string // or name: "text" or "id",
     writing_row: bool // and whether it is in the Objects table,
     writing_was: string // what it was,
     writing_typed: int // and the state its text is in now
@@ -1226,7 +1226,7 @@ open_writing(app: *App, id: int, key: string, over: ui.Widget, x: float, y: floa
     typed = ui.ui_state_s(was)
     held = ui.ui_state_i(0)
     blank = "Its label"
-    if key == "name" { blank = "Its name" }
+    if key == "id" { blank = "Its id" }
     card = ui.root_vstack(0) {
         ui.ui_set_i(held, ui.textfield_bound(blank, typed) {
             ui.width(w as int)

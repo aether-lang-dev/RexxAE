@@ -24,7 +24,8 @@ you want back. A script sent whole is one step for undo.
 
 The page is 640 by 420 until 'page W H' says otherwise; 0 0 is its top left,
 y goes down, angles are clockwise. A SHAPE is an id (shape-3), its number (3)
-or the name it was given ('set 3 name start').
+or the id it was given ('set 3 id start'), which is
+the id everything then tells you.
 
 COMMANDS
   add square|circle|triangle|diamond X Y SIZE     centre and one size, 4 to 400
@@ -45,7 +46,7 @@ COMMANDS
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
                                    opacity text font (its size) family (serif
-                                   sans mono) bold italic (yes no) rx angle name
+                                   sans mono) bold italic (yes no) rx angle id
                                    hidden (yes no: there, and not drawn) locked
                                    (yes no: not to be moved on the page); for a line
                                    or connector arrow (none start end both)
@@ -86,7 +87,7 @@ COMMANDS
 
 FUNCTIONS
   SHAPES()  every object, connectors too, back to front: id kind x y w h fill
-            stroke, and where it has them name text parent from to (S.NAME,
+            stroke, and where it has them text parent from to (S.TEXT,
             the word, when not)
   SHAPE(id) one, or null      SELECTION()  the selected ids
   SVG()     the drawing as SVG      SVG('selection')  the selected alone
@@ -102,9 +103,9 @@ THIS REXX
             ' Bob\\n' || ,
             ' Cy'
   There are no hexadecimal strings ('0A'X): a line end in a label is \\n.
-  RESULT and variables are gone when a script ends; ids and names stay.
+  RESULT and variables are gone when a script ends; ids stay.
   Give a routine PROCEDURE (box: PROCEDURE, then PARSE ARG x, y): without it
-  its x, y and name are the script's too, and s.x then means something else.
+  its x, y and id are the script's too, and s.x then means something else.
   A command takes numbers of up to 12 characters: round long ones.
   A script is stopped after 2 seconds or 200000 steps, and has no files."
 }

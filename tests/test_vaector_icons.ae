@@ -213,7 +213,7 @@ main() {
             o = outline.new()
             command.run(d, "add square 100 100 40")
             command.run(d, "add square 200 100 40")
-            command.run(d, "set 1 name a-very-long-name-that-goes-on-and-on")
+            command.run(d, "set 1 id a-very-long-name-that-goes-on-and-on")
             command.run(d, "set 2 text Go")
             command.run(d, "select none")
             // Rows: square 2, square 1.
@@ -223,7 +223,7 @@ main() {
             _p = offscreen.pixels(off)
             spec.assert_true(inked(off, 255, 2, 30, 16, WHITE) > 5 && inked(off, 152, 2, 90, 16, WHITE) == 0, "a label and no name")
             spec.assert_true(inked(off, 152, 22, 90, 16, WHITE) > 20 && inked(off, 252, 22, 100, 16, WHITE) == 0, "a long name that stops short of the labels")
-            spec.assert_str_eq("${treeview.column_at(20.0, 400.0, 1.0)}|${treeview.column_at(160.0, 400.0, 1.0)}|${treeview.column_at(300.0, 400.0, 1.0)}|${treeview.column_at(360.0, 400.0, 1.0)}|${treeview.column_at(390.0, 400.0, 1.0)}", "|name|text|hidden|locked", "and pressed where they are painted")
+            spec.assert_str_eq("${treeview.column_at(20.0, 400.0, 1.0)}|${treeview.column_at(160.0, 400.0, 1.0)}|${treeview.column_at(300.0, 400.0, 1.0)}|${treeview.column_at(360.0, 400.0, 1.0)}|${treeview.column_at(390.0, 400.0, 1.0)}", "|id|text|hidden|locked", "and pressed where they are painted")
             spec.assert_str_eq("${treeview.cut("abcdef", 6)} ${treeview.cut("abcdefg", 6)} ${treeview.cut("\u00e9\u00e9\u00e9", 2)}", "abcdef abcde\u2026 \u00e9\u2026", "letters, not bytes")
             outline.free(o)
             doc.free(d)

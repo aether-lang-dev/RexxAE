@@ -178,13 +178,13 @@ check "SVG() gives a script the drawing as SVG text" 0 "an svg document
 with the label
 and a connector" -- \
     "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
-check "an object takes a name, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
+check "an object takes an id, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
 start rect
-4 no shape named nobody
+4 no shape with the id nobody
 null" -- \
-    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 1 name start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.name s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
-check "place puts one object behind, above or into another" 0 "shape-3 shape-6 shape-1 shape-2 shape-4 shape-5
-shape-6 shape-1 shape-2 shape-3 shape-4 shape-5" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 1 id start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.id s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
+check "place puts one object behind, above or into another" 0 "shape-3 shape-6 start shape-2 shape-4 shape-5
+shape-6 start shape-2 shape-3 shape-4 shape-5" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"
 check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
     "$SVGSEND" do "ADDRESS VAECTOR 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
@@ -265,7 +265,7 @@ check "cycle.rexx draws a circle of arrows, each one's point in the notch of the
 cycle group 6
 shape-11 shape-7 #6d6e71 none
 6" -- \
-    sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle name'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
+    sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle id'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
         do \"'at 327.7 63.7'\" do 'a = RESULT' do \"'at 343 65'\" do 'b = RESULT' do \"'get 11 fill'\" do 'f = RESULT' do \"'get 11 stroke'\" do 'SAY a b f RESULT' do \"'undo'\" do \"'count'\" do 'SAY RESULT'"
 check "what a script said before an error comes out before the error" 1 "said first
 line 1: SVG takes nothing, or 'selection'" -- \
@@ -274,7 +274,7 @@ check "SVG of anything else is refused, and ends the script" 1 "line 1: SVG take
     "$SVGSEND" do "x = SVG('everything')" do "SAY 'not reached'"
 check "the selection is a script's to set and read" 0 "2
 shape-3
-shape-1" -- \
+start" -- \
     "$SVGSEND" do "ADDRESS VAECTOR 'select 1 3'" do 'SAY ARRAY_LENGTH(SELECTION())' do 'DO s OVER SELECTION(); SAY s; END'
 sleep 0.3
 check "the saved file is SVG any viewer shows" 0 "1

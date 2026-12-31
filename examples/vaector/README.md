@@ -220,7 +220,7 @@ goes to the next whole number. Anything can still be typed. The overlay
 opens on the side of the canvas the object is not, and is brought up to
 date in place after a drag or a script's change.
 
-An object's **id** is a name of your own for it, such as `start`: a
+An object's **id** is `shape-N` until it is given one of your own, such as `start`: a
 letter or `_`, then letters, digits, `_`, `.` and `-`. It is saved as the
 element's `id` in the SVG, read back from it, and kept for the ids another
 tool's SVG came with, whether or not the numbers are shown. Groups have
@@ -287,7 +287,7 @@ takes no SVG.
 
 **Export as PNG** asks what (the page, or the selection alone as Export has
 it), how many times its size, 1 to 4, and whether on white or on nothing
-(`clear`), then for a name. Only the objects are in it: not the page's own
+(`clear`), then for an id. Only the objects are in it: not the page's own
 colour and edge, the grid, numbers or selection frames. Neither side is over
 4000 pixels; a bigger one is made smaller, and the status line says the size
 written.
@@ -386,9 +386,10 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `ADDRESS SYSTEM 'id'`, or any other environment | Refused with `RC` 13. |
 
 An object is `shape-` and the number the canvas shows on it; commands
-and `SHAPE` also take the number alone (`'move 3 200 150'`), or the name
-it was given (`'set 3 name start'`, then `'move start 200 150'`). `RESULT`
-and `SHAPES()` always give `shape-N`; `SHAPES()` adds `name` where there is one. Ids are not
+and `SHAPE` also take the number alone (`'move 3 200 150'`), or the id
+it was given (`'set 3 id start'`, then `'move start 200 150'`). `RESULT`
+and `SHAPES()` give the id it was given, and `shape-N` when it has none;
+`shape-N` finds it either way. Ids are not
 reused, except that undoing an `add` frees its number.
 
 A command the drawing refuses (no such shape, a centre off the page, a
@@ -511,9 +512,9 @@ fades is a `<linearGradient>` written just before its shape, which is
 filled by it; the colour and the gradient as Vaector keeps them ride beside
 it (`data-fill`, `data-gradient`), and those, not the definition, are what
 Vaector reads back. An element's
-`id` is the object's name when it has one and `shape-N` when it has not.
+`id` is the object's id: the one it was given, or `shape-N`.
 Objects are numbered afresh, in the file's order, when a file is read;
-their names stay.
+the ids they were given stay.
 
 Any other SVG is read ([svgin.ae](svgin.ae)) with aether-ui's own SVG
 parser, path normalizer and transform parser, the front of its SVG loader;
@@ -527,7 +528,7 @@ where that loader paints the elements, Vaector makes objects of them:
 - `fill`, `stroke`, `stroke-width` and `opacity` are read as attributes or
   from `style="..."`, and inherited from groups; the `viewBox` is fitted
   to the page;
-- an element's `id` becomes the object's name (of two with one id, the
+- an element's `id` becomes the object's (of two with one id, the
   first keeps it).
 
 What the drawing has no words for is **kept whole**, as an `svg` object:
@@ -537,7 +538,7 @@ filtered. The object holds that element's
 markup with the definitions it uses and the transform and paint it
 inherited, in a box on the page where AeVG's bounds put it. It is painted
 by AeVG's own SVG loader, and it is moved, sized (keeping its
-proportions), turned, ordered, grouped, connected, named and made fainter
+proportions), turned, ordered, grouped, connected, given an id and made fainter
 like any object; its inside is not edited, and it keeps its own look. It
 is saved as a nested `<svg>` with its own `viewBox`, so the file reads back
 the same and other viewers show it. Opening says how many

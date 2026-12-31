@@ -500,8 +500,8 @@ click(300, 300)
 # The properties overlay.
 do("properties")
 check("the properties overlay shows the selected object's rows, editable ones in fields",
-      (field("Id (name)") is not None, field("Centre X") is not None, field("Kind") is None, "Close properties" in buttons()), (True, True, True, True))
-type_in("Id (name)", "sun")
+      (field("Id") is not None, field("Centre X") is not None, field("Kind") is None, "Close properties" in buttons()), (True, True, True, True))
+type_in("Id", "sun")
 check("a name typed there is the object's id in the file", '<ellipse id="sun" data-kind="circle"' in file(), True)
 type_in("Centre X", "500")
 type_in("Label", "Sol")
@@ -572,7 +572,7 @@ edit("Fill"); shot("aid-colour")
 check("a colour offers the strip's", (aid(), len([b for b in buttons() if b == ""])), (["None"], 8))
 press("None")
 check("and takes one", field("Fill")["text"], "none")
-edit("Id (name)")
+edit("Id")
 check("a name has none", aid(), [])
 for _ in range(6): do("undo")
 # Several objects at once.
@@ -582,7 +582,7 @@ click(float(sun[0]), float(sun[1]), mods=1)
 def said_title():
     return [w["text"] for w in widgets() if w["type"] == "text" and w["text"].startswith("Properties of")]
 check("with a second object selected the overlay is for both, with the rows they share",
-      (said_title(), field("Id (name)"), field("Corner radius"), field("Fill")["text"], field("Fill").get("placeholder")), (["Properties of 2 objects"], None, None, "", "various"))
+      (said_title(), field("Id"), field("Corner radius"), field("Fill")["text"], field("Fill").get("placeholder")), (["Properties of 2 objects"], None, None, "", "various"))
 edit("Fill"); press("None")
 svg = file()
 check("a colour chosen is given to both", (field("Fill")["text"], len(re.findall(r'data-kind="(?:square|circle)"[^>]* fill="none"', svg))), ("none", 2))
@@ -627,7 +627,7 @@ check("a row dropped on the middle of a group's row joins the group",
 # Rows now: the connector, the group, then its members sun, rect, square.
 tree_tap(2)
 do("properties")
-check("a member's row, under its group's, selects the member", (field("Id (name)") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
+check("a member's row, under its group's, selects the member", (field("Id") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
 do("properties")
 tree_tap(1, x=5.0)
 tree_tap(2)
@@ -638,11 +638,11 @@ check("and pressed again, shows them", "1 selected" in status(), True)
 
 # Names and labels written in the table: a double tap on the cell.
 def cell_writer():
-    return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")] or [None])[0]
+    return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")] or [None])[0]
 def cell_tap2(row, x):
     time.sleep(0.6); tree_tap(row, x=x); tree_tap(row, x=x); time.sleep(0.2)
 def cell_type(text):
-    f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")][0]
+    f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")][0]
     post("/widget/%d/set_text?v=%s" % (f["id"], urllib.parse.quote(text, safe="")))
     return f["id"]
 def cell_key(name):
@@ -650,17 +650,17 @@ def cell_key(name):
 # Rows: the connector, the group, then its members sun, rect, square.
 before_cells = file()
 cell_tap2(3, 180.0)
-check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its name", ""), False))
-f = [w for w in widgets() if w.get("placeholder") == "Its name"][0]; box = canvas_box(TREE)
+check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its id", ""), False))
+f = [w for w in widgets() if w.get("placeholder") == "Its id"][0]; box = canvas_box(TREE)
 check("over its cell", (abs(f["y"] + f["h"] / 2 - box["y"] - 70) < 12, f["x"] >= box["x"] + 130), (True, True), seen=(f, box))
 cell_type("plinth"); shot("cell"); cell_key("Down")
-check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its name", ""), True))
+check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its id", ""), True))
 cell_tap2(3, 180.0); cell_key("Tab")
 check("Tab goes on to its label", cell_writer(), ("Its label", ""))
 cell_type("Base"); cell_key("Escape")
 check("Escape leaves that as it was", (cell_writer(), "Base" in file()), (None, False))
 cell_tap2(4, 180.0); post("/widget/%d/submit" % cell_type("sun")); time.sleep(0.2)
-check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "already named sun" in status()), (("Its name", "sun"), True))
+check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "sun is already the id of" in status()), (("Its id", "sun"), True))
 cell_key("Escape")
 cell_tap2(1, 300.0)
 check("a group has no label: its properties show", (cell_writer(), "Close properties" in buttons()), (None, True))

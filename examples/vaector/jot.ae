@@ -194,7 +194,7 @@ several(d: ptr, raw: ptr, n: int) -> (string, string, string) {
     for (i = 0; i < n && why == ""; i++) {
         doc.select_add(d, intarr.intarr_get_raw(ids, i))
         if i > 0 { said = "${said} " }
-        said = "${said}${doc.id_text(intarr.intarr_get_raw(ids, i))}"
+        said = "${said}${doc.id_of(d, intarr.intarr_get_raw(ids, i))}"
     }
     intarr.intarr_free(ids)
     intarr.intarr_free(deeps)

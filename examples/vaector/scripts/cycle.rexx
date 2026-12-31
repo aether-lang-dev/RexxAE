@@ -1,6 +1,6 @@
 /* Draw a circle of arrows, each pointing into the notch of the next: the
    steps of a cycle. It goes in the middle of the page, and its arrows are
-   one group, named cycle when that name is free. Vaector's window asks for
+   one group, with the id cycle when that is free. Vaector's window asks for
    the five values below before it runs this; elsewhere they are as here. */
 steps = 5              /* ask whole 1 to 24: How many arrows */
 first = '#e7e8e9'      /* ask colour: First shade */
@@ -58,7 +58,7 @@ DO i = 1 TO steps
 END
 IF WORDS(things) > 1 THEN DO
   'group' things
-  'set' RESULT 'name cycle'
+  'set' RESULT 'id cycle'
 END
 SAY 'a circle of' steps 'arrows'
 EXIT

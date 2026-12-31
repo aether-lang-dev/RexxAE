@@ -747,7 +747,10 @@ sample_path(name: string) -> string {
     file = "${name}.rexx"
     own = courier.within(courier.within(courier.data_dir("Vaector"), "scripts"), file)
     if fs.exists(own) == 1 { return own }
-    program = os.argv0()
+    // By where the program is, not what it was started as: from PATH that is
+    // only a name.
+    program, err = os.executable_path()
+    if err != "" { return "" }
     folder = string.substring(program, 0, string.length(program) - string.length(file_name(program)))
     if folder == "" { return "" }
     beside = "${folder}scripts/${file}"

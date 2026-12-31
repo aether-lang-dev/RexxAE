@@ -7,7 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
+Last gone through: 2026-12-31, Aether 0.1054.0 and aether-ui 56928c9.
 
 ## Not verified
 
@@ -135,6 +135,7 @@ Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
 
 ## Closed
 
+- [x] Started by its name from PATH, it finds the scripts beside it
 - [x] A script run on every change, kept out of the drawing: two samples, a tree kept tidy and a total kept
 - [x] Objects locked, hidden and flipped, with an eye and a padlock in the Objects table
 - [x] A picture pasted from the clipboard, and the drawing copied as one

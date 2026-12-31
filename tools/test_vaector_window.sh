@@ -13,6 +13,9 @@ set -u
 APP_ARG="${1:-build/vaector/vaector}"
 APP="$(cd "$(dirname "$APP_ARG")" && pwd)/$(basename "$APP_ARG")"
 [ -x "$APP" ] || { echo "run 'make vaector-window-test'"; exit 2; }
+# Started by its name alone, as from PATH, so that it finds what is beside it
+# by where it is and not by what it was called.
+PATH="$(dirname "$APP"):$PATH"
 # Linux needs a virtual display; macOS and Windows have a real one, where the
 # window shows on the desktop while the checks run. (Over ssh to Windows the
 # window lands in session 0 and never paints: start this in the logged-on
@@ -51,7 +54,7 @@ APP_PID=""
 # xvfb-run is what $! names; Vaector is its child, found by this run's port name.
 stop() { pkill -f "port:rexxae-window-test-$$" 2>/dev/null; [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null; [ -n "$APP_PID" ] && wait "$APP_PID" 2>/dev/null; }
 trap 'stop; rm -rf "$WORK"' EXIT
-start() { on_display "$APP" --port:"rexxae-window-test-$$" --auth:vaector "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
+start() { on_display "$(basename "$APP")" --port:"rexxae-window-test-$$" --auth:vaector "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
 
 # What each part below uses to drive the window. A command (menus.ae names
 # them) is done as a person would: by its cell on the icon strip, or by

@@ -89,7 +89,7 @@ main() {
 
 ## Build and test
 
-Targets Aether **0.1053.0**, which is also the floor (the current release;
+Targets Aether **0.1054.0**, which is also the floor (the current release;
 nothing older is supported). Requires a C compiler and make. Tests require
 Python 3; differential tests and inventory generation also need Node.js and a
 RexxJS checkout. No npm install is required.
@@ -111,10 +111,10 @@ make inventory check-inventory  # function/dependency analysis
 The library is `build/librexxae.dylib` on macOS and `build/librexxae.so` on
 Linux; below, `librexxae.<ext>` means whichever your platform builds.
 
-Install and select the release with `ae version install 0.1053.0` and
-`ae version use 0.1053.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1054.0` and
+`ae version use 0.1054.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.1053.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1054.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
@@ -481,7 +481,7 @@ executables. Twelve compiler rejection probes and the pinned guest/import
 surfaces protect the containment contract. `make asan` runs fifteen of the native spec
 executables under AddressSanitizer and LeakSanitizer, an extra lane for a
 host where Valgrind cannot start; it instruments the generated C, not the
-prebuilt runtime. On 0.1053.0, `make test`,
+prebuilt runtime. On 0.1054.0, `make test`,
 `make parity`, `make containment`, `make memcheck` and `make asan` pass on Linux x86_64
 (Ubuntu 24.04, with Valgrind), and `make test`, `make parity` and
 `make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
@@ -501,7 +501,7 @@ drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
-0.1053.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+0.1054.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
 aether-ui 56928c9 (2026-12-31, with its `deps/ae2d` submodule; Vaector
 needs fec168b or later), and have run nowhere else.
 

@@ -19,7 +19,7 @@ menus() -> string { return "File Edit Arrange View Scripts" }
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
     if menu == "File" { return "open place save save-as export export-png" }
-    if menu == "Edit" { return "undo redo - cut copy paste - delete duplicate - label bold italic - copy-look give-look - select-all" }
+    if menu == "Edit" { return "undo redo - cut copy copy-picture paste - delete duplicate - label bold italic - copy-look give-look - select-all" }
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn"
     }
@@ -101,6 +101,7 @@ label(cmd: string) -> string {
     if cmd == "delete" { return "Delete" }
     if cmd == "cut" { return "Cut" }
     if cmd == "copy" { return "Copy" }
+    if cmd == "copy-picture" { return "Copy as a picture" }
     if cmd == "paste" { return "Paste" }
     if cmd == "duplicate" { return "Duplicate" }
     if cmd == "label" { return "Write its label" }

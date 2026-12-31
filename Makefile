@@ -277,7 +277,7 @@ clean:
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
-# with it (aether-ui 7c72d8c or later, Aether 0.1007.0), so the build names no backend
+# with it (aether-ui fec168b or later, Aether 0.1007.0), so the build names no backend
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
@@ -288,7 +288,8 @@ UI_ROOT = $(abspath $(UI_DIR))
 # deps/ae2d (aether-ui 4859c0e): a build on aether-ui names both.
 UI_LIBS = --lib $(UI_ROOT) --lib $(UI_ROOT)/deps/ae2d
 UI_CHECK = test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }; \
-	test -f $(UI_ROOT)/deps/ae2d/aether.toml || { echo "aether-ui's ae2d is not there: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }
+	test -f $(UI_ROOT)/deps/ae2d/aether.toml || { echo "aether-ui's ae2d is not there: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }; \
+	test -f $(UI_ROOT)/deps/ae2d/vg/offscreen.ae || { echo "aether-ui's ae2d is out of date: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }
 VAECTOR_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
 VAECTOR_SRC := $(wildcard examples/vaector/*.ae) $(wildcard examples/remote/*.ae)
 vaector: build/vaector/vaector

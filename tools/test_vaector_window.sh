@@ -235,14 +235,9 @@ def status():
     return [w["text"] for w in widgets() if w["type"] == "text" and " shapes" in w["text"]][0]
 
 def field(label):
-    # The properties overlay's field for a row: the text field after its name.
-    ws = widgets()
-    for i, w in enumerate(ws):
-        if w["type"] == "text" and w["text"] == label:
-            for nxt in ws[i + 1:i + 3]:
-                if nxt["type"] == "textfield":
-                    return nxt
-    return None
+    # The properties overlay's field for a row, by its whole name, which is
+    # what a screen reader has; beside it is a shorter one.
+    return ([w for w in widgets() if w["type"] == "textfield" and w.get("a11y_name") == label] or [None])[0]
 
 def type_in(label, value):
     f = field(label)
@@ -534,6 +529,11 @@ check("typed text the drawing refuses is said, and changes nothing", ("the centr
 do("properties")
 type_in("Corner radius", "0")
 shot("properties-open")
+check("the rows are in sections, named", [w["text"] for w in widgets() if w["type"] == "text" and w["text"] in ("Place", "Fill", "Line", "Words")], ["Place", "Fill", "Line", "Words"])
+weighed = field("Line weight")["text"]
+press("+"); press("+"); press("\u2212")
+check("a line's weight has less and more beside it, at any time", (weighed, field("Line weight")["text"], 'stroke-width="2"' in file()), ("1.5", "2", True))
+do("undo"); do("undo"); do("undo")
 type_in("Fades to", "white 0")
 shot("gradient")
 check("a gradient is made there: the fill fades to a second colour", ('data-gradient="white 0"' in file(), "linearGradient" in file()), (True, True))
@@ -560,6 +560,11 @@ edit("Dashes")
 check("a row with a few values offers those", aid(), ["Solid", "Dashed", "Dotted"])
 press("Dashed")
 check("and one chosen is taken, and they go", (field("Dashes")["text"], aid()), ("8 5", []))
+edit("Line weight")
+check("and the usual weights when it is edited", [b for b in buttons() if b in ("Fine", "Thin", "Medium", "Thick", "Heavy")], ["Fine", "Thin", "Medium", "Thick", "Heavy"])
+press("Thick")
+check("of which one is taken", (field("Line weight")["text"], 'stroke-width="4"' in file()), ("4", True))
+do("undo")
 edit("Fill"); shot("aid-colour")
 check("a colour offers the strip's", (aid(), len([b for b in buttons() if b == ""])), (["None"], 8))
 press("None")
@@ -586,7 +591,7 @@ check("and a number that differs is stepped from each one's own", (float(moved) 
 shot("several-properties")
 do("undo")
 click(600, 400); click(150, 200)
-check("back to one, it is that one's", (said_title(), field("Width")["text"]), (["Properties of shape-1"], first_w))
+check("back to one, it is that one's", (said_title(), field("Width")["text"]), (["Properties of shape-1, a square"], first_w))
 do("properties")
 check("closed, it is gone", (field("Centre X"), "Close properties" in buttons()), (None, False))
 
@@ -1052,6 +1057,19 @@ check("as one step too", many(), before)
 post("/clipboard/files?paths=%s" % urllib.parse.quote(os.path.join(work, "bad.svg"), safe=""))
 do("paste", "Paste")
 check("and one that is neither is refused, and said", (many(), "bad.svg is not an SVG file" in status()), (before, True), seen=status())
+clip("")
+clip(""); before = many()
+post("/clipboard/picture?file=%s" % urllib.parse.quote(os.path.join(work, "red.png"), safe=""))
+do("paste", "Paste")
+check("a picture on the clipboard, a screenshot say, is placed", (many(), "Pasted the picture" in status(), "1 selected" in status()), (before + 1, True, True), seen=status())
+do("save", "Save")
+check("its own pixels, inside the drawing", len(re.findall(r'<image width="40" height="20" href="data:image/png;base64,', read(os.path.basename(status().split(": ")[0])))), 2)
+do("undo")
+clip("Words, and a picture of them"); post("/canvas/%d/key?name=Escape" % MAIN)
+do("copy-picture", "Copy as a picture")
+page_w, page_h = (int(float(v)) for v in re.search(r'width="([\d.]+)" height="([\d.]+)"', read(os.path.basename(status().split(": ")[0]))).groups())
+copied = get("/clipboard/picture")
+check("Copy as a picture puts the page there, twice its size", (struct.unpack(">II", copied[16:24]), "Copied a picture of the page" in status()), ((page_w * 2, page_h * 2), True), seen=status())
 clip("")
 
 # The Scripts menu: a script that asks for nothing runs at once; one that

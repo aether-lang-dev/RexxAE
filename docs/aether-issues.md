@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-27: Aether 0.1039.0, aether-ui 1c9e006. Nothing
+Last gone through on 2026-12-31: Aether 0.1053.0, aether-ui 56928c9. Nothing
 here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
@@ -16,20 +16,10 @@ error: error writing to -: Invalid argument` and once with `GCC not found.
 Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
 foreground. Not reproduced here, where there is no Windows.
 
-**aether-ui: an offscreen surface cannot be given back.** Answered by
-`offscreen_free` in aether-ui 1d6408d4 (2026-12-29), which also gives back
-what each `frame` built. Vaector does not use it yet: it is on 1c9e006, and
-keeps one surface and paints it again.
-
-**aether-ui: a picture on the clipboard cannot be read.** `clipboard_read`
-gives text and `clipboard_read_files` paths; a screenshot, or a picture
-copied from a browser, is neither, and nothing says it is there. Vaector
-would place one as it places a picture file, from PNG bytes. As of
-aether-ui b5fa34b.
-
 **aether-ui: AeVG's text stays upright under a rotation.** `vg.transform(t,
 "rotate(...)")` on a `text` moves where it starts and draws it level, in a
-window and offscreen (1c9e006; `shape_text` is unchanged at b5fa34b), where
+window and offscreen (seen at 1c9e006; `shape_text` is the same in ae2d
+b4a3c05), where
 SVG turns it. The canvas can draw turned text (`canvas_fill_text_turned`).
 Vaector paints turned words as outlines (`text_path_in`) meanwhile.
 
@@ -56,3 +46,4 @@ The full text of the aether-ui issues and replies is
 [archived](archive/2026-12-26-aether-ui-issues.md), with aether-ui's own
 account in its `asks/REPLY-rexxae-draw-issues.md`. Older toolchain findings
 are [archived](archive/2026-10-19-toolchain-findings.md) too.
+| aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |

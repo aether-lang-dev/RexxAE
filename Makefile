@@ -46,7 +46,8 @@
 # run or released twice; the C it makes for the engine is what 0.1038.0 made.
 # 0.1053.0 (2026-12-31) is a tracking move again: no new primitive needed, no source change.
 # 0.1054.0 (2026-12-31) has os.executable_path, which Vaector finds its scripts by.
-AETHER_RELEASE := 0.1054.0
+# 0.1055.0 (2026-12-31) is a tracking move: no source change.
+AETHER_RELEASE := 0.1055.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.
@@ -386,6 +387,17 @@ remote-test: remote
 	./build/remote/test_mcp
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/vaector/vaector
+
+# The specs of all but the painting under Valgrind: nothing lost, and nothing
+# read or written that should not be. (Those that paint keep their pictures.)
+REMOTE_MEMCHECK := $(filter-out %_paint %_icons,$(VAECTOR_SPECS)) build/remote/test_mcp build/remote/test_remote
+.PHONY: remote-memcheck
+remote-memcheck: $(REMOTE_MEMCHECK)
+	@for t in $(REMOTE_MEMCHECK); do \
+		valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=99 ./$$t > $$t.log 2>&1 \
+			|| { tail -40 $$t.log; echo "remote-memcheck: $$t failed"; exit 1; }; \
+		echo "remote-memcheck: $$t clean"; \
+	done
 
 # The window itself, through aether-ui's test driver: buttons pressed, shapes
 # dragged, the saved SVG read back. Rebuilds Vaector with the driver compiled

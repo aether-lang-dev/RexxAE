@@ -30,6 +30,14 @@ read(svg: string) -> ptr {
     return d
 }
 
+// An SVG opened, and written again.
+rewritten(svg: string) -> string {
+    d = read(svg)
+    out = svgout.text(d)
+    doc.free(d)
+    return out
+}
+
 // What load says about `svg`: "error|note".
 loading(svg: string) -> string {
     d = doc.new()
@@ -126,6 +134,7 @@ main() {
             spec.assert_str_eq("${said(back, "get 4 points")} ${said(back, "get 4 head")}", "${said(d, "get 4 points")} 0|open|", "the same")
             spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
             doc.free(d)
+            doc.free(back)
         }
     }
     spec.describe(fw, "what is hidden or locked") {
@@ -149,6 +158,7 @@ main() {
             said(d, "select 1 2")
             spec.assert_true(string.contains(svgout.selection(d), "Secret") == 0, "an export of the selection leaves it out")
             doc.free(d)
+            doc.free(back)
         }
     }
     spec.describe(fw, "what words are set in") {
@@ -170,6 +180,7 @@ main() {
             spec.assert_str_eq("${doc.type_of(doc.shape(back, 1))} ${said(back, "get 1 font")} ${doc.type_of(doc.shape(back, 2))} ${said(back, "get 3 font")}", "sans bold 0|30| mono italic 0|22|", "and for this one, a size with no label yet too")
             spec.assert_str_eq(svgout.text(back), svg, "the same file again")
             doc.free(d)
+            doc.free(back)
         }
         spec.it("is read from another program's, and from a file made before there was a choice") callback {
             top = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\">"
@@ -178,6 +189,7 @@ main() {
             old = read("${top}<rect id=\"shape-1\" data-kind=\"rect\" x=\"100\" y=\"100\" width=\"200\" height=\"80\" data-label=\"Big\" fill=\"red\"/><text data-part-of=\"shape-1\" x=\"200\" y=\"150\" font-family=\"sans-serif\" font-size=\"40\" text-anchor=\"middle\">Big</text><text id=\"shape-2\" data-kind=\"text\" x=\"20\" y=\"36\" font-family=\"sans-serif\" font-size=\"16\">Words</text></svg>")
             spec.assert_str_eq("${said(old, "get 1 font")} ${said(old, "get 1 text")} ${said(old, "count")} ${doc.type_of(doc.shape(old, 2))}", "0|40| 0|Big| 0|2| serif", "a label's size is had back, and what was drawn in serif is")
             doc.free(d)
+            doc.free(old)
         }
     }
     spec.describe(fw, "a turned text") {
@@ -195,6 +207,8 @@ main() {
             x, y, w, h = doc.bounds(other, 1)
             spec.assert_true(geom.num(y + h / 2.0) == "100" && x + w / 2.0 > 195.0 && x + w / 2.0 < 215.0, "another program's, about the place it is turned about")
             doc.free(d)
+            doc.free(back)
+            doc.free(other)
         }
     }
     spec.describe(fw, "a label of several lines") {
@@ -210,6 +224,7 @@ main() {
             spec.assert_str_eq("${said(back, "count")} ${said(back, "get 1 text")}", "0|1| 0|Chief Executive|", "one object, its label whole")
             spec.assert_str_eq(svgout.text(back), svg, "and the same file again")
             doc.free(d)
+            doc.free(back)
         }
     }
     spec.describe(fw, "a label's colour") {
@@ -227,7 +242,7 @@ main() {
             spec.assert_true(string.contains(svg, "fill=\"#ffffff\">one</text>") == 1, "light on dark blue")
             spec.assert_true(string.contains(svg, "fill=\"#111827\">two</text>") == 1, "dark on the usual blue")
             spec.assert_true(string.contains(svg, "fill=\"#111827\">three</text>") == 1, "and on the page")
-            spec.assert_str_eq(svgout.text(read(svg)), svg, "opened again, it is the same")
+            spec.assert_str_eq(rewritten(svg), svg, "opened again, it is the same")
             doc.free(d)
         }
     }
@@ -295,8 +310,8 @@ main() {
             spec.assert_str_eq("${said(e, "get start")} ${said(e, "count connector")}", "0|square 100 100 40| 0|1|", "in a drawing where the name is free it keeps it, and its place")
             moved = doc.shape_at(e, 100.0, 100.0)
             said(e, "move ${moved} 100 200")
-            saved = svgout.text(read(svgout.text(e)))
-            spec.assert_str_eq(svgout.text(read(saved)), saved, "and what is pasted saves and opens like anything else, once its objects are numbered afresh")
+            saved = rewritten(svgout.text(e))
+            spec.assert_str_eq(rewritten(saved), saved, "and what is pasted saves and opens like anything else, once its objects are numbered afresh")
             doc.free(again)
             doc.free(e)
             doc.free(d)

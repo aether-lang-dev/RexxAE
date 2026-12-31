@@ -1,5 +1,6 @@
 // COPIED from sae (aether-lang-dev/sae-it-aint-so) services/secure_channel/module.ae
-// at 2751f2d, unchanged below this note. sae's copy came from aeo
+// at 2751f2d, unchanged below this note but for the buffers it frees (2026-12-31:
+// sae's lost some at every line sealed or opened). sae's copy came from aeo
 // (aether-lang-dev/aeo) lib/secure_channel/module.ae at 4c01bb7, with to_hex
 // rebuilt to fill one buffer. The remote wire is sealed with it so that it
 // uses the same courier key and envelope as sae's control bus. sae's note says
@@ -63,8 +64,11 @@ WINDOW_MS() -> long {
 // Deterministic: same PSK -> same key on both ends, no exchange.
 derive_key(courier: string) -> ptr {
     ikm = _sbytes(courier)
+    defer bytes.free(ikm)
     salt = _sbytes("aeo-secure-channel-v1")
+    defer bytes.free(salt)
     info = _sbytes("ascon-aead128-key")
+    defer bytes.free(info)
     // hkdf(algo, salt, ikm, info, out_len): byte[] slices since Aether 0.758
     return hkdf("sha256", bytes.view(salt)[0..bytes_len_of("aeo-secure-channel-v1")],
                 bytes.view(ikm)[0..string_length(courier)],
@@ -96,10 +100,12 @@ seal_line(courier: string, plaintext: string) -> string {
     if key == null {
         return ""
     }
+    defer bytes.free(key)
     nonce = _rand16()
     if nonce == null {
         return ""
     }
+    defer bytes.free(nonce)
     // Prepend the current epoch-ms as the FIRST field of the SEALED plaintext:
     //   "<ts_ms>|<command>"
     // The timestamp is inside the AEAD, so it's authenticated — a replayer can't
@@ -107,12 +113,15 @@ seal_line(courier: string, plaintext: string) -> string {
     // window and strips it, returning just <command>.
     stamped = "${string_from_long(now_ms())}|${plaintext}"
     pt = _sbytes(stamped)
+    defer bytes.free(pt)
     ptlen = string_length(stamped)
     aad = _sbytes(PREFIX())                 // bind the version tag as AAD
+    defer bytes.free(aad)
     ct = aead_seal(key, nonce, bytes.view(aad)[0..bytes_len_of(PREFIX())], bytes.view(pt)[0..ptlen])
     if ct == null {
         return ""
     }
+    defer bytes.free(ct)
     return "${PREFIX()}${to_hex(nonce, 16)}:${to_hex(ct, bytes.length(ct))}"
 }
 
@@ -153,6 +162,8 @@ open_line_ex(courier: string, frame: string) -> (string, string, string) {
     ct_hex = string_substring(body, colon + 1, string_length(body))
     nonce = from_hex(nonce_hex)
     ct = from_hex(ct_hex)
+    defer bytes.free(nonce)                 // free takes a null
+    defer bytes.free(ct)
     if nonce == null || ct == null {
         return "", "", "malformed"
     }
@@ -160,12 +171,14 @@ open_line_ex(courier: string, frame: string) -> (string, string, string) {
     if key == null {
         return "", "", "malformed"
     }
+    defer bytes.free(key)
     aad = _sbytes(PREFIX())
+    defer bytes.free(aad)
     pt, err = aead_open(key, nonce, bytes.view(aad)[0..bytes_len_of(PREFIX())], bytes.view(ct)[0..bytes.length(ct)])
     if err != "" {
         return "", "", "bad_key"            // wrong key OR tamper -> fail closed
     }
-    stamped = bytes.to_string(pt, bytes.length(pt))
+    stamped = bytes.finish(pt, bytes.length(pt))
     bar = string_index_of(stamped, "|")
     if bar < 0 {
         return "", nonce_hex, "malformed"   // authenticated but no ts sep
@@ -264,6 +277,7 @@ from_hex(s: string) -> ptr {
         hi = _unnib(string_char_at(s, i))
         lo = _unnib(string_char_at(s, i + 1))
         if hi < 0 || lo < 0 {
+            bytes.free(out)
             return null
         }
         bytes.set(out, i / 2, (hi << 4) | lo)

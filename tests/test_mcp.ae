@@ -45,7 +45,8 @@ main() {
     fw = spec.init()
     spec.describe(fw, "opening") {
         spec.it("answers initialize in the version asked for, or its newest of that kind") callback {
-            reach = stand_in(map.map_new())
+            log = map.map_new()
+            reach = stand_in(log)
             versions = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "1999-01-01"]
             for (i = 0; i < 5; i++) {
                 m = mcp.new("vaector")
@@ -55,9 +56,11 @@ main() {
                 spec.assert_true(string.contains(got, "\"protocolVersion\":\"${want}\"") == 1 && string.contains(got, "\"tools\":{}") == 1, "${versions[i]} is answered ${want}")
                 mcp.free(m)
             }
+            map.map_free(log)
         }
         spec.it("needs no opening of a client that names 2026-07-28 in each request") callback {
-            reach = stand_in(map.map_new())
+            log = map.map_new()
+            reach = stand_in(log)
             m = mcp.new("vaector")
             got = mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":\"d\",\"method\":\"server/discover\",\"params\":{${NEW_META}}}", reach)
             spec.assert_true(string.starts_with(got, "{\"jsonrpc\":\"2.0\",\"id\":\"d\",\"result\":{\"supportedVersions\":[\"2026-07-28\"]") == 1, "what it speaks, and the id as it came")
@@ -67,9 +70,11 @@ main() {
             called = mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{${NEW_META},\"name\":\"help\"}}", reach)
             spec.assert_true(string.contains(called, "How to draw.") == 1 && string.contains(called, "\"resultType\":\"complete\"") == 1 && string.contains(called, "ttlMs") == 0, "and a call, which is not to be kept")
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("refuses a version it has not, one half named, and none at all") callback {
-            reach = stand_in(map.map_new())
+            log = map.map_new()
+            reach = stand_in(log)
             m = mcp.new("vaector")
             later = string.replace(NEW_META, "2026-07-28", "2031-01-01")
             spec.assert_str_eq(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{${later}}}", reach), "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2031-01-01\"}}}", "with what it has")
@@ -77,9 +82,11 @@ main() {
             spec.assert_true(string.contains(mcp.answer(m, half, reach), "-32602") == 1, "no capabilities")
             spec.assert_true(string.contains(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", reach), "-32602") == 1, "neither initialize nor a version")
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("answers what is wrong with a line, and nothing to a notification") callback {
-            reach = stand_in(map.map_new())
+            log = map.map_new()
+            reach = stand_in(log)
             m = mcp.new("vaector")
             mcp.answer(m, HELLO, reach)
             quiet = ["{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", "", "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"]
@@ -89,12 +96,14 @@ main() {
             spec.assert_true(string.contains(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}", reach), "-32601") == 1, "a method it has not")
             spec.assert_str_eq(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", reach), "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}", "ping")
             mcp.free(m)
+            map.map_free(log)
         }
     }
     spec.describe(fw, "the tools") {
         spec.it("are help, run and picture, each with a schema") callback {
             m = mcp.new("vaector")
-            reach = stand_in(map.map_new())
+            log = map.map_new()
+            reach = stand_in(log)
             mcp.answer(m, HELLO, reach)
             v, _e = json.parse(mcp.answer(m, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", reach))
             tools = json.json_object_get_raw(json.json_object_get_raw(v, "result"), "tools")
@@ -108,6 +117,7 @@ main() {
             spec.assert_str_eq(names, "help:object run:object picture:object ", "in one order")
             json.json_free(v)
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("run sends the script as it is, once, and gives back what it said") callback {
             log = map.map_new()
@@ -121,6 +131,7 @@ main() {
             spec.assert_str_eq(use(m, reach, "run", "{\"script\":\"FAIL\"}"), told("one\\nThe script failed, line 2: no such function", true), "what it said before it failed, and where")
             spec.assert_true(string.contains(use(m, reach, "run", "{\"script\":\"GONE\"}"), "vaector was not reached: nothing listening") == 1, "not there")
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("run gives a picture after it when asked, and none of what is not there") callback {
             log = map.map_new()
@@ -131,6 +142,7 @@ main() {
             use(m, reach, "run", "{\"script\":\"GONE\",\"picture\":true}")
             spec.assert_str_eq(asked(log), "run x\ncommand picture page\nrun GONE\n", "after the script, and not when it was not reached")
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("picture asks for what is wanted, how wide, and says why there is none") callback {
             log = map.map_new()
@@ -143,6 +155,7 @@ main() {
             spec.assert_str_eq(use(m, reach, "picture", "{\"what\":\"selection\"}"), told("no picture: nothing is selected", true), "refused")
             spec.assert_str_eq(use(m, reach, "picture", "{\"what\":\"page\\nsave\"}"), told("what is page, numbers or selection", true), "and no other command let in by it")
             mcp.free(m)
+            map.map_free(log)
         }
         spec.it("refuses a tool there is not, and a run with no script") callback {
             log = map.map_new()
@@ -153,6 +166,7 @@ main() {
             spec.assert_true(string.contains(use(m, reach, "run", "{\"script\":\" \"}"), "run takes a script") == 1 && string.contains(use(m, reach, "run", "{\"script\":5}"), "run takes a script") == 1, "nothing to run")
             spec.assert_str_eq(asked(log), "", "and the application is not troubled")
             mcp.free(m)
+            map.map_free(log)
         }
     }
     return spec.run_summary(fw)

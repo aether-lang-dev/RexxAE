@@ -125,8 +125,10 @@ turn_of(m: ptr) -> float {
 own_matrix(text: string) -> ptr {
     if string.trim(text) == "" { return mat(1.0, 0.0, 0.0, 1.0, 0.0, 0.0) }
     t = transform.parse_transform(text)
-    return mat(transform.affine_a(t), transform.affine_b(t), transform.affine_c(t), transform.affine_d(t),
+    m = mat(transform.affine_a(t), transform.affine_b(t), transform.affine_c(t), transform.affine_d(t),
         transform.affine_e(t), transform.affine_f(t))
+    heap.free(t)
+    return m
 }
 
 // ---- attributes and paint -----------------------------------------------------

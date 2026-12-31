@@ -266,6 +266,7 @@ main() {
             for (i = 0; i < string.string_array_size(verbs); i++) {
                 if string.contains(help, string.string_array_get(verbs, i)) != 1 { missing = "${missing}${string.string_array_get(verbs, i)} " }
             }
+            string.string_array_free(verbs)
             spec.assert_str_eq(missing, "", "every command is in it")
             // The example: from its ADDRESS line to the blank line after.
             from = string.index_of(help, "  ADDRESS VAECTOR\n")
@@ -274,11 +275,13 @@ main() {
             session.fresh(drawing, string.substring(rest, 0, string.index_of(rest, "\n\n")), collector(log))
             spec.assert_str_eq(sent(log), "{\"say\":\"shape-1 rect 100 100 120 40\"}|{\"say\":\"shape-2 ellipse 320 100 120 50\"}|{\"say\":\"shape-3 connector 210 100 100 0\"}|{\"ok\":0}", "and does what it says")
             doc.free(drawing)
+            map.map_free(log)
         }
         spec.it("a script sent whole is one step for undo; a line at a time is one each") callback {
             drawing = doc.new()
             guard = sealed.new(KEY)
-            emit = collector(map.map_new())
+            log = map.map_new()
+            emit = collector(log)
             c = protocol.open()
             protocol.feed(drawing, c, guard, frame(KEY, "run", "ADDRESS VAECTOR\n'add square 50 50 20'\n'add square 90 50 20'\n'add square 130 50 20'"), emit)
             spec.assert_eq(doc.count(drawing), 3, "three")
@@ -290,6 +293,8 @@ main() {
             spec.assert_eq(doc.count(drawing), 1, "one gone")
             protocol.close(c)
             doc.free(drawing)
+            map.map_free(log)
+            sealed.free(guard)
         }
         spec.it("a request may say it is not to save, and only that one is held to it") callback {
             drawing = doc.new()
@@ -306,6 +311,8 @@ main() {
             spec.assert_true(doc.take_save(drawing), "the next is asked")
             protocol.close(c)
             doc.free(drawing)
+            sealed.free(guard)
+            map.map_free(log)
         }
         spec.it("a picture goes through a script whole, and not through the journal") callback {
             drawing = doc.new()
@@ -318,6 +325,7 @@ main() {
             journal = doc.take_journal(drawing)
             spec.assert_true(string.length(journal) < 4000 && string.contains(journal, "characters)") == 1, "a word of it in the trace")
             doc.free(drawing)
+            map.map_free(log)
         }
     }
     spec.describe(fw, "finding an application by name") {

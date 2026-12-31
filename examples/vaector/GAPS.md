@@ -7,7 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
+Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 
 ## Not verified
 
@@ -128,13 +128,15 @@ Last gone through: 2026-12-31, Aether 0.1053.0 and aether-ui 56928c9.
 - [ ] Open, Save as and Export from a script. By design the file is the
   application's and a script is handed text (`SVG()`); listed so that the
   decision is visible, not as work agreed.
-- [ ] A script told of what the person does (a selection changed, an
-  object moved). Scripts run when started and are not called back.
+- [ ] A script run on a change is not told what changed, nor run for a
+  selection. One at a time, and in the window only.
 - [ ] New engine grammar for Vaector. Asked about on 2026-12-25 and not
   answered: only Vaector's command language has grown; `src/` is untouched.
 
 ## Closed
 
+- [x] Started by its name from PATH, it finds the scripts beside it
+- [x] A script run on every change, kept out of the drawing: two samples, a tree kept tidy and a total kept
 - [x] Objects locked, hidden and flipped, with an eye and a padlock in the Objects table
 - [x] A picture pasted from the clipboard, and the drawing copied as one
 - [x] The properties in sections, a line's weight with less and more beside it and the usual ones to choose from

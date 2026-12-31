@@ -25,7 +25,7 @@ items(menu: string) -> string {
     }
     if menu == "View" { return "properties ids - hide show-all - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
-    if menu == "Scripts" { return "script:cycle script:ring script:star script:bars script:month script:around - script:row script:recolour script:scarlet script:report - run-script run-again" }
+    if menu == "Scripts" { return "script:cycle script:ring script:star script:bars script:month script:around - script:row script:recolour script:scarlet script:report - run-script run-again - keep:tree keep:total keep-script keep-stop" }
     return ""
 }
 
@@ -94,6 +94,10 @@ label(cmd: string) -> string {
     if cmd == "script:recolour" { return "Amber copy of the selection" }
     if cmd == "script:scarlet" { return "Turn near reds scarlet" }
     if cmd == "script:report" { return "Count the shapes" }
+    if cmd == "keep:tree" { return "Keep the tree tidy" }
+    if cmd == "keep:total" { return "Keep a total..." }
+    if cmd == "keep-script" { return "Run a script on every change..." }
+    if cmd == "keep-stop" { return "Stop running on every change" }
     if cmd == "run-script" { return "Run a script..." }
     if cmd == "run-again" { return "Run it again" }
     if cmd == "undo" { return "Undo" }

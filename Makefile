@@ -45,6 +45,7 @@
 # 0.1039.0 (2026-12-27) is a tracking move: no source change. It fixes operands
 # run or released twice; the C it makes for the engine is what 0.1038.0 made.
 # 0.1053.0 (2026-12-31) is a tracking move again: no new primitive needed, no source change.
+# 0.1054.0 (2026-12-31) has os.executable_path, which Vaector finds its scripts by.
 # 0.1055.0 (2026-12-31) is a tracking move too: no new primitive needed, no source change.
 AETHER_RELEASE := 0.1055.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
@@ -315,11 +316,11 @@ build/vaector/vaector: $(VAECTOR_SRC) $(LIB) | build/vaector
 .PHONY: remote remote-test remote-sheet-test vaector-window-test
 # The drawing without its window: what the remote session and the specs
 # use, none of which needs aether-ui.
-VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/guide.ae examples/vaector/layout.ae examples/vaector/jot.ae examples/vaector/wayround.ae examples/vaector/svgout.ae
+VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/geom.ae examples/vaector/command.ae examples/vaector/edit.ae examples/vaector/guide.ae examples/vaector/layout.ae examples/vaector/jot.ae examples/vaector/wayround.ae examples/vaector/watch.ae examples/vaector/svgout.ae
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_jot build/remote/test_vaector_wayround build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
+VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_jot build/remote/test_vaector_wayround build/remote/test_vaector_watch build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
 remote: build/remote/test_mcp build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
@@ -339,6 +340,9 @@ build/remote/test_vaector_doc: tests/test_vaector_doc.ae $(VAECTOR_PURE) | build
 
 build/remote/test_vaector_ask: tests/test_vaector_ask.ae examples/vaector/ask.ae examples/vaector/geom.ae examples/vaector/menus.ae $(LIB) | build/remote
 	$(AE) build $< --lib $(abspath build) -o $@
+
+build/remote/test_vaector_watch: tests/test_vaector_watch.ae $(VAECTOR_PURE) | build/remote
+	$(AE) build $< -o $@
 
 build/remote/test_vaector_wayround: tests/test_vaector_wayround.ae $(VAECTOR_PURE) | build/remote
 	$(AE) build $< -o $@
@@ -374,6 +378,7 @@ remote-test: remote
 	./build/remote/test_vaector_layout
 	./build/remote/test_vaector_jot
 	./build/remote/test_vaector_wayround
+	./build/remote/test_vaector_watch
 	./build/remote/test_vaector_pointer
 	./build/remote/test_vaector_panels
 	./build/remote/test_vaector_svg
@@ -382,6 +387,17 @@ remote-test: remote
 	./build/remote/test_mcp
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/vaector/vaector
+
+# The specs of all but the painting under Valgrind: nothing lost, and nothing
+# read or written that should not be. (Those that paint keep their pictures.)
+REMOTE_MEMCHECK := $(filter-out %_paint %_icons,$(VAECTOR_SPECS)) build/remote/test_mcp build/remote/test_remote
+.PHONY: remote-memcheck
+remote-memcheck: $(REMOTE_MEMCHECK)
+	@for t in $(REMOTE_MEMCHECK); do \
+		valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=99 ./$$t > $$t.log 2>&1 \
+			|| { tail -40 $$t.log; echo "remote-memcheck: $$t failed"; exit 1; }; \
+		echo "remote-memcheck: $$t clean"; \
+	done
 
 # The window itself, through aether-ui's test driver: buttons pressed, shapes
 # dragged, the saved SVG read back. Rebuilds Vaector with the driver compiled

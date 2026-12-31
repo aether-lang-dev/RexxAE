@@ -41,7 +41,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
     set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
     add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, measure_with, give, fit, LEADING, takes_text, gradient_ok, gradient_line,
-    begin, commit, abandon, together, apart, undo, redo, can_undo, can_redo, forget,
+    begin, commit, abandon, together, apart, steps, fold, restored, gathering, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
@@ -110,6 +110,7 @@ struct Doc {
     page_w: float
     page_h: float
     changes: int   // bumped on every change, so a window knows to repaint
+    restored_at: int // what edits was when a step was last undone or redone
     edits: int     // bumped when the picture changes, not the selection
     save_asked: bool // a script said save; the application writes the file
     undos: ptr     // std.list of *Snap, oldest first
@@ -148,6 +149,7 @@ new() -> ptr {
     d.page_h = HEIGHT * 1.0
     d.changes = 0
     d.edits = 0
+    d.restored_at = -1
     d.save_asked = false
     d.undos = list.list_new()
     d.redos = list.list_new()
@@ -3059,6 +3061,24 @@ apart(doc: ptr) {
     if d.whole_held { begin(doc) }
 }
 
+// How many steps there are to undo.
+steps(doc: ptr) -> int { return list.list_size((doc as *Doc).undos) }
+
+// Make the last step part of the one before it: undoing takes back both.
+fold(doc: ptr) {
+    d = doc as *Doc
+    n = list.list_size(d.undos)
+    if n < 2 { return }
+    free_snap(list.list_get_raw(d.undos, n - 1) as *Snap)
+    list.list_remove(d.undos, n - 1)
+}
+
+// Whether the last thing done to it was to undo or redo a step.
+restored(doc: ptr) -> bool { return (doc as *Doc).restored_at == (doc as *Doc).edits }
+
+// Whether several changes are being gathered into one step.
+gathering(doc: ptr) -> bool { return (doc as *Doc).whole != null }
+
 can_undo(doc: ptr) -> bool { return list.list_size((doc as *Doc).undos) > 0 }
 can_redo(doc: ptr) -> bool { return list.list_size((doc as *Doc).redos) > 0 }
 
@@ -3101,6 +3121,7 @@ undone(d: *Doc) -> bool {
     list.list_remove(d.undos, n - 1)
     list.list_add(d.redos, snap(d))
     restore(d, sn)
+    d.restored_at = d.edits
     return true
 }
 
@@ -3121,6 +3142,7 @@ redone(d: *Doc) -> bool {
     list.list_remove(d.redos, n - 1)
     list.list_add(d.undos, snap(d))
     restore(d, sn)
+    d.restored_at = d.edits
     return true
 }
 

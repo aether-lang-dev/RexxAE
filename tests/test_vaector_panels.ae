@@ -137,6 +137,7 @@ main() {
             spec.assert_eq(viewport.widened(v, 600), 200, "the canvas has its least")
             viewport.moved(v, 600, 200)
             spec.assert_eq(viewport.widened(v, 1041), 520, "and gets the rest back")
+            heap.free(v)
         }
         spec.it("is not misled by a divider that is not yet where it was put") callback {
             win = viewport.divider(401, 200)
@@ -160,6 +161,8 @@ main() {
             viewport.moved(mac, 1221, 750)
             viewport.moved(mac, 1221, 820)
             spec.assert_eq(viewport.panel(mac), 401, "AppKit")
+            heap.free(win)
+            heap.free(mac)
         }
         spec.it("fits the page to the canvas, in the middle") callback {
             spec.assert_str_eq("${viewport.divide(1041, 401, 200)} ${viewport.divide(1500, 401, 200)} ${viewport.divide(900, 401, 200)}", "640 1099 499", "the canvas has what the panel beside it leaves of the window")

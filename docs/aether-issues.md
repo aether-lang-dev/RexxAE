@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2026-12-31: Aether 0.1053.0, aether-ui 56928c9. Nothing
+Last gone through on 2026-12-31: Aether 0.1055.0, aether-ui 56928c9. Nothing
 here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
@@ -23,6 +23,18 @@ b4a3c05), where
 SVG turns it. The canvas can draw turned text (`canvas_fill_text_turned`).
 Vaector paints turned words as outlines (`text_path_in`) meanwhile.
 
+**Aether: `string_array_get` on what `map.keys_raw` gives reads four bytes
+never set.** `MapKeys` counts in an `int` and `AetherStringArray` in a
+`size_t`, so the bound an index is held to has rubbish in its upper half.
+An index inside the array is read rightly; one outside may not be refused.
+Valgrind says so of AeVG's `flatpath._generation_free`, at each picture
+Vaector takes (0.1055.0, ae2d b4a3c05).
+
+**AeVG: nothing writes a scene as SVG.** `load_svg` paints and keeps no
+groups or ids; there is no way back. The scene has the group tree already.
+[The request](aevg-scene-as-svg.md) is written and not sent. Vaector does not
+wait for it: `svgout.ae` is its own.
+
 ## Resolved
 
 | Issue | How |
@@ -41,9 +53,9 @@ Vaector paints turned words as outlines (`text_path_in`) meanwhile.
 | aether-ui: the SVG loader ignored `mask`, and clips and filters on an image or a group; the driver cut a drag to whole pixels, sent Escape past an open menu to the overlay under it (GTK4), and left the menu bar out of a headless screenshot | aether-ui 7c72d8c, which Vaector needs. All four retested here on Linux; masked, clipped and blurred SVG opened in Vaector is a pixel spec. Filters other than a blur are still not painted. |
 | A grey line across the canvas with a menu bar | Vaector's own: the page's edge was half off the page. Drawn inside it now. |
 | No check mark on a setting's menu item | aether-ui had `menu_item_set_checked`; Vaector now calls it. |
+| aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |
 
 The full text of the aether-ui issues and replies is
 [archived](archive/2026-12-26-aether-ui-issues.md), with aether-ui's own
 account in its `asks/REPLY-rexxae-draw-issues.md`. Older toolchain findings
 are [archived](archive/2026-10-19-toolchain-findings.md) too.
-| aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |

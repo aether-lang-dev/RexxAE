@@ -403,7 +403,7 @@ environment and the functions above: `SVG()` hands it text, `paste` takes
 text, and the file stays the application's. A script is cancelled after 200000 steps or
 2 seconds.
 
-[scripts/](scripts) has twelve:
+[scripts/](scripts) has fourteen:
 
 - [flowchart.rexx](scripts/flowchart.rexx) draws labelled boxes, connects and groups them, and saves;
 - [row.rexx](scripts/row.rexx) adds a row of triangles and counts the shapes;
@@ -420,6 +420,10 @@ text, and the file stays the application's. A script is cancelled after 200000 s
 - [cycle.rexx](scripts/cycle.rexx) draws a circle of arrows, each pointing
   into the notch of the next: how many, between which two shades, with what
   words and which way round is asked for (below);
+- [keep-tree.rexx](scripts/keep-tree.rexx) and
+  [keep-total.rexx](scripts/keep-total.rexx) are to be run on every change
+  (below): joined shapes kept laid out as a tree, and the numbers labels end
+  in added up in a box of their own;
 - [recolour.rexx](scripts/recolour.rexx) takes the selection as SVG, changes
   its fills as text and pastes the result below;
 - [scarlet.rexx](scripts/scarlet.rexx) turns every fill near pure red
@@ -427,6 +431,25 @@ text, and the file stays the application's. A script is cancelled after 200000 s
   with internal routines as the filter and the painter (its comment says
   where it draws the line: red 192 or more, green and blue 80 or less), and
   says how many it changed.
+
+## A script run on every change
+
+**Run a script on every change...** in the Scripts menu takes a script, asks
+what it asks for once, runs it, and from then on runs it again each time the
+drawing has been changed: by a person, or by a script from anywhere. It is one
+script at a time, named on the status line, until **Stop running on every
+change** or the end of the program. It is kept nowhere: neither the drawing nor
+the settings says that there was one.
+
+It runs when a change is over, not in the middle of a drag or of a label being
+written. What it changes is one step for undo with the change it answers, and
+is no change to run for itself; undoing, redoing and opening a file are none
+either. What is selected stays selected. It is told nothing of what changed: it
+looks at the drawing. One that fails, or takes longer than a script may (2
+seconds, 200000 steps), is stopped, and the status line says why. The window
+waits for it, so one that is slow is felt at every change.
+
+`--headless` runs none.
 
 ## What a script asks for
 
@@ -618,6 +641,7 @@ no backend files or flags.
 | [picture.ae](picture.ae) | A picture file measured from its first bytes, and the `<image>` that holds it. |
 | [menus.ae](menus.ae), [settings.ae](settings.ae), [viewport.ae](viewport.ae) | The commands by name, their menus and their cells on the strip; the settings as text; where the page is on the canvas. |
 | [props.ae](props.ae), [outline.ae](outline.ae) | The properties overlay's rows and edits; the Objects table's rows and what a drop does. |
+| [watch.ae](watch.ae) | When a script run on every change is due, and its part in undo. |
 | [layout.ae](layout.ae), [jot.ae](jot.ae), [wayround.ae](wayround.ae) | Joined shapes laid out as a tree; pasted text made into shapes; a right-angled way round boxes. |
 | [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |

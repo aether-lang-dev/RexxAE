@@ -12,7 +12,7 @@ import examples.vaector.doc
 import examples.vaector.paint
 import examples.vaector.svgout
 
-exports(new, take, expose, develop, MOST_WIDE, MOST_EXPORTED, MOST_TEXT)
+exports(new, free, take, expose, develop, MOST_WIDE, MOST_EXPORTED, MOST_TEXT)
 
 const MOST_WIDE = 2000
 const MOST_EXPORTED = 4000 // a file's most, either way: 64 MB while it is painted
@@ -21,20 +21,16 @@ const MOST_EXPORTED = 4000 // a file's most, either way: 64 MB while it is paint
 const MOST_TEXT = 500000
 const AROUND: float = 12.0  // how much shows around the selection, on the page
 
-// A surface is kept and painted again: aether-ui has no way to give one
-// back, so one is made only for a size not painted last.
+// What was painted last, until it is given back: a picture 4000 each way is
+// 64 MB of pixels, so none is kept once it has been made into a PNG.
 struct Camera {
     off: ptr
-    w: int
-    h: int
     cache: ptr
 }
 
 new() -> ptr {
     c = heap.new(Camera)
     c.off = null
-    c.w = 0
-    c.h = 0
     c.cache = paint.cache_new()
     return c
 }
@@ -52,20 +48,29 @@ sized(w: float, h: float, zoom: float, most: int) -> (float, int, int) {
     return z, pw, ph
 }
 
-// A bare surface of a size, to paint on.
+// A bare surface of a size, to paint on. The one before, with all that was
+// painted on it, is given back first.
 load_film(c: *Camera, pw: int, ph: int) -> ptr {
-    if c.off == null || c.w != pw || c.h != ph {
-        c.off = offscreen.offscreen(pw, ph)
-        c.w = pw
-        c.h = ph
-    }
+    unload(c)
+    c.off = offscreen.offscreen(pw, ph)
     return offscreen.frame(c.off)
+}
+
+unload(c: *Camera) {
+    if c.off != null { offscreen.offscreen_free(c.off) }
+    c.off = null
+}
+
+free(camera: ptr) {
+    c = camera as *Camera
+    unload(c)
+    heap.free(c)
 }
 
 // Paint a picture to be kept as a file: the page's objects, or the selected ones
 // alone as an SVG export has them, `times` as many pixels as the page has
 // units, on white or, when `clear`, on nothing. No page's edge, grid or
-// numbers. Returns (the surface, which is the camera's, its width and
+// numbers. Returns (the surface, which is the camera's until it is used again, its width and
 // height, "" or why there is none).
 expose(camera: ptr, d: ptr, selected: bool, times: float, clear: bool) -> (ptr, int, int, string) {
     c = camera as *Camera
@@ -97,6 +102,7 @@ develop(camera: ptr, d: ptr, selected: bool, times: float, clear: bool) -> (stri
     film, pw, ph, why = expose(camera, d, selected, times, clear)
     if why != "" { return "", 0, 0, 0, why }
     data, length, err = png.encode_rgba8(offscreen.pixels(film), pw, ph)
+    unload(camera as *Camera)
     return data, length, pw, ph, err
 }
 
@@ -129,6 +135,7 @@ take(camera: ptr, d: ptr, what: string, width: int) -> (string, string) {
     paint.picture(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom, c.cache, false)
     if what == "numbers" { paint.tags(node, d, zoom, 0.0 - x * zoom, 0.0 - y * zoom) }
     data, length, err = png.encode_rgba8(offscreen.pixels(c.off), pw, ph)
+    unload(c)
     if err != "" { return "", err }
     if length / 3 * 4 > MOST_TEXT {
         string.free(data)

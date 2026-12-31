@@ -8,7 +8,7 @@ import examples.vaector.doc
 import examples.vaector.geom
 import examples.vaector.menus
 
-exports(keys, label, editable, value, apply, subjects, shared, common, apply_all, step_all, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
+exports(keys, laid, section, label, brief, editable, value, apply, subjects, shared, common, apply_all, step_all, aid, offers, stepped, STEP, CHOICE, COLOUR, NO_AID)
 
 // What a row's field is helped with while it is being edited: buttons that
 // make its number more or less, the few values it may have, or colours.
@@ -17,8 +17,8 @@ const STEP = 1
 const CHOICE = 2
 const COLOUR = 3
 
-// The keys of the object's rows, in order, a space between them. The
-// first two say what it is; the rest depend on its kind.
+// The keys of the object's rows, in order, a space between them, those of a
+// section together. The first two say what it is; the rest depend on its kind.
 keys(d: ptr, id: int) -> string {
     s = doc.shape(d, id)
     if s == null { return "" }
@@ -26,16 +26,57 @@ keys(d: ptr, id: int) -> string {
     out = "id kind name"
     plain = kind != "group" && kind != "svg"
     if plain && !doc.is_points(kind) { out = "${out} text" }
+    if doc.s_parent(s) != 0 { out = "${out} parent" }
     if kind != "connector" { out = "${out} x y w h angle" }
+    if kind == "rect" || kind == "square" { out = "${out} rx" }
     if plain { out = "${out} fill" }
     if plain && kind != "text" && kind != "connector" { out = "${out} gradient" }
-    if plain { out = "${out} stroke width dash" }
     if kind != "group" { out = "${out} opacity" }
-    if plain && !doc.is_points(kind) { out = "${out} font family bold italic" }
-    if kind == "rect" || kind == "square" { out = "${out} rx" }
+    if plain { out = "${out} stroke dash width" }
     if kind == "line" || kind == "polyline" || kind == "connector" { out = "${out} arrow head" }
     if kind == "connector" { out = "${out} route from from-side to to-side" }
-    if doc.s_parent(s) != 0 { out = "${out} parent" }
+    if plain && !doc.is_points(kind) { out = "${out} font family bold italic" }
+    return out
+}
+
+// The section of the overlay a row is in, "" for what the object is and is
+// called.
+section(key: string) -> string {
+    if key == "x" || key == "y" || key == "w" || key == "h" || key == "angle" || key == "rx" { return "Place" }
+    if key == "fill" || key == "gradient" || key == "opacity" { return "Fill" }
+    if key == "stroke" || key == "width" || key == "dash" || key == "arrow" || key == "head" || key == "route" ||
+        key == "from" || key == "to" || key == "from-side" || key == "to-side" { return "Line" }
+    if key == "font" || key == "family" || key == "bold" || key == "italic" { return "Words" }
+    return ""
+}
+
+// The rows as the overlay lays them out, two abreast and each section
+// beginning a line: "SECTION:KEY KEY|:KEY|...", the section's name on its
+// first line. A line's weight has a line to itself, for the buttons beside
+// it, and each end of a connector begins one, its side after it. What the title says, the number and kind, is left out.
+laid(rows: string) -> string {
+    all = string.split(rows, " ")
+    out = ""
+    in_ = "?"
+    on_line = 0
+    for (i = 0; i < string.string_array_size(all); i++) {
+        key = string.string_array_get(all, i)
+        if key != "" && key != "id" && key != "kind" {
+            of = section(key)
+            if of != in_ || on_line == 2 || key == "width" || key == "from" || key == "to" {
+                if out != "" { out = "${out}|" }
+                if of != in_ { out = "${out}${of}" }
+                out = "${out}:${key}"
+                on_line = 1
+                if key == "width" { on_line = 2 }
+            } else {
+                out = "${out} ${key}"
+                on_line = 2
+            }
+            in_ = string.copy(of)
+        }
+    }
+    string.string_array_free(all)
     return out
 }
 
@@ -51,8 +92,8 @@ label(key: string) -> string {
     if key == "h" { return "Height" }
     if key == "angle" { return "Angle" }
     if key == "fill" { return "Fill" }
-    if key == "stroke" { return "Stroke" }
-    if key == "width" { return "Stroke width" }
+    if key == "stroke" { return "Line colour" }
+    if key == "width" { return "Line weight" }
     if key == "dash" { return "Dashes" }
     if key == "gradient" { return "Fades to" }
     if key == "opacity" { return "Opacity" }
@@ -72,6 +113,21 @@ label(key: string) -> string {
     return key
 }
 
+// The same beside its section's name.
+brief(key: string) -> string {
+    if key == "name" { return "Id" }
+    if key == "stroke" { return "Colour" }
+    if key == "width" { return "Weight" }
+    if key == "fill" { return "Colour" }
+    if key == "rx" { return "Corners" }
+    if key == "font" { return "Size" }
+    if key == "from-side" { return "Its side" }
+    if key == "to-side" { return "Its side" }
+    if key == "arrow" { return "Ends" }
+    if key == "head" { return "Mark" }
+    return label(key)
+}
+
 // Whether a row's value can be typed over.
 editable(key: string) -> bool {
     return key != "id" && key != "kind" && key != "from" && key != "to" && key != "parent"
@@ -89,9 +145,9 @@ value(d: ptr, id: int, key: string) -> string {
 }
 
 aid(key: string) -> int {
-    if key == "x" || key == "y" || key == "w" || key == "h" || key == "angle" || key == "width" || key == "opacity" || key == "font" || key == "rx" { return STEP }
+    if key == "x" || key == "y" || key == "w" || key == "h" || key == "angle" || key == "opacity" || key == "font" || key == "rx" { return STEP }
     if key == "fill" || key == "stroke" { return COLOUR }
-    if key == "gradient" || key == "dash" || key == "arrow" || key == "head" || key == "family" || key == "bold" || key == "italic" || key == "route" || key == "from-side" || key == "to-side" { return CHOICE }
+    if key == "width" || key == "gradient" || key == "dash" || key == "arrow" || key == "head" || key == "family" || key == "bold" || key == "italic" || key == "route" || key == "from-side" || key == "to-side" { return CHOICE }
     return NO_AID
 }
 
@@ -102,7 +158,7 @@ offers(key: string) -> string {
     if key == "x" || key == "y" || key == "w" || key == "h" { return "-10=-10|-1=-1|+1=1|+10=10" }
     if key == "angle" { return "-15=-15|-1=-1|+1=1|+15=15" }
     if key == "font" || key == "rx" { return "-5=-5|-1=-1|+1=1|+5=5" }
-    if key == "width" { return "-1=-1|-0.5=-0.5|+0.5=0.5|+1=1" }
+    if key == "width" { return "None=0|Fine=0.5|Thin=1|Medium=2|Thick=4|Heavy=8" }
     if key == "opacity" { return "-0.25=-0.25|-0.05=-0.05|+0.05=0.05|+0.25=0.25" }
     if key == "family" { return "Serif=serif|Sans=sans|Mono=mono" }
     if key == "bold" || key == "italic" { return "Yes=yes|No=no" }

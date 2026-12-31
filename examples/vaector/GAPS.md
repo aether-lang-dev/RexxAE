@@ -7,7 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
+Last gone through: 2026-12-31, Aether 0.1039.0 and aether-ui 56928c9.
 
 ## Not verified
 
@@ -79,8 +79,6 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Editing
 
-- [ ] A picture itself pasted from the clipboard, a screenshot say; copied
-  picture files are. aether-ui reads no picture from it (asked for).
 - [ ] Flip and mirror.
 - [ ] A pointer that shows what a handle does, and the size or angle said
   while one is dragged.
@@ -139,6 +137,8 @@ Last gone through: 2026-12-27, Aether 0.1039.0 and aether-ui 1c9e006.
 
 ## Closed
 
+- [x] A picture pasted from the clipboard, and the drawing copied as one
+- [x] The properties in sections, a line's weight with less and more beside it and the usual ones to choose from
 - [x] Serif, sans and mono, bold and italic; an object's look copied to others
 - [x] A box label's letter size kept in the file: it came back as 14, and is had back from files saved before
 - [x] Elbow connectors that go round what is between, ends anywhere along a side, and five marks to end in

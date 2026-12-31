@@ -43,7 +43,7 @@ the status line names the cell the pointer is over.
 
 **The menus**, File, Edit, Arrange, View and Scripts, hold what a menu classically
 does: Open, Place an image, Save, Save as, Export, Export as PNG; undo, redo, cut,
-copy, paste, delete, duplicate, write a label, bold, italic, copy a look and give it, select all; the back-to-front order, grouping, aligning,
+copy, copy as a picture, paste, delete, duplicate, write a label, bold, italic, copy a look and give it, select all; the back-to-front order, grouping, aligning,
 spreading, laying out as a tree, making room for words, turning; properties, numbers on or off, zoom, and the settings.
 They are the same commands ([menus.ae](menus.ae)), carried out in one
 place, in whichever of three styles is chosen:
@@ -179,9 +179,11 @@ through gesture by gesture.
 
 **The properties overlay** (its cell on the strip, the View menu, or
 Ctrl+I) floats over the canvas and lists the selected object's properties
-([props.ae](props.ae)): its number and kind, then fields for its id, label,
-centre, width and height, angle, fill, the colour it fades to, stroke, stroke width, opacity, and
-whatever else its kind has. Type in a field and press Return to change it;
+([props.ae](props.ae)): its number and kind, fields for its id and label, and
+then sections. **Place** is its centre, width, height, angle and corners;
+**Fill** its colour, what that fades to and its opacity; **Line** the colour,
+dashes and weight, and for a line or connector its ends, mark, route and what
+it joins; **Words** their size, face, bold and italic. Type in a field and press Return to change it;
 a value the drawing refuses is said on the status line. What is typed and
 not entered is taken when the overlay closes or the selection moves on,
 so nothing typed is lost. It follows the
@@ -192,10 +194,11 @@ a number that differs is stepped from each one's own, as one step for undo;
 when the drawing refuses it for one, none is changed.
 
 Press a field and buttons that help with it come up beside it: less and
-more for a number (`-10 -1 +1 +10` for a place or size, smaller steps for a
-stroke or an opacity, 15 for an angle), the few values there are for line
+more for a number (`-10 -1 +1 +10` for a place or size, smaller steps for an
+opacity, 15 for an angle), the few values there are for line
 ends, a route, a connector's side, dashes and a fade, and the strip's
-colours for a fill or a stroke. A press is taken at once, and is one step
+colours for a fill or a stroke. A line's weight has less and more (− and +, half
+a unit) beside it all the time, and offers the usual ones, Fine to Heavy. A press is taken at once, and is one step
 for undo. A number's stay for the next press, until **Done**, another field
 or the canvas is pressed; choosing a value or a colour puts them away. `+1`
 goes to the next whole number. Anything can still be typed. The overlay
@@ -259,9 +262,13 @@ several lines, up to 200, each is a box, below what is there, the page
 growing if it must; bullets are left out. When some are indented, by blanks or
 tabs, each is joined to the line it is under and they are laid out as a tree:
 an org chart typed as an outline is pasted as a chart. Picture and SVG files
-copied in a file manager are placed. All of it is one step for undo. A picture
-itself, a screenshot say, cannot be: aether-ui reads text and files from the
-clipboard, not pixels.
+copied in a file manager are placed. A picture
+itself, a screenshot or one copied from a browser, is placed too, when there
+are no words beside it. All of it is one step for undo.
+
+**Copy as a picture** puts a PNG of the selection, or of the page when nothing
+is selected, on the clipboard, on white and twice its size, for a program that
+takes no SVG.
 
 **Export as PNG** asks what (the page, or the selection alone as Export has
 it), how many times its size, 1 to 4, and whether on white or on nothing
@@ -547,7 +554,7 @@ git -C ../aether-ui submodule update --init   # ae2d, aether-ui's 2D core
 ```
 
 It is the only part of RexxAE that needs one. `import ui` brings
-aether-ui's native backend for this OS with it (aether-ui 7c72d8c or
+aether-ui's native backend for this OS with it (aether-ui fec168b or
 later, on Aether 0.1007.0 or later), so the build is one
 `ae build vaector.ae --lib <aether-ui> --lib <aether-ui>/deps/ae2d`, with
 no backend files or flags.

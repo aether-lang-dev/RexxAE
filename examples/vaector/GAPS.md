@@ -67,11 +67,17 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 - [ ] A path's points added and taken away; today they are only moved.
 - [ ] Faces by name; there are three families. Words of more than one face in
   one object.
-- [ ] Stroke caps and joins, and fill rules. Dropped, without a note, from
-  shapes read as editable.
+- [ ] **What SVG says of a shape that Vaector has no property for is dropped
+  on opening, without a note, and so gone when it is saved** (tried
+  2026-12-31): stroke caps, joins, miter limits and a dash's offset; an
+  opacity of the fill or the stroke alone; fill rules; an `ry` unlike `rx`;
+  blend modes; markers; letter spacing, underlines, weights but bold, faces by
+  name and a `tspan`'s own look; `class`, `<title>`, links and `<animate>`.
+  Gradients beyond two colours, patterns, clips, masks and filters are kept,
+  by keeping the element whole.
 - [ ] `<style>` sheets applied to editable shapes, not only inside objects
   kept whole.
-- [ ] Text on a path (left out on opening, and said).
+- [ ] Text on a path: opened as plain text, off its path, and not said.
 - [ ] Connectors to a turned object's outline, not its box.
 - [ ] Connectors that keep off each other: two that take the same way lie one
   over the other, and must be parted by their sides.

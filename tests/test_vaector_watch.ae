@@ -1,0 +1,117 @@
+// A script run on every change (examples/vaector/watch.ae). What runs it is
+// stood in for here: no Rexx, and no aether-ui.
+import std.spec
+import std.string
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.watch
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+// A drawing with one box, and a watch on it.
+watched() -> (ptr, ptr) {
+    d = doc.new()
+    said(d, "add rect 100 100 40 40")
+    w = watch.new()
+    watch.start(w, d, "keep.rexx", "the script")
+    return d, w
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a script run on every change") {
+        spec.it("is due when the drawing has changed, and nobody is in the middle of it") callback {
+            d, w = watched()
+            spec.assert_false(watch.due(w, d, false), "not when it is started")
+            said(d, "select 1")
+            spec.assert_false(watch.due(w, d, false), "a selection is no change")
+            said(d, "move 1 200 200")
+            spec.assert_false(watch.due(w, d, true), "not in a drag")
+            spec.assert_true(watch.due(w, d, false), "when it is over")
+            doc.together(d)
+            spec.assert_false(watch.due(w, d, false), "nor while a script's changes are gathered")
+            doc.apart(d)
+            watch.seen(w, d)
+            spec.assert_false(watch.due(w, d, false), "nor for one that is not to be answered")
+            watch.stop(w)
+            said(d, "move 1 210 200")
+            spec.assert_false(watch.due(w, d, false), "nor when it is stopped")
+            watch.free(w)
+            doc.free(d)
+        }
+        spec.it("is given the script, and does not answer itself") callback {
+            d, w = watched()
+            said(d, "move 1 200 200")
+            why = watch.react(w, d) callback |source: string| {
+                said(d, "set 1 text ${source}")
+                return ""
+            }
+            spec.assert_str_eq("${why} ${said(d, "get 1 text")}", " 0|the script|", "run")
+            spec.assert_false(watch.due(w, d, false), "what it changed is no reason to run")
+            said(d, "move 1 220 200")
+            spec.assert_true(watch.due(w, d, false), "the next change is")
+            watch.free(w)
+            doc.free(d)
+        }
+        spec.it("makes one step for undo with the change it answers, and undoing sets off nothing") callback {
+            d, w = watched()
+            said(d, "move 1 200 200")
+            before = doc.steps(d)
+            watch.react(w, d) callback |_s: string| {
+                said(d, "set 1 fill red")
+                said(d, "set 1 text Tidy")
+                return ""
+            }
+            spec.assert_eq(doc.steps(d), before, "no step of its own")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 1 text")}", "0|120| 0||", "both taken back")
+            spec.assert_false(watch.due(w, d, false), "and not done again")
+            said(d, "redo")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 1 text")}", "0|200| 0|Tidy|", "both had back")
+            spec.assert_false(watch.due(w, d, false), "nor then")
+            said(d, "undo")
+            said(d, "move 1 300 200")
+            spec.assert_true(watch.due(w, d, false), "a change after that is one")
+            watch.free(w)
+            doc.free(d)
+        }
+        spec.it("that changes nothing makes no step, and leaves what is selected") callback {
+            d, w = watched()
+            said(d, "add rect 300 100 40 40")
+            said(d, "select 1")
+            before = doc.steps(d)
+            watch.react(w, d) callback |_s: string| {
+                said(d, "select 2")
+                return ""
+            }
+            spec.assert_str_eq("${doc.steps(d) == before} ${said(d, "selection")}", "true 0|shape-1|", "as it was")
+            watch.react(w, d) callback |_s: string| {
+                said(d, "delete 1")
+                return ""
+            }
+            spec.assert_str_eq(said(d, "selection"), "0||", "but for what it deleted")
+            watch.free(w)
+            doc.free(d)
+        }
+        spec.it("that fails is stopped, and what it did can be undone") callback {
+            d, w = watched()
+            said(d, "move 1 200 200")
+            why = watch.react(w, d) callback |_s: string| {
+                said(d, "set 1 text Half")
+                return "line 2: no such thing"
+            }
+            spec.assert_str_eq("${why} ${watch.on(w)}", "line 2: no such thing false", "why, and stopped")
+            said(d, "move 1 210 200")
+            spec.assert_false(watch.due(w, d, false), "for good")
+            said(d, "undo")
+            said(d, "undo")
+            spec.assert_str_eq("${said(d, "get 1 x")} ${said(d, "get 1 text")}", "0|120| 0||", "taken back with the change")
+            watch.free(w)
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

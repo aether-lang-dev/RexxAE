@@ -67,6 +67,7 @@ import examples.vaector.svgin
 import examples.vaector.svgout
 import examples.vaector.treeview
 import examples.vaector.viewport
+import examples.vaector.watch
 import examples.remote.courier
 import examples.remote.portname
 import examples.remote.secrets
@@ -153,6 +154,9 @@ struct App {
     form_png: bool  // it is Export as PNG's, not a script's
     form_typed: ptr // the state each field's text is in
     form_said: ui.Widget // why it is not run yet
+    watch: ptr      // watch.ae's: the script run on every change
+    form_keep: bool // the form is for one that is to be
+    failed: bool    // the script last run stopped with an error
     ran: string     // the script last run, or asked about: its name
     ran_source: string // and its text, with the answers it was given
     aid: int        // the buttons beside the field being edited, 0 for none
@@ -277,6 +281,8 @@ open_other(app: *App) -> string {
     _e, note = read_into(app.drawing, path)
     doc.forget(app.drawing)
     app.file = string.copy(path)
+    // Another drawing is no change to answer.
+    watch.seen(app.watch, app.drawing)
     app.saved = doc.edits(app.drawing)
     viewport.fit(app.view)
     if note != "" { return "Opened: ${note}." }
@@ -380,6 +386,7 @@ status_text(app: *App) -> string {
     if doc.edits(app.drawing) != app.saved { dirty = ", not saved" }
     chosen = doc.selected_count(app.drawing)
     line = "${app.file}: ${n} shapes${dirty}. Tool: ${pointer.tool(app.pointer)}. ${chosen} selected. Colours set the ${app.target}. ${app.remote}"
+    if watch.on(app.watch) { line = "${line}  On every change: ${watch.name(app.watch)}." }
     if app.said != "" { line = "${line}  ${app.said}" }
     if app.hint != "" { line = "${line}  [${app.hint}]" }
     return line
@@ -622,6 +629,7 @@ script_output(app: *App) -> fn {
                 io.stdout_write("${text}\n")
                 app.said = "Script: ${string.copy(text)}"
             } else if failed != null {
+                app.failed = true
                 text, _e = json.get_string(failed)
                 n = json.json_get_int(json.json_object_get_raw(v, "line"))
                 io.stderr_write("vaector: script line ${n}: ${text}\n")
@@ -636,6 +644,7 @@ script_output(app: *App) -> fn {
 // ends or fails. Returns what it last said, or that it ran.
 run_source(app: *App, name: string, source: string) -> string {
     app.said = ""
+    app.failed = false
     app.ran = string.copy(name)
     app.ran_source = string.copy(source)
     doc.together(app.drawing)
@@ -643,6 +652,52 @@ run_source(app: *App, name: string, source: string) -> string {
     doc.apart(app.drawing)
     if app.said == "" { return "Ran ${name}." }
     return app.said
+}
+
+// Run a script on every change from now on, once what it asks for has been
+// answered; and once now.
+keep_script(app: *App, path: string) -> string {
+    text, err = fs.read(path)
+    if err != "" { return "cannot read ${path}: ${err}" }
+    name = file_name(path)
+    asks = ask.read(text)
+    n = ask.count(asks)
+    why = ask.fault(asks)
+    if n > FORM_MOST { why = "asks for more than ${FORM_MOST} things" }
+    if why != "" || n == 0 { ask.free(asks) }
+    if why != "" { return "${name} is not run: ${why}" }
+    if n == 0 { return keep_source(app, name, text) }
+    app.ran = string.copy(name)
+    app.ran_source = string.copy(text)
+    show_form(app, name, asks, false)
+    app.form_keep = true
+    return "${name} asks for ${n} things: Run when they are right."
+}
+
+keep_source(app: *App, name: string, source: string) -> string {
+    said = run_source(app, name, source)
+    if app.failed { return said }
+    watch.start(app.watch, app.drawing, name, source)
+    return "${name} runs on every change now. Scripts has what stops it."
+}
+
+// The script that runs on every change, when it is due.
+answer_change(app: *App) {
+    busy = app.held || pointer.busy(app.pointer) || app.writing != 0
+    if !watch.due(app.watch, app.drawing, busy) { return }
+    was = app.said
+    app.said = ""
+    app.failed = false
+    why = watch.react(app.watch, app.drawing) callback |source: string| {
+        session.again(app.drawing, source, script_output(app))
+        if app.failed { return string.copy(app.said) }
+        return ""
+    }
+    if why != "" { app.said = "Stopped running ${watch.name(app.watch)} on every change. ${why}" }
+    // What the change itself said stands, when the script says nothing.
+    if app.said == "" { app.said = was }
+    app.painted = -1
+    refresh(app)
 }
 
 // Run a script, or with a window (`asking`) show first what it asks for,
@@ -1256,6 +1311,7 @@ show_form(app: *App, name: string, asks: @keep ptr, png: bool) {
     app.sheet_on = false
     app.form_asks = asks
     app.form_png = png
+    app.form_keep = false
     go = "Run"
     if png { go = "Export" }
     card = ui.root_vstack(0) {
@@ -1334,7 +1390,12 @@ run_form(app: *App) {
     source = ask.filled(asks, answers)
     list.list_free(answers)
     name = string.copy(app.ran)
+    keep = app.form_keep
     close_form(app)
+    if keep {
+        acted(app, keep_source(app, name, source))
+        return
+    }
     acted(app, run_source(app, name, source))
 }
 
@@ -1450,6 +1511,20 @@ perform(app: *App, cmd: string) {
     else if cmd == "run-script" {
         path = ui.open_file_types("Run a script", "", SCRIPT_TYPES)
         if path != "" { why = run_script(app, path, true) }
+    }
+    else if string.starts_with(cmd, "keep:") == 1 {
+        path = sample_path("keep-${rest_of(cmd)}")
+        why = "Cannot find keep-${rest_of(cmd)}.rexx: Run a script on every change... takes any."
+        if path != "" { why = keep_script(app, path) }
+    }
+    else if cmd == "keep-script" {
+        path = ui.open_file_types("Run a script on every change", "", SCRIPT_TYPES)
+        if path != "" { why = keep_script(app, path) }
+    }
+    else if cmd == "keep-stop" {
+        why = "No script runs on every change."
+        if watch.on(app.watch) { why = "${watch.name(app.watch)} runs on every change no longer." }
+        watch.stop(app.watch)
     }
     else if cmd == "run-again" {
         why = "No script has been run."
@@ -2035,6 +2110,9 @@ main() {
     app.form_png = false
     app.form_typed = intarr.intarr_new_raw(FORM_MOST)
     app.form_said = ui.NO_WIDGET
+    app.watch = watch.new()
+    app.form_keep = false
+    app.failed = false
     app.ran = ""
     app.ran_source = ""
     app.aid = 0
@@ -2310,6 +2388,7 @@ main() {
         // thread, so a script's commands and the pointer never race.
         ui.timer(20) callback {
             if srv != null && server.turn(srv, d, 0) != 0 { refresh(app) }
+            answer_change(app)
         }
         if script != "" {
             ui.timer_once(200) callback {

@@ -14,7 +14,7 @@ import examples.vaector.command
 import examples.vaector.doc
 import examples.vaector.svgout
 
-exports(open, close, submit, fresh, value, command, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
+exports(open, close, submit, fresh, again, value, command, say_json, ok_json, err_json, STEP_LIMIT, TIME_LIMIT_MS)
 
 // What one submission may use before the host cancels it.
 const STEP_LIMIT = 200000
@@ -293,6 +293,11 @@ submit(drawing: ptr, session: @keep ptr, source: string, emit: fn) -> ptr {
 // Run `source` on its own: no variables in, none kept.
 fresh(drawing: ptr, source: string, emit: fn) {
     shown(drawing, "a script, on its own", source)
+    again(drawing, source, emit)
+}
+
+// The same, not shown again: for one that is run over and over.
+again(drawing: ptr, source: string, emit: fn) {
     ctx = rexxae.rexxae_create(source)
     if ctx == null {
         call(emit, err_json(0, "cannot start the script"))

@@ -1,0 +1,78 @@
+// A script kept running: once more each time the drawing has been changed.
+// It is for as long as the program runs, and is kept nowhere: not in the
+// drawing, nor with the settings. This says when it is due and makes what it
+// does part of the change it answers; how a script is run is lent to it.
+// Nothing here knows about windows.
+import std.intarr
+import std.string
+import examples.vaector.doc
+
+exports(new, free, start, stop, on, name, source, seen, due, react)
+
+struct Watch {
+    on: bool
+    name: string
+    source: string
+    at: int        // the drawing's count of changes when it was last looked at
+}
+
+new() -> ptr {
+    w = heap.new(Watch)
+    w.on = false
+    w.name = ""
+    w.source = ""
+    w.at = 0
+    return w
+}
+free(watch: ptr) { heap.free(watch as *Watch) }
+
+start(watch: ptr, d: ptr, name: string, source: string) {
+    w = watch as *Watch
+    w.on = true
+    w.name = string.copy(name)
+    w.source = string.copy(source)
+    w.at = doc.edits(d)
+}
+stop(watch: ptr) { (watch as *Watch).on = false }
+on(watch: ptr) -> bool { return (watch as *Watch).on }
+name(watch: ptr) -> string { return (watch as *Watch).name }
+source(watch: ptr) -> string { return (watch as *Watch).source }
+
+// The drawing as it is now is nothing to answer: another was opened, say.
+seen(watch: ptr, d: ptr) { (watch as *Watch).at = doc.edits(d) }
+
+// Whether the script is to run now: the drawing has changed since it last
+// did, and nobody is in the middle of changing it (`busy`). Undoing and
+// redoing are no change to answer, being of what was answered already.
+due(watch: ptr, d: ptr, busy: bool) -> bool {
+    w = watch as *Watch
+    if !w.on || busy || doc.gathering(d) || doc.edits(d) == w.at { return false }
+    if doc.restored(d) {
+        w.at = doc.edits(d)
+        return false
+    }
+    return true
+}
+
+// Run it: run(source) does, and answers "" or why it failed, when it is
+// stopped. What it changes is one step for undo with the change before it,
+// and is not a change to run for. What was selected is selected still.
+// Returns what run answered.
+react(watch: ptr, d: ptr, run: fn) -> string {
+    w = watch as *Watch
+    ids = doc.selection(d)
+    steps = doc.steps(d)
+    before = doc.edits(d)
+    doc.together(d)
+    string why = call(run, w.source)
+    doc.apart(d)
+    if steps > 0 && doc.edits(d) != before { doc.fold(d) }
+    doc.select_none(d)
+    for (i = 0; i < intarr.intarr_size(ids); i++) {
+        if doc.has(d, intarr.intarr_get_raw(ids, i)) { doc.select_add(d, intarr.intarr_get_raw(ids, i)) }
+    }
+    intarr.intarr_free(ids)
+    w.at = doc.edits(d)
+    if why != "" { w.on = false }
+    return why
+}

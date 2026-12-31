@@ -3,6 +3,7 @@
 // moves and a release as the canvas reports them, on the page. Needs no
 // aether-ui.
 import std.floatarr
+import std.string
 import std.spec
 import examples.vaector.doc
 import examples.vaector.command
@@ -935,6 +936,26 @@ main() {
             said(d, "select 1")
             id4, why4 = edit.wordable(d)
             spec.assert_str_eq("${id4} ${why4}", "1 ", "a box")
+            doc.free(d)
+        }
+        spec.it("leaves what is locked where it is, and says so") callback {
+            d = doc.new()
+            p = pointer.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add rect 300 100 80 40")
+            said(d, "select 1")
+            spec.assert_str_eq("${edit.lock(d)} ${said(d, "get 1 locked")}", "Locked. Its padlock in the Objects table unlocks it. 0|yes|", "locked")
+            no = "Locked: unlock it first."
+            spec.assert_str_eq("${edit.nudge(d, 5.0, 0.0)}|${edit.turn(d, 15.0)}|${edit.delete(d)}|${edit.flip(d, false)}", "${no}|${no}|${no}|${no}", "none of these")
+            drag(p, d, 140.0, 120.0, 200.0, 200.0)
+            spec.assert_str_eq("${said(d, "get 1 bounds")} ${doc.selected_count(d)}", "0|100 100 80 40| 0", "a drag on it is a band on the page, and does not take it")
+            said(d, "select 1 2")
+            edit.delete(d)
+            spec.assert_str_eq("${said(d, "ids")} ${edit.lock(d)} ${said(d, "get 1 locked")}", "0|shape-1|  0|no|", "of two the loose one goes; and all locked, unlocked")
+            said(d, "select 1")
+            spec.assert_true(string.starts_with(edit.conceal(d), "Hidden.") == 1 && doc.selected_count(d) == 0, "hidden, and not selected")
+            spec.assert_str_eq("${edit.bring_back(d, "hidden")} ${said(d, "get 1 hidden")} ${edit.bring_back(d, "hidden")}", " 0|no| Nothing is hidden.", "and shown")
+            pointer.free(p)
             doc.free(d)
         }
         spec.it("in bold or not, and with another's look, is for what is selected") callback {

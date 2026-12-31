@@ -316,7 +316,7 @@ check("as it starts, the menus are popup menus: labels that pop their menus up",
 press("Arrange")
 up_now = popped()
 menu = [m for m in json.loads(get("/menus")) if m["handle"] == up_now["menu"]][0]
-check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 18, 5, 30))
+check("the menu a label pops up is under it, with its commands and separators", (menu["items"][0], len(menu["items"]), len(menu["separators"]), up_now.get("y")), ("Bring to front", 22, 6, 30))
 view_menu = [m for m in json.loads(get("/menus")) if m["items"][0] == "Properties"][-1]
 check("a setting that is on has its check mark there too", sorted(view_menu.get("checked", [])), ["Line up with other objects", "Show numbers"])
 
@@ -736,6 +736,25 @@ check("a text just placed is there to be written", (writer() or {}).get("text"),
 write("A note"); do("tool:select")
 check("and choosing a tool keeps it", ">A note</text>" in file(), True)
 click(505, 385); key("Delete")
+
+# Locked, hidden and flipped, by the menus and by the table's eye and padlock.
+do("tool:rect"); drag(300, 340, 380, 380); do("tool:select"); click(340, 360)
+do("lock", "Lock, or unlock")
+drag(340, 360, 400, 300)
+check("a locked object is not dragged", ('data-locked="yes"' in file(), 'x="300" y="340"' in file()), (True, True))
+key("Escape"); click(340, 360)
+check("nor selected by a click on it", "0 selected" in status(), True)
+end = canvas_box(TREE)["w"]
+tree_tap(0, x=end - 11)
+check("its padlock in the table unlocks it", 'data-locked' in file(), False)
+tree_tap(0, x=end - 33)
+shot("hidden")
+check("and its eye hides it", 'data-hidden="yes"' in file(), True)
+do("show-all", "Show what is hidden")
+check("Show what is hidden brings it back", 'data-hidden' in file(), False)
+click(340, 360); do("turn", "Turn 15 degrees"); do("flip:across", "Flip left to right")
+check("flipped, its turn is the other way", "rotate(345 340 360)" in file(), True)
+key("Delete")
 
 # Bold and italic, and one object's look given to another.
 do("tool:rect"); drag(300, 340, 380, 380); drag(420, 340, 500, 380); do("tool:select")
@@ -1186,7 +1205,7 @@ titles = {tuple(m["items"][:2]): m["handle"] for m in bar}
 check("and the bar has the five menus, each with its commands",
       sorted(m["items"][0] for m in bar), ["Bring to front", "Circle of arrows...", "Open...", "Properties", "Undo"])
 arrange = [m for m in bar if m["items"][0] == "Bring to front"][0]
-check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (18, 5))
+check("separators and all", (len(arrange["items"]), len(arrange["separators"])), (22, 6))
 edit = [m for m in bar if m["items"][0] == "Undo"][0]
 view = [m for m in bar if m["items"][0] == "Properties"][0]
 check("a setting that is on has a check mark on its item, and one that is off has none",

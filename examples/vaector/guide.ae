@@ -45,7 +45,9 @@ COMMANDS
   set SHAPE PROPERTY VALUE         fill stroke (none, #rrggbb or a name) width
                                    dash (none, or 6 3) gradient (white 90)
                                    opacity text font (its size) family (serif
-                                   sans mono) bold italic (yes no) rx angle name; for a line
+                                   sans mono) bold italic (yes no) rx angle name
+                                   hidden (yes no: there, and not drawn) locked
+                                   (yes no: not to be moved on the page); for a line
                                    or connector arrow (none start end both)
                                    and head (triangle open diamond circle bar);
                                    for a connector route (straight elbow)
@@ -61,6 +63,7 @@ COMMANDS
   group SHAPE SHAPE ... | ungroup SHAPE
   align left|right|top|bottom|center|middle SHAPE SHAPE ...
   distribute horizontal|vertical SHAPE SHAPE SHAPE ...
+  flip across|down SHAPE ...       mirrored over their middle, words left alone
   outline LINES                    an org chart or any tree, in one command: a
                                    box a line, joined to the line it is indented
                                    under and laid out, \\n between lines:

@@ -1153,7 +1153,7 @@ start_cell(app: *App, id: int, key: string) {
     if at < 0 { return }
     app.tree_first = outline.first_for(app.tree_first, at, (th / row) as int)
     doc.select_only(d, id)
-    cx, cw = treeview.column(key, tw)
+    cx, cw = treeview.column(key, tw, touch_scale(app))
     x, w = viewport.field_over(cx + cw / 2.0 - 4.0, cw, 100.0, tw, 2.0)
     y, _h = viewport.field_over(((at - app.tree_first) * 1.0 + 0.5) * row, WRITING_HIGH, WRITING_HIGH, th, 0.0)
     acted(app, "")
@@ -1479,6 +1479,11 @@ perform(app: *App, cmd: string) {
     else if cmd == "group" { why = edit.group(d) }
     else if cmd == "ungroup" { why = edit.ungroup(d) }
     else if cmd == "fit-words" { why = edit.fit(d) }
+    else if string.starts_with(cmd, "flip:") == 1 { why = edit.flip(d, cmd == "flip:down") }
+    else if cmd == "lock" { why = edit.lock(d) }
+    else if cmd == "unlock-all" { why = edit.bring_back(d, "locked") }
+    else if cmd == "hide" { why = edit.conceal(d) }
+    else if cmd == "show-all" { why = edit.bring_back(d, "hidden") }
     else if cmd == "turn" { why = edit.turn(d, 15.0) }
     else if string.starts_with(cmd, "align:") == 1 { why = edit.align(d, rest_of(cmd)) }
     else if string.starts_with(cmd, "layout:") == 1 { why = edit.layout_tree(d, cmd == "layout:across") }
@@ -1731,7 +1736,7 @@ canvas_hold(app: *App, px: float, py: float) {
         give_up(app)
     }
     x, y = on_page(app, px, py)
-    hit = doc.shape_at(app.drawing, x, y)
+    hit = doc.pick_at(app.drawing, x, y)
     if hit == 0 {
         acted(app, unkept)
         return
@@ -1768,7 +1773,7 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
         // let go; elsewhere on its row it shows its properties.
         app.writes = 0
         if pointer.tapped(app.tree_taps, os.now_monotonic_ms(), ox, oy, pointer.TAP_REACH) && app.tree_drag != 0 && !extending(app) {
-            key = treeview.column_at(vg.scene_px_to_vb_x(app.tree, ox))
+            key = treeview.column_at(vg.scene_px_to_vb_x(app.tree, ox), ui.canvas_width(app.tree_canvas) * 1.0, touch_scale(app))
             if key != "" && outline.has_cell(app.drawing, app.tree_drag, key) {
                 app.writes = app.tree_drag
                 app.writes_key = string.copy(key)
@@ -1856,6 +1861,17 @@ tree_press(app: *App, x: float, y: float, shift: bool) {
     }
     if doc.s_kind(doc.shape(app.drawing, id)) == "group" && treeview.twisty_hit(x, outline.depth(app.drawing, id)) {
         outline.toggle(app.outline, id)
+        return
+    }
+    // Its eye or its padlock.
+    keep = treeview.column_at(x * touch_scale(app), ui.canvas_width(app.tree_canvas) * 1.0, touch_scale(app))
+    if keep == "hidden" || keep == "locked" {
+        now, _k = doc.get_prop(app.drawing, id, keep)
+        to = "yes"
+        if now == "yes" { to = "no" }
+        doc.begin(app.drawing)
+        doc.set_prop(app.drawing, id, keep, to)
+        doc.commit(app.drawing)
         return
     }
     // A press on a row that is one of several selected keeps them all, so

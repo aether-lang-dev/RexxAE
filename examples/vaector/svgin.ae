@@ -317,7 +317,14 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if parser.node_attr(node, "data-head") != "" { doc.set_prop(L.d, id, "head", parser.node_attr(node, "data-head")) }
     if parser.node_attr(node, "data-from-side") != "" { doc.set_prop(L.d, id, "from-side", parser.node_attr(node, "data-from-side")) }
     if parser.node_attr(node, "data-to-side") != "" { doc.set_prop(L.d, id, "to-side", parser.node_attr(node, "data-to-side")) }
+    kept_from(L, id, node)
     remember(L, id, parser.node_attr(node, "id"))
+}
+
+// Whether it was locked or hidden.
+kept_from(L: *Load, id: int, node: ptr) {
+    if parser.node_attr(node, "data-locked") == "yes" { doc.set_prop(L.d, id, "locked", "yes") }
+    if parser.node_attr(node, "data-hidden") == "yes" { doc.set_prop(L.d, id, "hidden", "yes") }
 }
 
 // An element's id: what connectors in the file call it, and, unless it is
@@ -766,6 +773,8 @@ silent(node: ptr, tag: string) -> bool {
     // What Vaector drew for another object is skipped, but not the <g> that
     // carries a kept svg object's turn: that holds the object itself.
     if parser.node_has_attr(node, "data-part-of") == 1 && tag != "g" { return true }
+    // One hidden in Vaector is there, and hidden here.
+    if parser.node_attr(node, "data-kind") != "" || parser.node_attr(node, "data-hidden") != "" { return false }
     if attr(node, "display") == "none" || attr(node, "visibility") == "hidden" { return true }
     return tag == "defs" || tag == "title" || tag == "desc" || tag == "metadata" || string.contains(tag, ":") == 1 ||
         tag == "linearGradient" || tag == "radialGradient" || tag == "pattern" || tag == "marker" || tag == "symbol" ||
@@ -790,6 +799,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
             if number(node, "opacity", 1.0) != 1.0 { doc.set_prop(L.d, sid, "opacity", geom.num(number(node, "opacity", 1.0))) }
             // Its turn was written on the <g> around it.
             if kind_of(from.m) == 1 { doc.rotate(L.d, sid, turn_of(from.m)) }
+            kept_from(L, sid, node)
             remember(L, sid, parser.node_attr(node, "id"))
             made = "${sid} "
         } else { skip(L, tag) }
@@ -825,6 +835,7 @@ walk(L: *Load, node: ptr, from: *Ctx) -> string {
             intarr.intarr_free(ids)
             if why == "" {
                 made = "${gid} "
+                kept_from(L, gid, node)
                 remember(L, gid, parser.node_attr(node, "id"))
             }
         }

@@ -394,6 +394,23 @@ main() {
             }
         }
     }
+    spec.describe(fw, "a hidden object, and a mirrored one") {
+        spec.it("is not painted, and is painted the other way about") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 40 40")
+            command.run(d, "set 1 fill #000000")
+            spec.assert_true(dark(painted(d, 1.0, 0.0, 0.0, false), 105, 105, 30, 30) == 900, "seen")
+            command.run(d, "set 1 hidden yes")
+            spec.assert_true(dark(painted(d, 1.0, 0.0, 0.0, false), 95, 95, 50, 50) == 0, "and not")
+            command.run(d, "add svg 200 100 40 40 0 0 40 40 <rect width=\"10\" height=\"40\" fill=\"#000000\"/>")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, 201, 105, 8, 30) == 240 && dark(off, 231, 105, 8, 30) == 0, "a bar at its left")
+            command.run(d, "flip across 2")
+            off2 = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off2, 201, 105, 8, 30) == 0 && dark(off2, 231, 105, 8, 30) == 240, "and at its right")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "words on what is turned") {
         spec.it("are turned with it: a text, and a box's label") callback {
             d = doc.new()

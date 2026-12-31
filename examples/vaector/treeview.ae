@@ -11,23 +11,28 @@ import examples.vaector.doc
 import examples.vaector.icons
 import examples.vaector.outline
 
-exports(paint, INDENT, column_at, column, cut, twisty_hit)
+exports(paint, INDENT, column_at, column, KEEP, cut, twisty_hit)
 
 const INDENT: float = 14.0    // a level of nesting
 const NAME_AT: float = 150.0  // where the names start,
 const LABEL_AT: float = 255.0 // and the labels
 
+const KEEP: float = 22.0      // how wide the eye and the padlock are, each, at the right
+
 // Which column x is in, `x` in the table's own units at any size of row:
 // "name", "text" (the labels), or "" for what the object is.
-column_at(x: float) -> string {
+// The last two are an eye and a padlock, "hidden" and "locked".
+column_at(x: float, width: float, k: float) -> string {
+    if x >= width - KEEP * k { return "locked" }
+    if x >= width - KEEP * 2.0 * k { return "hidden" }
     if x >= LABEL_AT { return "text" }
     if x >= NAME_AT { return "name" }
     return ""
 }
 
 // Where a column is in a table `width` across: (start, width).
-column(key: string, width: float) -> (float, float) {
-    if key == "text" { return LABEL_AT, width - LABEL_AT }
+column(key: string, width: float, k: float) -> (float, float) {
+    if key == "text" { return LABEL_AT, width - KEEP * 2.0 * k - LABEL_AT }
     return NAME_AT, LABEL_AT - NAME_AT
 }
 
@@ -55,12 +60,45 @@ twisty_hit(x: float, depth: int) -> bool {
 
 // One of a row's words, in its column and cut to it, with a line before it.
 words(node: ptr, key: string, width: float, top: float, k: float, text: string) {
-    x, w = column(key, width)
+    x, w = column(key, width, k)
     edge = vg.rect(node, x - 5.0, top, 0.5, outline.ROW * k)
     vg.fill(edge, "#e2e8f0")
     if text == "" { return }
     said = vg.text_anchored(node, x, top + 14.0 * k, 11.0 * k, "", cut(text, (w / (6.2 * k)) as int))
     vg.fill(said, "#334155")
+}
+
+// The eye and the padlock at a row's end: dark for one that is hidden or
+// locked, faint for one that may be.
+keepers(node: ptr, d: ptr, s: ptr, width: float, top: float, k: float) {
+    x = width - KEEP * 2.0 * k + 11.0 * k
+    y = top + 10.0 * k
+    ink = "#cbd5e1"
+    if doc.s_hidden(s) { ink = "#0f172a" }
+    eye = vg.path(node, "M ${x - 7.0 * k} ${y} Q ${x} ${y - 8.0 * k} ${x + 7.0 * k} ${y} Q ${x} ${y + 8.0 * k} ${x - 7.0 * k} ${y} Z")
+    vg.fill(eye, "none")
+    vg.stroke(eye, ink, 1.2 * k)
+    if doc.s_hidden(s) {
+        slash = vg.path(node, "M ${x - 6.0 * k} ${y + 5.0 * k} L ${x + 6.0 * k} ${y - 5.0 * k}")
+        vg.fill(slash, "none")
+        vg.stroke(slash, ink, 1.4 * k)
+    } else {
+        pupil = vg.circle(node, x, y, 2.0 * k)
+        vg.fill(pupil, ink)
+    }
+    x = width - KEEP * k + 11.0 * k
+    ink = "#cbd5e1"
+    // An open shackle leans off the side of its lock.
+    off = 4.0 * k
+    if doc.s_locked(s) {
+        ink = "#0f172a"
+        off = 0.0
+    }
+    body = vg.rect(node, x - 4.5 * k, y - 0.5 * k, 9.0 * k, 6.5 * k)
+    vg.fill(body, ink)
+    shackle = vg.path(node, "M ${x - 2.8 * k + off} ${y - 0.5 * k} L ${x - 2.8 * k + off} ${y - 3.0 * k} Q ${x - 2.8 * k + off} ${y - 6.0 * k} ${x + off} ${y - 6.0 * k} Q ${x + 2.8 * k + off} ${y - 6.0 * k} ${x + 2.8 * k + off} ${y - 3.0 * k} L ${x + 2.8 * k + off} ${y - 0.5 * k}")
+    vg.fill(shackle, "none")
+    vg.stroke(shackle, ink, 1.4 * k)
 }
 
 // Paint the table, `width` across, scrolled so the row `first` is at the
@@ -92,7 +130,8 @@ paint(node: ptr, d: ptr, o: ptr, width: float, height: float, first: int, over: 
             }
             icons.draw(node, doc.s_kind(s), left + 15.0 * k, top + 2.0 * k, 16.0 * k)
             what = vg.text_anchored(node, left + 36.0 * k, top + 14.0 * k, 11.0 * k, "", outline.what(d, id))
-            vg.fill(what, "#0f172a")
+            if doc.shows(d, s) { vg.fill(what, "#0f172a") } else { vg.fill(what, "#94a3b8") }
+            keepers(node, d, s, width, top, k)
             words(node, "name", width, top, k, outline.cell(d, id, "name"))
             words(node, "text", width, top, k, outline.cell(d, id, "text"))
             rule = vg.rect(node, 0.0, top + row - 0.5, width, 0.5)

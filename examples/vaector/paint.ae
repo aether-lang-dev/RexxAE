@@ -324,6 +324,7 @@ objects(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, wanted
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
         bool this = call(wanted, s)
+        if this { this = doc.shows(d, s) }
         if this && doc.s_kind(s) == "svg" { kept(node, s, v, cache) }
         else if this && doc.s_kind(s) != "group" { object(node, d, s, v) }
     }
@@ -411,7 +412,7 @@ selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float, grip: float) {
     x, y, w, h, angle, some = handles.frame(d)
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
-        if doc.s_selected(s) && !(alone && some) {
+        if doc.s_selected(s) && doc.shows(d, s) && !(alone && some) {
             bx, by, bw, bh = doc.bounds(d, doc.s_id(s))
             frame(node, v, bx, by, bw, bh, 0.0)
         }
@@ -421,7 +422,7 @@ selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float, grip: float) {
         grips(node, d, v)
     }
     for (i = 0; alone && i < doc.count(d); i++) {
-        if doc.s_selected(doc.nth(d, i)) { knobs(node, d, doc.nth(d, i), v) }
+        if doc.s_selected(doc.nth(d, i)) && doc.shows(d, doc.nth(d, i)) && !doc.fixed(d, doc.nth(d, i)) { knobs(node, d, doc.nth(d, i), v) }
     }
     heap.free(v)
 }
@@ -431,6 +432,7 @@ selection(node: ptr, d: ptr, zoom: float, dx: float, dy: float, grip: float) {
 tags(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
+        if !doc.shows(d, s) { continue }
         x, y, _w, _h = doc.bounds(d, doc.s_id(s))
         label = string.from_int(doc.s_id(s))
         wide = 6.0 * string.length(label) + 6.0

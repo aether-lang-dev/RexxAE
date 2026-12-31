@@ -308,6 +308,7 @@ change(d: ptr, id: int, key: string, typed: string) -> string {
     if s == null { return "no ${doc.id_text(id)}" }
     if !editable(key) { return "${label(key)} cannot be changed here" }
     if !has_row(d, id, key) { return "a ${doc.s_kind(s)} has no ${label(key)}" }
+    if section(key) == "Place" && doc.fixed(d, s) { return "Locked: unlock it first." }
     given = string.trim(typed)
     why = ""
     if key == "x" || key == "y" || key == "w" || key == "h" {

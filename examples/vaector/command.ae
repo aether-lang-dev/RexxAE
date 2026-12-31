@@ -62,6 +62,7 @@
 import std.floatarr
 import std.intarr
 import std.string
+import examples.vaector.detail
 import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
@@ -327,9 +328,10 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
         return did(doc.rotate(d, id, deg))
     }
     if verb == "set" {
-        // `set SHAPE name` with nothing after takes the name away.
-        if argc < 3 && !(argc == 2 && string.to_lower(word(text, 2)) == "id") { return 8, "", "set takes SHAPE PROPERTY VALUE" }
-        why, understood = doc.give(d, id, string.to_lower(word(text, 2)), rest(text, 3))
+        prop = property(word(text, 2))
+        // Nothing after an id or a detail of SVG's takes it away.
+        if argc < 3 && !(argc == 2 && (prop == "id" || prop == "inside" || detail.known(prop) || string.contains(" ${doc.detail_names(d, id)} ", " ${prop} ") == 1)) { return 8, "", "set takes SHAPE PROPERTY VALUE" }
+        why, understood = doc.give(d, id, prop, rest(text, 3))
         if !understood { return 8, "", why }
         return did(why)
     }
@@ -346,7 +348,7 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
     }
     if verb == "get" && argc == 2 {
         if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
-        value, ok = doc.get_prop(d, id, string.to_lower(word(text, 2)))
+        value, ok = doc.get_prop(d, id, property(word(text, 2)))
         if !ok { return 8, "", "no property '${word(text, 2)}'" }
         return 0, value, ""
     }
@@ -359,6 +361,13 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
     if verb == "forward" { return did(doc.forward(d, id)) }
     if verb == "backward" { return did(doc.backward(d, id)) }
     return did(doc.ungroup(d, id))
+}
+
+// A property's name: in any case, but for the few of SVG's that have
+// capitals of their own.
+property(given: string) -> string {
+    if detail.known(given) || string.contains(given, ":") == 1 { return string.copy(given) }
+    return string.to_lower(given)
 }
 
 // The commands that take several shapes.

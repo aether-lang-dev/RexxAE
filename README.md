@@ -488,16 +488,16 @@ prebuilt runtime. On 0.1055.0, `make test`,
 `make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
 where 0.1034.0 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 269 specs (82 for the drawing
+**Examples.** `make remote-test` runs Vaector's 287 specs (82 for the drawing
 and its commands, 45 for the pointer, 29 for pictures, settings, the view,
-properties and the Objects table's rows, 41 for SVG, 22 for the painted
+properties and the Objects table's rows, 47 for SVG, 27 for the painted
 pixels, 10 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes, 7 for ways round, 5 for a script
-run on every change), 22 remote
-session and protocol specs, 9 for MCP, and 80 process checks with Vaector headless;
+run on every change, 7 for SVG's own details), 22 remote
+session and protocol specs, 9 for MCP, and 81 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 247 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 249 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar

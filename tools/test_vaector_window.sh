@@ -989,6 +989,18 @@ check("and the application's file is still the drawing's", status().startswith(c
 do("select-all", "Select all"); do("delete"); do("export", "Export selection...")
 check("with nothing selected, Export says so and asks for no file",
       ("nothing is selected" in status(), [p["title"] for p in json.loads(get("/prompts"))].count("Export the selection as")), (True, 1))
+# What SVG says that there is no button for is kept, shown, said and saved.
+open(os.path.join(work, "detail.svg"), "w").write("""<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><!-- by hand -->
+<defs><marker id="dot" refX="2" refY="2" markerWidth="4" markerHeight="4"><circle cx="2" cy="2" r="2"/></marker></defs>
+<line x1="60" y1="60" x2="200" y2="60" stroke="black" stroke-width="12" stroke-linecap="round" stroke-miterlimit="3" marker-end="url(#dot)"/>
+<rect class="warm" x="60" y="120" width="90" height="50"><title>Tip</title></rect>
+<text x="60" y="260" font-size="24">Two <tspan fill="red">colours</tspan></text></svg>""")
+answer("open", os.path.join(work, "detail.svg")); do("open", "Open..."); do("open", "Open...")
+shot("details")
+check("Open says what it keeps and cannot show", ("kept, not shown here: stroke-miterlimit" in status(), "comments left out: 1" in status()), (True, True), seen=status())
+do("save", "Save"); kept = read("detail.svg") or ""
+check("and Save writes all of it back", [w for w in ('stroke-linecap="round"', 'stroke-miterlimit="3"', 'marker-end="url(#dot)"', '<marker id="dot"', 'class="warm"', "<title>Tip</title>", '<tspan fill="red">colours</tspan>') if w not in kept], [])
+do("select-all", "Select all"); do("delete")
 # SVG the drawing has no words for is kept whole, and saved as it came.
 # (The deleting above is not saved: Open is asked twice, to discard it.)
 answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); do("open", "Open...")
@@ -1006,7 +1018,7 @@ kept = os.path.join(work, "kept-out.svg")
 answer("save", kept); do("save-as", "Save as...")
 out = read("kept-out.svg") or ""
 check("saved, it is a nested <svg> with its gradient, moved to where it was put",
-      ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
+      ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100" overflow="visible">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
 # Place an image: a picture file, kept in the drawing with its bytes inside.
 import base64, struct, zlib
 def png(w, h):
@@ -1022,7 +1034,7 @@ shot("image-placed")
 check("Place an image puts a picture file on the page, selected", ("%d shapes" % (count + 1) in status(), "1 selected" in status()), (True, True))
 with_pic = os.path.join(work, "with-picture.svg")
 answer("save", with_pic); do("save-as", "Save as...")
-kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width="40" height="20" viewBox="0 0 40 20"><image width="40" height="20" href="data:image/png;base64,([^"]*)"/></svg>', read("with-picture.svg") or "")
+kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width="40" height="20" viewBox="0 0 40 20" overflow="visible"><image width="40" height="20" href="data:image/png;base64,([^"]*)"/></svg>', read("with-picture.svg") or "")
 check("it is saved inside the drawing, at its own size, its bytes whole",
       (kept is not None, kept is not None and base64.b64decode(kept.group(3)) == data), (True, True))
 answer("open", os.path.join(work, "bad.svg")); do("place", "Place an image...")

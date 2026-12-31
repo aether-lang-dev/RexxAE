@@ -183,6 +183,10 @@ start rect
 4 no shape with the id nobody
 null" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'set 1 id start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.id s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
+check "a script sets and reads what SVG says that is no property" 0 "round
+class stroke-linecap
+8 stroke-linecap takes butt, round, square" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 2 stroke-linecap round'" do "'set 2 class warm'" do "'get 2 stroke-linecap'" do 'SAY RESULT' do "'get 2 details'" do 'SAY RESULT' do "'set 2 stroke-linecap big'" do 'SAY RC ERRORTEXT' do "'undo'" do "'undo'"
 check "place puts one object behind, above or into another" 0 "shape-3 shape-6 start shape-2 shape-4 shape-5
 shape-6 start shape-2 shape-3 shape-4 shape-5" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"

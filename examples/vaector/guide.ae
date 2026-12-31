@@ -58,7 +58,16 @@ COMMANDS
                                    box it wraps to the width, and the box grows
                                    if its words need it; \\n in it starts
                                    a new line: 'set 3 text Ann\\nDirector'
-  get SHAPE [PROPERTY]             also kind x y w h bounds parent from to
+  set SHAPE stroke-linecap round   and SVG's own names for what is not above:
+                                   stroke-linejoin stroke-dashoffset
+                                   stroke-opacity fill-opacity fill-rule ry
+                                   mix-blend-mode letter-spacing word-spacing
+                                   text-decoration class href target aria-...
+                                   data-x-...; with nothing after, taken away.
+                                   inside is what it holds that is not drawn:
+                                   'set 3 inside <title>A tip</title>'
+  get SHAPE [PROPERTY]             also kind x y w h bounds parent from to, and
+                                   details, the names of those it has
   delete SHAPE | duplicate SHAPE [DX DY]
   front|back|forward|backward SHAPE | place SHAPE behind|above|into SHAPE
   group SHAPE SHAPE ... | ungroup SHAPE
@@ -87,7 +96,7 @@ COMMANDS
 
 FUNCTIONS
   SHAPES()  every object, connectors too, back to front: id kind x y w h fill
-            stroke, and where it has them text parent from to (S.TEXT,
+            stroke, and where it has them text details parent from to (S.TEXT,
             the word, when not)
   SHAPE(id) one, or null      SELECTION()  the selected ids
   SVG()     the drawing as SVG      SVG('selection')  the selected alone

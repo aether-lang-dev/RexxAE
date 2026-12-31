@@ -23,10 +23,10 @@ language and builtins in `.ae` files.
   and, over `examples/remote`'s sealed wire, from other processes. It is the
   only part of this repo that needs an aether-ui checkout, with its `deps/ae2d` submodule (`UI_DIR`, a
   sibling by default); `make remote-test` runs its specs and the process
-  tests with Vaector headless. Keep its layers apart: `doc.ae`, `geom.ae`,
+  tests with Vaector headless. Keep its layers apart: `doc.ae`, `detail.ae`, `geom.ae`,
   `command.ae`, `guide.ae`, `layout.ae`, `jot.ae`, `wayround.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `snap.ae`, `ask.ae`, `edit.ae`, `menus.ae`,
-  `settings.ae`, `props.ae`, `outline.ae`, `watch.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `photo.ae`,
+  `settings.ae`, `props.ae`, `outline.ae`, `watch.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `markers.ae`, `runs.ae`, `photo.ae`,
   `letters.ae`, `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
   without a display; only `vaector.ae` opens a window. Every command has a
   name in `menus.ae` and is carried out in `vaector.ae`'s `perform`: add one

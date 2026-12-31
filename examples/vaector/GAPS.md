@@ -67,17 +67,12 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 - [ ] A path's points added and taken away; today they are only moved.
 - [ ] Faces by name; there are three families. Words of more than one face in
   one object.
-- [ ] **What SVG says of a shape that Vaector has no property for is dropped
-  on opening, without a note, and so gone when it is saved** (tried
-  2026-12-31): stroke caps, joins, miter limits and a dash's offset; an
-  opacity of the fill or the stroke alone; fill rules; an `ry` unlike `rx`;
-  blend modes; markers; letter spacing, underlines, weights but bold, faces by
-  name and a `tspan`'s own look; `class`, `<title>`, links and `<animate>`.
-  Gradients beyond two colours, patterns, clips, masks and filters are kept,
-  by keeping the element whole.
-- [ ] `<style>` sheets applied to editable shapes, not only inside objects
-  kept whole.
-- [ ] Text on a path: opened as plain text, off its path, and not said.
+- [ ] Kept from an SVG and not painted: miter limits, `vector-effect`,
+  `paint-order`, `marker-mid`, a marker in its line's colour, stretched and
+  vertical words, a `<foreignObject>`, motion. Comments are not kept.
+- [ ] Style rules but for a tag, a class or an id: counted, and not applied.
+- [ ] Words of several looks written over: they are kept whole. A group that is
+  clipped keeps the words in it, and may put a `<tspan>`'s after its text's.
 - [ ] Connectors to a turned object's outline, not its box.
 - [ ] Connectors that keep off each other: two that take the same way lie one
   over the other, and must be parted by their sides.
@@ -141,6 +136,7 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 
 ## Closed
 
+- [x] What SVG says that Vaector has no property for: kept, painted where it can be, and a script's to read and set
 - [x] Started by its name from PATH, it finds the scripts beside it
 - [x] A script run on every change, kept out of the drawing: two samples, a tree kept tidy and a total kept
 - [x] Objects locked, hidden and flipped, with an eye and a padlock in the Objects table

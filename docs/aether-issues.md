@@ -35,6 +35,17 @@ groups or ids; there is no way back. The scene has the group tree already.
 [The request](aevg-scene-as-svg.md) is written and not sent. Vaector does not
 wait for it: `svgout.ae` is its own.
 
+**AeVG: two strings lost for each rule of a style sheet.**
+`vg/grammar/css.ae`'s `register_css_style` calls `string_retain` on the
+selector and the body it copied, and releases neither (ae2d b4a3c05, seen
+with Valgrind). Vaector reads the rules it applies itself.
+
+**AeVG: what its SVG loader reads and does not paint:** a `<tspan>`'s own
+colour, face and weight (all are its text's), a `<textPath>`, a `<marker>`,
+`stroke-miterlimit`. And its parser puts an element's words together before
+what is inside it, so `a <b>c</b> d` cannot be told from `a d <b>c</b>`.
+Vaector paints the first three itself (`runs.ae`, `markers.ae`).
+
 ## Resolved
 
 | Issue | How |

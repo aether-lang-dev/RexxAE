@@ -544,17 +544,49 @@ is saved as a nested `<svg>` with its own `viewBox`, so the file reads back
 the same and other viewers show it. Opening says how many
 (`2 kept whole, not editable inside`).
 
-Left out, and said on stderr and the status line: what cannot be placed
-(an `<image>` with no size, a `<use>` of nothing) and text on a path.
-A paint that is neither a colour nor a gradient (`hsl()`, a system
-colour) is painted grey, and said. Stroke
-caps and joins, fill rules and fonts are not kept on shapes that
-are edited, without a note, and `<style>` sheets apply only inside objects
-kept whole. An `<image>` is painted when its picture is inside it (a
-`data:` href) or in a file at its path; one whose picture is not found
-shows nothing, and is still placed, selected by its box and saved. A text's box is as wide as
-its words in the face they are drawn in (estimated where that cannot be read),
-and a text's own words come before its `<tspan>`s'.
+**What Vaector has no property for** is kept too, on the shape that said it,
+and written back: how lines end and join, an opacity of the fill or the
+stroke alone, fill rules, blend modes, markers, letter spacing and
+underlines, a face by name, a class, a link, a `<title>` or an `<animate>`
+inside. A group's opacity is over all of it together. The canvas shows what
+it can, and no menu or panel has them: a script does, by SVG's names.
+
+```rexx
+'set 3 stroke-linecap round'      /* set; with nothing after it, taken away */
+'get 3 fill-opacity'              /* RESULT is empty when it has none */
+'get 3 details'                   /* the names of all it has */
+'set 3 inside <title>A tip</title>'
+'set 3 href https://example.com'  /* a link, round it in the file */
+```
+
+A script may give an object the names in [detail.ae](detail.ae), those that
+begin `aria-`, and notes of its own that begin `data-x-`; it may change any
+that came in a file. A name that draws takes only what SVG has for it. On a
+group, one that SVG hands down is given to each in it.
+
+A text of several looks (a `<tspan>` with a colour of its own), or along a
+path, is kept whole, and painted in its colours. The file's definitions, its
+`<title>`, `<desc>` and `<metadata>` and what its `<svg>` says are written
+back. A style sheet is put into the shapes it is about, and not written: tags,
+classes and ids, one at a time. What is not drawn (`display: none`) is hidden.
+
+Opening says, on stderr and the status line:
+
+- `kept, not shown here:` with the names: miter limits, `vector-effect`,
+  `paint-order`, `marker-mid`, stretched and vertical words, and what is in a
+  `<foreignObject>`;
+- `style rules it could not apply:` of a selector that is more than a tag, a
+  class or an id;
+- `comments left out:`, which its parser does not read;
+- `left out:` what cannot be placed (an `<image>` with no size, a `<use>` of
+  nothing, a group with nothing in it), and a paint it cannot read (`lab()`),
+  painted grey.
+
+A face by name is written back and drawn in the nearest of the three. An
+`<image>` is painted when its picture is inside it (a `data:` href) or in a
+file at its path; one whose picture is not found shows nothing, and is still
+placed, selected by its box and saved. A text's box is as wide as its words in
+the face they are drawn in (estimated where that cannot be read).
 
 ## The plain text file
 
@@ -646,5 +678,7 @@ no backend files or flags.
 | [layout.ae](layout.ae), [jot.ae](jot.ae), [wayround.ae](wayround.ae) | Joined shapes laid out as a tree; pasted text made into shapes; a right-angled way round boxes. |
 | [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
+| [detail.ae](detail.ae) | What SVG says of a shape beside its properties: the names, and what they take. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
+| [markers.ae](markers.ae), [runs.ae](runs.ae) | A line's ends from another program; words of several looks or along a path: found in SVG, for painting. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

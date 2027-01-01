@@ -6,7 +6,7 @@ that closes it. [README.md](README.md) says what Vaector does, and git what was
 closed. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2027-01-01, Aether 0.1059.0 and aether-ui 15114ca.
+Last gone through: 2027-01-01, Aether 0.1059.0 and aether-ui c82fb61.
 
 ## Not verified
 

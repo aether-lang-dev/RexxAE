@@ -505,8 +505,8 @@ pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1059.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 15114ca (2027-01-01, with its `deps/ae2d` submodule; Vaector
-needs 15114ca or later), and have run nowhere else.
+aether-ui c82fb61 (2027-01-01, with its `deps/ae2d` submodule; Vaector
+needs c82fb61 or later), and have run nowhere else.
 
 The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui
 bddfdc7) was run on 0.1038.0 by the distance collaborator on 2026-12-27:

@@ -235,6 +235,7 @@ and coloured like any group. Back, More and the wheel turn the page.
 |---|---|---|
 | [Lucide](https://lucide.dev/) | 2,200 icons drawn in lines | ISC, part MIT |
 | [Feather](https://feathericons.com/) | 287, which Lucide grew from | MIT |
+| [css.gg](https://css.gg/) | 700 icons, of its version 2.1.1, found by their names alone | MIT |
 | [Devicon](https://devicon.dev/) | 650 logos of tools, each in up to six versions (original, plain, line, with its name in words) | MIT |
 | [Simple Icons](https://simpleicons.org/) | 3,400 logos of brands, in one colour | CC0; some logos have terms of their own |
 | [Super Tiny Icons](https://edent.github.io/SuperTinyIcons/) | 470 logos in full colour | MIT |
@@ -247,14 +248,14 @@ once, as `<metadata>`, and goes along when an icon is copied to another
 drawing.
 
 Vaector asks no one for anything until the tab is opened. Then it fetches the
-sources' lists (about 2 MB), keeps them in its data folder, and asks again when
+sources' lists (about 4 MB), keeps them in its data folder, and asks again when
 they are a day old; without a network, those it has are used. A logo's shapes
 are fetched when it is first shown. The words looked for are not sent. What
 comes is held to plain drawing ([iconset.ae](iconset.ae)): one with a script
 in it, or an address outside itself, is left out.
 
-css.gg is not among them: since its version 2.1.2 its licence allows neither
-commercial use nor changed versions without leave.
+css.gg is held to 2.1.1: since 2.1.2 its licence allows neither commercial use
+nor changed versions without leave.
 
 **The Objects table**, the first tab beside the canvas, is every object in
 a tree-table drawn with AeVG ([treeview.ae](treeview.ae)): the front-most
@@ -391,7 +392,7 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
-| `'icons ambul'`, `'icons devicon:react'` | The names of icons that a word fits, best first; from one of `lucide`, `feather`, `devicon`, `simple` and `tiny`. |
+| `'icons ambul'`, `'icons devicon:react'` | The names of icons that a word fits, best first; from one of `lucide`, `feather`, `cssgg`, `devicon`, `simple` and `tiny`. |
 | `'icon ambulance 300 200 48'` | One of them, its middle at 300 200 and 48 across: with no size 72, with no place in the middle of the page. `RESULT` is its id. What is not on this machine yet is refused, unless the setting *Scripts may fetch icons* is on (`fetch=yes`; it is off at first). |
 | `'paste' part`, `'paste 300 200' part`, `'paste <svg>...</svg>'` | The objects in SVG text put into the drawing, in front and selected: what `SVG('selection')` gave goes back where it was, other SVG in the middle of the page, and with X Y the middle of it goes there. `RESULT` is the new ids; `ERRORTEXT`, with `RC` 0, says what was left out. An id is kept when no object has it. |
 | `'front 3'`, `'back 3'`, `'forward 3'`, `'backward 3'` | Its place back to front: all the way, or past one neighbour. A group's member moves among the members. |

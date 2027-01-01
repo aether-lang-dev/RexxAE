@@ -48,6 +48,16 @@ main() {
             iconset.free(s)
         }
     }
+    spec.describe(fw, "css.gg") {
+        spec.it("is of the version that is MIT licensed, filled in the ink that is asked") callback {
+            s = iconset.new()
+            n = iconset.read_cssgg(s, "{\"bot\":[[{\"name\":\"bot\",\"css\":\".x{}\",\"svg_path\":\"<svg\\n width='24'\\n viewBox=\\\"0 0 24 24\\\" fill=\\\"none\\\"><path fill-rule=\\\"evenodd\\\" d=\\\"M5 5\\\" fill=\\\"currentColor\\\"/></svg>\"}]],\"bad\":[[{\"name\":\"bad\",\"svg_path\":\"<svg viewBox=\\\"0 0 1 1\\\"><script/></svg>\"}]]}")
+            spec.assert_str_eq("${n} ${iconset.count(s)} ${found(s, "", "bo")}", "1 1 1|cssgg:bot", "found by its name; one with a script is not there")
+            a = iconset.svg(iconset.by_name(s, "bot"), 72.0, "#1e293b", "2027-01-01")
+            spec.assert_true(string.contains(a, "from css.gg 2.1.1,") == 1 && string.contains(a, "<metadata id=\"licence-cssgg\">MIT License") == 1 && string.contains(a, "color=\"#1e293b\"") == 1, "its version, its notice, its ink")
+            iconset.free(s)
+        }
+    }
     spec.describe(fw, "finding one") {
         spec.it("by its name, or by a word it is known by, best first") callback {
             s = some()

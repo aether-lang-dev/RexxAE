@@ -1,5 +1,5 @@
 // Icons that others publish, to be found by a word and put in a drawing:
-// Lucide's and Feather's, drawn in lines; and Simple Icons', Super Tiny
+// Lucide's, Feather's and css.gg's, drawn in lines; and Simple Icons', Super Tiny
 // Icons' and Devicon's, which are the logos of brands, in one colour or all. What each project serves is read here, matched and written
 // as SVG that says where it came from and on what terms. Fetching it is
 // fetch.ae's; nothing here knows about files, windows or the network.
@@ -13,10 +13,10 @@ import examples.vaector.detail
 import examples.vaector.geom
 import examples.vaector.licences
 
-exports(Icon, new, free, read_lucide, read_feather, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, SETS, plain_markup)
+exports(Icon, new, free, read_lucide, read_feather, read_cssgg, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, SETS, plain_markup)
 
 // The sources, first the one looked in first.
-const SETS = "lucide feather devicon simple tiny"
+const SETS = "lucide feather cssgg devicon simple tiny"
 
 struct Icon {
     set: string       // which source
@@ -43,6 +43,7 @@ at(icons: ptr, i: int) -> *Icon { return list.list_get_raw(icons, i) as *Icon }
 set_name(set: string) -> string {
     if set == "lucide" { return "Lucide" }
     if set == "feather" { return "Feather" }
+    if set == "cssgg" { return "css.gg" }
     if set == "simple" { return "Simple Icons" }
     if set == "tiny" { return "Super Tiny Icons" }
     if set == "devicon" { return "Devicon" }
@@ -319,6 +320,34 @@ read_feather(icons: ptr, tags: string, shapes: string) -> int {
     return taken
 }
 
+// css.gg's, of its version 2.1.1, the last that is MIT licensed:
+// {name: [[{name, svg_path}]]}. It has no words to find them by but their
+// names.
+read_cssgg(icons: ptr, given: string) -> int {
+    b, err = json.parse(given)
+    taken = 0
+    if err == "" && json.json_type(b) == json.JSON_OBJECT {
+        for (i = 0; i < json.json_object_size_raw(b); i++) {
+            all = json.json_object_value_at(b, i)
+            if json.json_type(all) != json.JSON_ARRAY || json.json_array_size(all) < 1 { continue }
+            one = json.json_array_get_raw(all, 0)
+            // As it has it, in an array of its own.
+            if json.json_type(one) == json.JSON_ARRAY && json.json_array_size(one) > 0 { one = json.json_array_get_raw(one, 0) }
+            if json.json_type(one) != json.JSON_OBJECT { continue }
+            name = text_of(one, "name")
+            svg_ = text_of(one, "svg_path")
+            if !name_ok(name) { continue }
+            c = add(icons, "cssgg", name, name)
+            if take(c, svg_) { taken = taken + 1 } else {
+                list.list_remove(icons, list.list_size(icons) - 1)
+                heap.free(c)
+            }
+        }
+    }
+    if b != null { json.json_free(b) }
+    return taken
+}
+
 // Simple Icons': [{title, hex, source, guidelines, license, aliases}, ...],
 // and its table of what each is called in an address, "| `Title` | `slug` |".
 // The shapes are fetched one at a time (wants).
@@ -528,7 +557,7 @@ take(c: *Icon, svg: string) -> bool {
     end = string.index_of(svg, "</svg>")
     if open < 0 || end < open { return false }
     own = ""
-    if c.set == "tiny" || c.set == "devicon" {
+    if c.set == "tiny" || c.set == "devicon" || c.set == "cssgg" {
         own = "${c.name}-"
         root = string.substring(svg, from + 4, open)
         // How big it is there is not how big it is here.
@@ -578,6 +607,7 @@ credit(c: *Icon, day: string) -> string {
     }
     if c.set == "devicon" { return "${c.title} logo from Devicon, https://devicon.dev/?q=${c.source} (${c.name}), fetched ${day}. MIT licence, the notice is in this file; the logo is its owner's and may be a trademark." }
     if c.set == "tiny" { return "${c.title} logo from Super Tiny Icons, https://edent.github.io/SuperTinyIcons/ (${c.name}), fetched ${day}. MIT licence, the notice is in this file; the logo is its owner's and may be a trademark." }
+    if c.set == "cssgg" { return "Icon ${c.name} from css.gg 2.1.1, https://css.gg/icon/${c.name}, fetched ${day}. MIT licence, as that version is; the notice is in this file." }
     if c.set == "feather" { return "Icon ${c.name} from Feather, https://feathericons.com/?query=${c.name}, fetched ${day}. MIT licence; the notice is in this file." }
     return "Icon ${c.name} from Lucide, https://lucide.dev/icons/${c.name}, fetched ${day}. ISC licence, parts of Lucide MIT; the notice is in this file."
 }
@@ -590,6 +620,7 @@ svg(c: *Icon, size: float, ink: string, day: string) -> string {
     notice = ""
     if c.set == "lucide" { notice = "<metadata id=\"licence-lucide\">${escape(licences.lucide())}</metadata>" }
     if c.set == "feather" { notice = "<metadata id=\"licence-feather\">${escape(licences.feather())}</metadata>" }
+    if c.set == "cssgg" { notice = "<metadata id=\"licence-cssgg\">${escape(licences.cssgg())}</metadata>" }
     if c.set == "devicon" { notice = "<metadata id=\"licence-devicon\">${escape(licences.devicon())}</metadata>" }
     if c.set == "tiny" { notice = "<metadata id=\"licence-supertinyicons\">${escape(licences.tiny())}</metadata>" }
     return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${size}\" height=\"${size}\" viewBox=\"${c.view}\">${notice}<g id=\"${c.name}\" ${painted(c, ink)}><desc>${escape(credit(c, day))}</desc>${c.body}</g></svg>"
@@ -599,6 +630,7 @@ svg(c: *Icon, size: float, ink: string, day: string) -> string {
 painted(c: *Icon, ink: string) -> string {
     if c.set == "simple" { return "fill=\"${c.colour}\" stroke=\"none\"" }
     if c.set == "tiny" || c.set == "devicon" { return string.copy(c.look) }
+    if c.set == "cssgg" { return "${c.look} color=\"${ink}\"" }
     return "fill=\"none\" stroke=\"${ink}\" color=\"${ink}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
 }
 

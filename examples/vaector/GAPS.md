@@ -140,7 +140,7 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 
 ## Closed
 
-- [x] Icons and logos from Lucide, Feather, Devicon, Simple Icons and Super Tiny Icons, found by a word and placed with their credit, in the window and by a script
+- [x] Icons and logos from Lucide, Feather, css.gg, Devicon, Simple Icons and Super Tiny Icons, found by a word and placed with their credit, in the window and by a script
 - [x] What SVG says that Vaector has no property for: kept, painted where it can be, and a script's to read and set
 - [x] Started by its name from PATH, it finds the scripts beside it
 - [x] A script run on every change, kept out of the drawing: two samples, a tree kept tidy and a total kept

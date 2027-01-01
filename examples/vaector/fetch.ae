@@ -19,6 +19,7 @@ feather-tags.json https://raw.githubusercontent.com/feathericons/feather/main/sr
 feather-shapes.json https://cdn.jsdelivr.net/npm/feather-icons@4/dist/icons.json
 simple-brands.json https://raw.githubusercontent.com/simple-icons/simple-icons/develop/data/simple-icons.json
 simple-slugs.md https://raw.githubusercontent.com/simple-icons/simple-icons/develop/slugs.md
+cssgg.json https://cdn.jsdelivr.net/npm/css.gg@2.1.1/icons/icons.json
 devicon.json https://raw.githubusercontent.com/devicons/devicon/master/devicon.json
 tiny-index.html https://edent.github.io/SuperTinyIcons/"
 
@@ -113,6 +114,8 @@ read_lists(folder: string) -> ptr {
     _a = iconset.read_lucide(out, kept(folder, "lucide-tags.json"), kept(folder, "lucide-shapes.json"))
     _b = iconset.read_feather(out, kept(folder, "feather-tags.json"), kept(folder, "feather-shapes.json"))
     _c = iconset.read_simple(out, kept(folder, "simple-brands.json"), kept(folder, "simple-slugs.md"))
+    // No newer css.gg: since 2.1.2 its licence is another.
+    _g = iconset.read_cssgg(out, kept(folder, "cssgg.json"))
     _e = iconset.read_devicon(out, kept(folder, "devicon.json"))
     _d = iconset.read_tiny(out, kept(folder, "tiny-index.html"))
     return out

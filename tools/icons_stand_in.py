@@ -15,6 +15,7 @@ PATHS = {
         "truck": [["path", {"d": "M14 18V6a2 2 0 0 0-2-2H4"}]]},
     "raw.githubusercontent.com/feathericons/feather/main/src/tags.json": {"truck": ["lorry"]},
     "cdn.jsdelivr.net/npm/feather-icons@4/dist/icons.json": {"truck": "<rect x=\"1\" y=\"3\" width=\"15\" height=\"13\"></rect>"},
+    "cdn.jsdelivr.net/npm/css.gg@2.1.1/icons/icons.json": {"bot": [[{"name": "bot", "svg_path": "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M5 5H19V19H5Z\" fill=\"currentColor\"/></svg>"}]]},
     "raw.githubusercontent.com/simple-icons/simple-icons/develop/data/simple-icons.json":
         [{"title": "GitHub", "hex": "181717", "source": "https://github.example"}, {"title": "Gone", "hex": "000000", "source": "x"}],
     "raw.githubusercontent.com/simple-icons/simple-icons/develop/slugs.md": "| `GitHub` | `github` |\n| `Gone` | `gone` |\n",

@@ -87,7 +87,7 @@ COMMANDS
   ids | count [KIND] | at X Y | bounds [SHAPE] | page [W H]
   paste [X Y] SVG                  the objects in SVG text
   icons WORDS | icons SET:WORDS    names of icons and logos to place, best first:
-                                   lucide feather devicon simple tiny
+                                   lucide feather cssgg devicon simple tiny
   icon NAME [X Y [SIZE]]           one of them, a group with its credit in it;
                                    NAME as icons gives it, devicon:react-plain.
                                    RC 4 may say they are being fetched: ask again

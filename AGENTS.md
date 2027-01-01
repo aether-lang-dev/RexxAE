@@ -38,7 +38,7 @@ language and builtins in `.ae` files.
   to `rexx send`, knowing no application. Check
   the window through aether-ui's test driver (`make vaector-window-test`), not
   by compiling alone. What Vaector lacks, and what of it is unverified where,
-  is the checklist `examples/vaector/GAPS.md`: tick and move an item in the
+  is the checklist `examples/vaector/GAPS.md`: take an item out in the
   change that closes it, and add one when a gap is found; keep
   `docs/aether-issues.md` and `docs/aether-stdlib-wishes.md` current the
   same way, re-read against each new Aether or aether-ui. Spraedsheet is a compatible sibling (RexxJS), reached by

@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2027-01-01: Aether 0.1055.0, aether-ui 181f7a7. What is
+Last gone through on 2027-01-01: Aether 0.1059.0, aether-ui 15114ca. What is
 of AeVG has been told to aether-ui's session; the rest is not filed. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
@@ -23,15 +23,10 @@ An index inside the array is read rightly; one outside may not be refused.
 Valgrind says so of AeVG's `flatpath._generation_free`, at each picture
 Vaector takes (0.1055.0, ae2d b4a3c05).
 
-**AeVG: what it still draws otherwise than Chromium** (ae2d 9281d16, its own
-renderer, from Super Tiny Icons and Devicon): a gradient on a shape that is
-used again under a `rotate()` is not turned with it (`json`); a gradient of an
-object's box runs askew in one that is not square (`netflix`, `ruby`,
-`xmpp`); two stops at one offset past the edge (`luckyframework`); a `<use>`
-inside a `mask`, moved by its `y` (`glitch`); a path that goes on after `Z`
-with no `M` (`codepen`); `hoppscotch-original`. An italic that the machine has
-no face for is upright: nothing leans it. A blur's cost goes up eightfold as
-its picture doubles: `vscode-original` takes 19 ms at 72 pixels and 9 s at 800.
+**AeVG: a gradient that has its stops from another by `href` has only those.**
+`gradientUnits`, `gradientTransform`, `spreadMethod` and the coordinates come
+over too where it does not say its own: Super Tiny Icons' `plausible` is half
+of one colour (ae2d 59a949b). Told to aether-ui's session.
 
 ## Resolved
 
@@ -53,6 +48,7 @@ its picture doubles: `vscode-original` takes 19 ms at 72 pixels and 9 s at 800.
 | No check mark on a setting's menu item | aether-ui had `menu_item_set_checked`; Vaector now calls it. |
 | aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |
 | AeVG: text upright under a rotation; no scene as SVG; a `<tspan>`'s look, `<textPath>` and markers not painted; a parser that lost the order of mixed words; an arc's flags run together; two strings lost a style rule; masks over groups | aether-ui 181f7a7 (ae2d 9281d16), which Vaector needs. `runs.ae`, `geom.arcs_apart` and the reading of raw text are gone from Vaector, with no change in 477 logos drawn beside Chromium. |
+| AeVG: gradients under a turn or in a box not square, blends, a path after `Z`, an italic with no face upright, a wide blur slow; no Edit menu on macOS | aether-ui 15114ca (ae2d 59a949b), which Vaector needs. |
 
 The full text of the aether-ui issues and replies is
 [archived](archive/2026-12-26-aether-ui-issues.md), with aether-ui's own

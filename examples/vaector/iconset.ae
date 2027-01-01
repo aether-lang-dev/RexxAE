@@ -10,7 +10,6 @@ import std.json
 import std.list
 import std.string
 import examples.vaector.detail
-import examples.vaector.geom
 import examples.vaector.licences
 
 exports(Icon, new, free, read_lucide, read_feather, read_cssgg, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, SETS, plain_markup)
@@ -153,7 +152,6 @@ said(given: string, says: string, own: string) -> (string, bool) {
             if name == "href" { value = "#${own}${string.substring(value, 1, string.length(value))}" }
             value = string.replace_all(value, "url(#", "url(#${own}")
         }
-        if name == "d" { value = geom.arcs_apart(value) }
         out = "${out} ${name}=\"${value}\""
     }
     return out, true

@@ -1068,6 +1068,21 @@ put(0)
 check("a logo is, when its shapes have come, and may be a trademark", ("GitHub, from Simple Icons" in status(), "trademark" in status()), (True, True), seen=status())
 find("gone"); time.sleep(0.8); put(0)
 check("and one that is not to be had says so", "not here yet, or not to be had" in status(), True, seen=status())
+# Taken from the tab to the page, it is put where it is let go.
+find("ambul"); time.sleep(0.5); do("set:snap", "Line up with other objects")
+page_box = canvas_box(MAIN)
+pw, ph = [float(n) for n in re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', read(os.path.basename(status().split(": ")[0]))).groups()]
+held = int(re.search(r"(\d+) shapes", status()).group(1))
+def carry(x, y):
+    px, py = scaled(MAIN, pw, ph, x, y)
+    post("/widget/%d/drag?x=39&y=40&dx=%s&dy=%s" % (grid["id"], page_box["x"] + px - grid["x"] - 39, page_box["y"] + py - grid["y"] - 40)); time.sleep(0.3)
+carry(pw / 4, ph / 2); do("properties")
+middle = [float(field(k)["text"]) for k in ("Centre X", "Centre Y")]; do("properties")
+check("an icon dragged to the page is where it was let go", ("%d shapes" % (held + 4) in status(), abs(middle[0] - pw / 4) < 2, abs(middle[1] - ph / 2) < 2), (True, True, True), seen=(middle, pw, ph, status()))
+do("undo")
+post("/widget/%d/drag?x=39&y=40&dx=60&dy=60" % grid["id"]); time.sleep(0.3)
+check("and let go short of it, nowhere", ("%d shapes" % held in status(), "Not placed" in status()), (True, True), seen=status())
+do("set:snap", "Line up with other objects")
 iconed = os.path.join(work, "iconed.svg")
 answer("save", iconed); do("save-as", "Save as...")
 out = read("iconed.svg") or ""

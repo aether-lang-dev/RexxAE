@@ -1,0 +1,86 @@
+// Something carried to the page from outside it (examples/vaector/carry.ae):
+// where it lands. No aether-ui and no display.
+import std.spec
+import std.string
+import examples.vaector.carry
+import examples.vaector.command
+import examples.vaector.doc
+
+at(c: ptr) -> string {
+    x, y = carry.place(c)
+    return "${x} ${y} ${carry.over(c)}"
+}
+lined(c: ptr) -> string {
+    _a, _b, _c, _d, down = carry.guide(c, true)
+    _e, _f, _g, _h, across = carry.guide(c, false)
+    return "${down} ${across}"
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "an icon carried to the page") {
+        spec.it("is where the pointer is, and its middle never off the page") callback {
+            d = doc.new()
+            c = carry.new()
+            carry.move(c, d, 10.0, 10.0, true, false, false, 6.0)
+            spec.assert_false(carry.on(c) || carry.over(c), "nothing is, until it is taken up")
+            carry.start(c, d, "lucide:truck", 72.0, 72.0)
+            spec.assert_str_eq("${carry.name(c)} ${carry.on(c)} ${carry.over(c)}", "lucide:truck true false", "taken up, and not there yet")
+            carry.move(c, d, 203.0, 151.0, true, false, false, 6.0)
+            spec.assert_str_eq(at(c), "203 151 true", "under the pointer")
+            carry.move(c, d, -40.0, 900.0, true, false, false, 6.0)
+            spec.assert_str_eq(at(c), "0 420 true", "held to the page's edge")
+            carry.move(c, d, 300.0, 200.0, false, false, false, 6.0)
+            spec.assert_str_eq(at(c), "300 200 false", "and off the canvas, over nothing")
+            carry.stop(c)
+            spec.assert_false(carry.on(c) || carry.over(c), "put down")
+            carry.free(c)
+            doc.free(d)
+        }
+        spec.it("lines up with what is there, when that is wanted") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 72 72")
+            c = carry.new()
+            carry.start(c, d, "x", 72.0, 40.0)
+            carry.move(c, d, 300.0, 139.0, true, true, false, 6.0)
+            spec.assert_str_eq("${at(c)} ${lined(c)}", "300 136 true false true", "its middle level with its middle, though it is less high, and a guide says so")
+            carry.move(c, d, 300.0, 260.0, true, true, false, 6.0)
+            spec.assert_str_eq("${at(c)} ${lined(c)}", "300 260 true false false", "not from further off")
+            carry.move(c, d, 300.0, 139.0, true, false, false, 6.0)
+            spec.assert_str_eq("${at(c)} ${lined(c)}", "300 139 true false false", "nor when it is not wanted")
+            carry.move(c, d, 300.0, 139.0, false, true, false, 6.0)
+            spec.assert_str_eq(lined(c), "false false", "nor beside the canvas")
+            spec.assert_eq(doc.count(d), 1, "and the drawing is as it was")
+            carry.free(c)
+            doc.free(d)
+        }
+        spec.it("lines up with an icon that is there, and not with a stroke of it") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 60 60")
+            command.run(d, "add line 110 140 150 144")
+            command.run(d, "group 1 2")
+            c = carry.new()
+            carry.start(c, d, "x", 60.0, 60.0)
+            carry.move(c, d, 300.0, 138.0, true, true, false, 9.0)
+            spec.assert_str_eq("${at(c)} ${lined(c)}", "300 130 true false true", "its middle at 130, though a line in it is nearer")
+            carry.stop(c)
+            command.run(d, "resize 1 200 200")
+            command.run(d, "move 1 130 130")
+            carry.start(c, d, "x", 60.0, 60.0)
+            carry.move(c, d, 400.0, 140.0, true, true, false, 9.0)
+            spec.assert_str_eq("${at(c)}", "400 142 true", "a big group's are each one")
+            carry.free(c)
+            doc.free(d)
+        }
+        spec.it("lands on the grid when there is one") callback {
+            d = doc.new()
+            c = carry.new()
+            carry.start(c, d, "x", 60.0, 60.0)
+            carry.move(c, d, 203.0, 151.0, true, false, true, 6.0)
+            spec.assert_str_eq(at(c), "200 150 true", "its corner on it")
+            carry.free(c)
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

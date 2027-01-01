@@ -26,7 +26,7 @@ language and builtins in `.ae` files.
   tests with Vaector headless. Keep its layers apart: `doc.ae`, `detail.ae`, `iconset.ae`, `licences.ae`, `geom.ae`,
   `command.ae`, `guide.ae`, `layout.ae`, `jot.ae`, `wayround.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `snap.ae`, `ask.ae`, `edit.ae`, `menus.ae`,
-  `settings.ae`, `props.ae`, `outline.ae`, `watch.ae`, `viewport.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `markers.ae`, `runs.ae`, `photo.ae`,
+  `settings.ae`, `props.ae`, `outline.ae`, `watch.ae`, `viewport.ae`, `carry.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `markers.ae`, `photo.ae`,
   `letters.ae`, `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
   without a display; only `vaector.ae` opens a window, and only `fetch.ae`
   uses a network: its addresses are written there, what it brings is

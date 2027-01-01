@@ -57,8 +57,7 @@ struct Load {
     missed: int     // rules of a style sheet that could not be applied
     spill: float    // how far a text along a path may be from it
     head: string    // a <title> and such, of nothing drawn
-    svg: string     // the file itself
-    raw: ptr        // each <text> as the file has it, in the file's order
+    deep: int       // how far into what refers to what
     root: ptr       // the file's <svg>, to find what a <use> refers to
 }
 
@@ -75,6 +74,7 @@ struct Ctx {
     opacity: float
     font: float
     color: string   // what currentColor is
+    anchor: string  // text-anchor
     more: string    // details handed down (detail.ae's store)
     type_: string   // serif, sans or mono, with bold and italic after
 }
@@ -184,6 +184,20 @@ channel(text: string) -> int {
     v, err = string.to_float(t)
     if err != "" { return 0 }
     return (v + 0.5) as int
+}
+
+// Whether a paint is none at all, as #00000 is: an attribute that says so is
+// as if it were not there.
+no_paint(given: string) -> bool {
+    v = string.to_lower(string.trim(given))
+    if string.starts_with(v, "#") != 1 { return false }
+    n = string.length(v)
+    if n != 4 && n != 5 && n != 7 && n != 9 { return true }
+    for (i = 1; i < n; i++) {
+        c = string.char_at(v, i)
+        if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return true }
+    }
+    return false
 }
 
 // currentColor as what it is.
@@ -312,9 +326,11 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
     c.font = from.font
     c.type_ = from.type_
     c.color = from.color
+    c.anchor = from.anchor
+    if attr(node, "text-anchor") != "" { c.anchor = string.copy(attr(node, "text-anchor")) }
     if attr(node, "color") != "" { c.color = string.copy(attr(node, "color")) }
     c.more = handed(node, from.more)
-    if attr(node, "fill") != "" {
+    if attr(node, "fill") != "" && !no_paint(attr(node, "fill")) {
         c.fill = colour(L, current(c, attr(node, "fill")))
         c.fill_as = string.copy(attr(node, "fill"))
     }
@@ -324,7 +340,7 @@ inherit(L: *Load, node: ptr, from: *Ctx) -> *Ctx {
         c.fill = colour(L, attr(node, "data-fill"))
         c.fill_as = string.copy(attr(node, "data-fill"))
     }
-    if attr(node, "stroke") != "" {
+    if attr(node, "stroke") != "" && !no_paint(attr(node, "stroke")) {
         c.stroke = colour(L, current(c, attr(node, "stroke")))
         c.stroke_as = string.copy(attr(node, "stroke"))
     }
@@ -386,7 +402,7 @@ dress(L: *Load, id: int, node: ptr, c: *Ctx) {
     if opacity < 0.0 { opacity = 0.0 }
     if opacity > 1.0 { opacity = 1.0 }
     width = c.width * scale_of(c.m)
-    if width > 100.0 { width = 100.0 }
+    if width > doc.WIDEST { width = doc.WIDEST }
     doc.set_prop(L.d, id, "fill", c.fill)
     doc.set_prop(L.d, id, "stroke", c.stroke)
     doc.set_prop(L.d, id, "width", geom.num(width))
@@ -439,7 +455,7 @@ remember(L: *Load, id: int, given: string) {
 
 // What is read into a property, a shape's own numbers, or its place, and so
 // is no detail. What Vaector writes of its own begins data-.
-const TAKEN = " id style transform fill stroke stroke-width stroke-dasharray opacity font-size font-style text-anchor display visibility color d points x y x1 y1 x2 y2 cx cy r rx width height data-kind data-label data-font data-type data-gradient data-fill data-arrow data-head data-from data-to data-route data-from-side data-to-side data-locked data-hidden data-part-of data-angle data-draw data-kept data-raw xml:space "
+const TAKEN = " id style transform fill stroke stroke-width stroke-dasharray opacity font-size font-style text-anchor display visibility color d points x y x1 y1 x2 y2 cx cy r rx width height data-kind data-label data-font data-type data-gradient data-fill data-arrow data-head data-from data-to data-route data-from-side data-to-side data-locked data-hidden data-part-of data-angle data-draw data-kept xml:space "
 
 generic(family: string) -> bool {
     f = string.to_lower(string.trim(family))
@@ -548,8 +564,8 @@ detailed(L: *Load, id: int, node: ptr, c: *Ctx) {
     more = doc.s_w(s) - was
     if text && more != 0.0 {
         by = 0.0
-        if attr(node, "text-anchor") == "middle" { by = 0.0 - more / 2.0 }
-        if attr(node, "text-anchor") == "end" { by = 0.0 - more }
+        if c.anchor == "middle" { by = 0.0 - more / 2.0 }
+        if c.anchor == "end" { by = 0.0 - more }
         if by != 0.0 { doc.move_by(L.d, id, by, 0.0) }
     }
 }
@@ -574,16 +590,6 @@ see_through(more: string, name: string, paint: string) -> string {
 say(node: ptr, name: string, value: string) {
     mine = string.copy(value)
     map.map_put_string_owned(parser.node_attrs(node), name, mine)
-}
-
-// Every path's arcs as AeVG's reader has to have them (geom.arcs_apart).
-paths_apart(node: ptr) {
-    if parser.node_tag(node) == "path" {
-        was = parser.node_attr(node, "d")
-        apart = geom.arcs_apart(was)
-        if apart != was { say(node, "d", apart) }
-    }
-    for (i = 0; i < parser.node_child_count(node); i++) { paths_apart(parser.node_child_at(node, i)) }
 }
 
 // Put what the file's style sheets say of each element into its own
@@ -689,10 +695,25 @@ before(a: string, b: string) -> bool {
     return la < lb
 }
 
+// Whether the parser has an element's words as children, each run of them
+// where it is among the rest: it does in a <text>.
+in_order(node: ptr) -> bool {
+    for (i = 0; i < parser.node_child_count(node); i++) { if parser.node_tag(parser.node_child_at(node, i)) == "#text" { return true } }
+    return false
+}
+// What is in an element, written out again.
+inside_of(node: ptr) -> string {
+    out = ""
+    if !in_order(node) { out = string.copy(parser.node_text(node)) }
+    for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${markup_of(parser.node_child_at(node, i))}" }
+    return out
+}
+
 // An element and everything in it, written out again.
 markup_of(node: ptr) -> string {
     tag = parser.node_tag(node)
     if tag == "" { return "" }
+    if tag == "#text" { return string.copy(parser.node_text(node)) }
     out = "<${tag}"
     attrs = parser.node_attrs(node)
     names, kerr = map.keys(attrs)
@@ -707,13 +728,12 @@ markup_of(node: ptr) -> string {
                 name = map.keys_get(names, k)
                 if before(last, name) && (next == "" || before(name, next)) { next = name }
             }
-            if next != "data-raw" { out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\"" }
+            out = "${out} ${next}=\"${quoted(parser.node_attr(node, next))}\""
             last = next
         }
         map.map_keys_free(names)
     }
-    inner = parser.node_text(node)
-    for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
+    inner = inside_of(node)
     if inner == "" { return "${out}/>" }
     return "${out}>${inner}</${tag}>"
 }
@@ -722,6 +742,41 @@ markup_of(node: ptr) -> string {
 defines(tag: string) -> bool {
     return tag == "defs" || tag == "linearGradient" || tag == "radialGradient" || tag == "pattern" || tag == "marker" ||
         tag == "symbol" || tag == "clipPath" || tag == "mask" || tag == "filter" || tag == "style"
+}
+
+// What is in a mask, a clip, a pattern, a marker or a symbol has its paint from
+// what that is in, the <svg> even; an svg object carries it away from there. So
+// it is said of each. `from` is what is handed down so far (detail.ae's store).
+hand_down(node: ptr, from: string) {
+    tag = parser.node_tag(node)
+    if parser.node_attr(node, "data-kind") == "svg" { return }
+    has = string.copy(from)
+    names = string.split("fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejoin fill-rule fill-opacity stroke-opacity font-size font-family font-weight font-style text-anchor color", " ")
+    for (i = 0; i < string.string_array_size(names); i++) {
+        name = string.string_array_get(names, i)
+        if attr(node, name) != "" { has = detail.put(has, name, attr(node, name)) }
+    }
+    string.string_array_free(names)
+    holds = tag == "mask" || tag == "clipPath" || tag == "pattern" || tag == "marker" || tag == "symbol"
+    for (i = 0; i < parser.node_child_count(node); i++) {
+        child = parser.node_child_at(node, i)
+        if holds && parser.node_tag(child) != "#text" {
+            for (k = 0; k < detail.count(has); k++) {
+                name = detail.name_at(has, k)
+                if attr(child, name) == "" { say(child, name, detail.value_at(has, k)) }
+            }
+        }
+        hand_down(child, has)
+    }
+}
+
+// What the definitions themselves refer to that is none: a clip that is a
+// <use> of a shape.
+used_by_defs(L: *Load, node: ptr) -> string {
+    if defines(parser.node_tag(node)) { return referred(L, node) }
+    out = ""
+    for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${used_by_defs(L, parser.node_child_at(node, i))}" }
+    return out
 }
 
 // Every definition and style sheet in the file, wherever it is, as markup.
@@ -756,7 +811,12 @@ referred(L: *Load, node: ptr) -> string {
         if string.starts_with(href, "#") == 1 {
             target = by_id(L.root, string.substring(href, 1, string.length(href)))
             if target != null && !defines(parser.node_tag(target)) && string.index_of(L.defs, " id=\"${parser.node_attr(target, "id")}\"") < 0 {
-                out = "<defs>${markup_of(target)}</defs>"
+                // And what that refers to in its turn; not itself.
+                if L.deep < 8 {
+                    L.deep = L.deep + 1
+                    out = "<defs>${markup_of(target)}</defs>${referred(L, target)}"
+                    L.deep = L.deep - 1
+                }
             }
         }
     }
@@ -790,9 +850,14 @@ stand_in(L: *Load, node: ptr) -> string {
         target = null
         if string.starts_with(href, "#") == 1 { target = by_id(L.root, string.substring(href, 1, string.length(href))) }
         if target == null { return "" }
-        return "<g transform=\"${quoted(own)} translate(${number(node, "x", 0.0)} ${number(node, "y", 0.0)})\">${stand_in(L, target)}</g>"
+        // One that is in what it uses is nowhere in it.
+        if L.deep >= 8 { return "" }
+        L.deep = L.deep + 1
+        inner = stand_in(L, target)
+        L.deep = L.deep - 1
+        return "<g transform=\"${quoted(own)} translate(${number(node, "x", 0.0)} ${number(node, "y", 0.0)})\">${inner}</g>"
     }
-    if parser.node_child_count(node) == 0 { return markup_of(node) }
+    if parser.node_child_count(node) == 0 || tag == "text" { return markup_of(node) }
     // A group: its children, each measured the same way.
     out = "<g transform=\"${quoted(own)}\">"
     for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${stand_in(L, parser.node_child_at(node, i))}" }
@@ -821,146 +886,6 @@ several(node: ptr) -> bool {
     return false
 }
 
-// Every <text> of a file, as the file has it between its tags. The parser
-// puts all an element's words together, before what is inside it.
-raw_texts(svg: string) -> ptr {
-    out = map.map_new()
-    k = 0
-    i = 0
-    n = string.length(svg)
-    while i < n {
-        note = string.index_of_from(svg, "<!--", i)
-        at = string.index_of_from(svg, "<text", i)
-        if at < 0 { break }
-        if note >= 0 && note < at {
-            end = string.index_of_from(svg, "-->", note)
-            if end < 0 { break }
-            i = end + 3
-            continue
-        }
-        i = at + 5
-        c = string.char_at(svg, i)
-        if c > 32 && c != 62 && c != 47 { continue } // <textPath
-        close = string.index_of_from(svg, ">", at)
-        if close < 0 { break }
-        if string.char_at(svg, close - 1) == 47 {
-            map.map_put_string_owned(out, "${k}", "")
-            k = k + 1
-            i = close + 1
-            continue
-        }
-        end = string.index_of_from(svg, "</text", close)
-        // Not a </textPath>.
-        while end >= 0 && string.char_at(svg, end + 6) > 32 && string.char_at(svg, end + 6) != 62 { end = string.index_of_from(svg, "</text", end + 6) }
-        if end < 0 { break }
-        words = string.substring(svg, close + 1, end)
-        map.map_put_string_owned(out, "${k}", words)
-        k = k + 1
-        i = end + 6
-    }
-    return out
-}
-// Number each <text>, in the file's order. Returns the next number.
-number_texts(node: ptr, from: int) -> int {
-    n = from
-    if parser.node_tag(node) == "text" {
-        say(node, "data-raw", string.from_int(n))
-        n = n + 1
-    }
-    for (i = 0; i < parser.node_child_count(node); i++) { n = number_texts(parser.node_child_at(node, i), n) }
-    return n
-}
-raw_of(L: *Load, node: ptr) -> string {
-    if L.raw == null { return "" }
-    v, err = map.get_string(L.raw, parser.node_attr(node, "data-raw"))
-    if err != "" || v == null { return "" }
-    return string.copy(v)
-}
-
-// What is in the svg object `id` that Vaector wrote, to the letter: the
-// parser drops the blanks at the ends of words. "" when it is not found.
-as_written(svg: string, id: string) -> string {
-    at = string.index_of(svg, "<svg id=\"${id}\" data-kind=\"svg\"")
-    if at < 0 || id == "" { return "" }
-    from = string.index_of_from(svg, ">", at) + 1
-    deep = 1
-    i = from
-    while deep > 0 {
-        close = string.index_of_from(svg, "</svg>", i)
-        if close < 0 { return "" }
-        open = string.index_of_from(svg, "<svg", i)
-        if open >= 0 && open < close {
-            deep = deep + 1
-            i = open + 4
-        } else {
-            deep = deep - 1
-            i = close + 6
-        }
-    }
-    return string.substring(svg, from, i - 6)
-}
-
-// Words on one line, runs of blanks one blank.
-flat(text: string) -> string {
-    out = ""
-    gap = false
-    for (i = 0; i < string.length(text); i++) {
-        c = string.char_at(text, i)
-        if c <= 32 {
-            if !gap { out = "${out} " }
-            gap = true
-        } else {
-            out = "${out}${string.from_char(c)}"
-            gap = false
-        }
-    }
-    return out
-}
-// What is said between tags, and what the tags are left out of.
-untagged(raw: string) -> string {
-    out = ""
-    in_tag = false
-    for (i = 0; i < string.length(raw); i++) {
-        c = string.char_at(raw, i)
-        if c == 60 { in_tag = true }
-        if !in_tag { out = "${out}${string.from_char(c)}" }
-        if c == 62 { in_tag = false }
-    }
-    return out
-}
-
-// A <text> with every run of its own words in a <tspan>, where they were:
-// the same to look at, and in an order that any reader keeps.
-in_runs(node: ptr, raw: string) -> string {
-    if raw == "" { return markup_of(node) }
-    out = markup_of(node)
-    head = string.substring(out, 0, string.index_of(out, ">"))
-    if string.ends_with(head, "/") == 1 { head = string.substring(head, 0, string.length(head) - 1) }
-    out = "${head}>"
-    deep = 0
-    i = 0
-    n = string.length(raw)
-    while i < n {
-        if string.char_at(raw, i) == 60 {
-            end = string.index_of_from(raw, ">", i)
-            if end < 0 { end = n - 1 }
-            tag = string.substring(raw, i, end + 1)
-            if string.starts_with(tag, "</") == 1 { deep = deep - 1 }
-            else if string.ends_with(tag, "/>") != 1 && string.starts_with(tag, "<!") != 1 { deep = deep + 1 }
-            if string.starts_with(tag, "<!") != 1 { out = "${out}${tag}" }
-            i = end + 1
-        } else {
-            next = string.index_of_from(raw, "<", i)
-            if next < 0 { next = n }
-            words = flat(string.substring(raw, i, next))
-            if deep == 0 && string.trim(words) != "" { out = "${out}<tspan>${words}</tspan>" }
-            else if deep > 0 { out = "${out}${words}" }
-            i = next
-        }
-    }
-    return "${out}</text>"
-}
-
 // Where such a text is, near enough, as a <rect>: along its path, or by how
 // many letters each line has.
 text_place(L: *Load, node: ptr, c: *Ctx) -> string {
@@ -985,6 +910,7 @@ text_place(L: *Load, node: ptr, c: *Ctx) -> string {
     line = string.length(string.trim(parser.node_text(node))) * size * 0.6
     for (i = 0; i < parser.node_child_count(node); i++) {
         child = parser.node_child_at(node, i)
+        if parser.node_tag(child) == "#text" { continue }
         ty = number(child, "y", y) + number(child, "dy", 0.0)
         if string.ends_with(parser.node_attr(child, "dy"), "em") == 1 {
             em, _e = string.to_float(string.replace_all(parser.node_attr(child, "dy"), "em", ""))
@@ -997,7 +923,7 @@ text_place(L: *Load, node: ptr, c: *Ctx) -> string {
         if ty > y { y = ty }
     }
     if line > wide { wide = line }
-    anchor = attr(node, "text-anchor")
+    anchor = c.anchor
     if anchor == "middle" { left = left - wide / 2.0 }
     if anchor == "end" { left = left - wide }
     return "<rect transform=\"${quoted(parser.node_attr(node, "transform"))}\" x=\"${left}\" y=\"${top}\" width=\"${wide}\" height=\"${y - top + size * 0.3}\"/>"
@@ -1012,7 +938,6 @@ keep_whole(L: *Load, node: ptr, c: *Ctx) -> int {
     own = markup_of(node)
     held = stand_in(L, node)
     if tag == "text" {
-        own = in_runs(node, raw_of(L, node))
         held = text_place(L, node, c)
     }
     if tag == "foreignObject" { L.unseen = "${L.unseen}foreignObject " }
@@ -1020,6 +945,7 @@ keep_whole(L: *Load, node: ptr, c: *Ctx) -> int {
     // written the same after it has been read back.
     // The paint as the file wrote it, so a gradient handed down is still one.
     carried = "fill=\"${quoted(c.fill_as)}\" font-size=\"${geom.num(c.font)}\""
+    if c.anchor != "" { carried = "${carried} text-anchor=\"${quoted(c.anchor)}\"" }
     if c.opacity != 1.0 { carried = "${carried} opacity=\"${geom.num(c.opacity)}\"" }
     carried = "${carried} stroke=\"${quoted(c.stroke_as)}\" stroke-width=\"${geom.num(c.width)}\""
     // The element's own transform is in its markup; what it inherited is here.
@@ -1237,13 +1163,27 @@ add_points(L: *Load, kind: string, pts: ptr, m: ptr) -> int {
     return id
 }
 
+// The words in an element inside a text, with their blanks.
+words_in(node: ptr) -> string {
+    if quiet(parser.node_tag(node)) { return "" }
+    if parser.node_tag(node) == "#text" { return plain(parser.node_text(node)) }
+    if !in_order(node) { return plain(parser.node_text(node)) }
+    out = ""
+    for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${words_in(parser.node_child_at(node, i))}" }
+    return out
+}
+
 // A text element's words on one line: its own, then its tspans'. (The
 // parser gives an element's own words together, so words written after
 // a tspan come before it here.)
 words_of(node: ptr) -> string {
-    out = plain(parser.node_text(node))
+    out = ""
+    if !in_order(node) { out = plain(parser.node_text(node)) }
     for (i = 0; i < parser.node_child_count(node); i++) {
-        if !quiet(parser.node_tag(parser.node_child_at(node, i))) { out = "${out} ${words_of(parser.node_child_at(node, i))}" }
+        child = parser.node_child_at(node, i)
+        if parser.node_tag(child) == "#text" { out = "${out}${plain(parser.node_text(child))}" }
+        else if in_order(node) { out = "${out}${words_in(child)}" }
+        else if !quiet(parser.node_tag(child)) { out = "${out} ${words_of(child)}" }
     }
     flat = ""
     gap = true
@@ -1262,9 +1202,6 @@ words_of(node: ptr) -> string {
 
 add_text(L: *Load, node: ptr, c: *Ctx) -> int {
     words = words_of(node)
-    // As the file has them in order, where something is inside.
-    raw = raw_of(L, node)
-    if parser.node_child_count(node) > 0 && raw != "" && aside(node) == "" { words = string.trim(flat(plain(untagged(raw)))) }
     if words == "" { return 0 }
     if string.length(words) > 500 { words = string.substring(words, 0, 500) }
     size = c.font * scale_of(c.m)
@@ -1285,7 +1222,7 @@ add_text(L: *Load, node: ptr, c: *Ctx) -> int {
     k = scale_of(c.m)
     if k <= 0.0 { k = 1.0 }
     mx = number(node, "x", 0.0) + w / 2.0 / k
-    anchor = attr(node, "text-anchor")
+    anchor = c.anchor
     if anchor == "middle" { mx = mx - w / 2.0 / k }
     if anchor == "end" { mx = mx - w / k }
     cx, cy = apply(c.m, mx, number(node, "y", 0.0) + (h / 2.0 - size) / k)
@@ -1382,11 +1319,7 @@ walk_in(L: *Load, node: ptr, from: *Ctx) -> string {
     made = ""
     if parser.node_attr(node, "data-kind") == "svg" && tag == "svg" {
         // An svg object Vaector wrote: its markup and viewBox as they are.
-        inner = as_written(L.svg, parser.node_attr(node, "id"))
-        if inner == "" {
-            inner = parser.node_text(node)
-            for (i = 0; i < parser.node_child_count(node); i++) { inner = "${inner}${markup_of(parser.node_child_at(node, i))}" }
-        }
+        inner = inside_of(node)
         sid, why = doc.add_svg(L.d, number(node, "x", 0.0), number(node, "y", 0.0), number(node, "width", 0.0), number(node, "height", 0.0), parser.node_attr(node, "viewBox"), inner)
         if why == "" {
             if number(node, "opacity", 1.0) != 1.0 { doc.set_prop(L.d, sid, "opacity", geom.num(number(node, "opacity", 1.0))) }
@@ -1645,20 +1578,16 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     L.skipped = ""
     L.grey = 0
     L.kept = 0
+    L.deep = 0
     L.unseen = ""
     L.spill = 0.0
     L.missed = 0
     L.head = ""
-    L.svg = string.copy(svg)
-    L.raw = raw_texts(svg)
-    if number_texts(root, 0) != map.map_size(L.raw) {
-        map.map_free(L.raw)
-        L.raw = null
-    }
     style_all(L, root)
-    paths_apart(root)
     L.root = root
+    hand_down(root, "")
     L.defs = definitions(root)
+    L.defs = "${L.defs}${used_by_defs(L, root)}"
     top = heap.new(Ctx)
     top.m = mat(fit, 0.0, 0.0, fit, 0.0 - vx * fit, 0.0 - vy * fit)
     top.fill = "#000000"
@@ -1671,6 +1600,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     top.font = 16.0
     top.type_ = "serif"
     top.color = "#000000"
+    top.anchor = ""
     top.more = ""
     top.above = null
     base = inherit(L, root, top)
@@ -1720,7 +1650,6 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     said = string.split(svg, "<!--")
     if string.string_array_size(said) > 1 { note = also(note, "comments left out: ${string.string_array_size(said) - 1}") }
     string.string_array_free(said)
-    if L.raw != null { map.map_free(L.raw) }
     if L.unseen != "" { note = also(note, "kept, not shown here: ${string.replace_all(string.trim(L.unseen), " ", ", ")}") }
     if L.kept > 0 {
         if note != "" { note = "${note}; " }

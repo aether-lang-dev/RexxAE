@@ -15,6 +15,8 @@ exports(new, free, set, gather, forget, also, clear, box, edge, guide, on, place
 const GRID: float = 10.0   // between the grid's lines, in page units
 const GRID_BOLD = 5        // every so many lines, a stronger one
 
+const SMALL: float = 110.0   // a group no bigger than this either way is one thing
+
 // The guide along one direction: a line at `at`, from lo to hi.
 struct Line {
     found: bool
@@ -83,9 +85,10 @@ on(snapper: ptr) -> bool {
 }
 
 // Take note of everything to line up with: the page, and each object that
-// is not in the selection, or with `all`, each object. (A group's members
-// stand for it, and connectors follow, so neither is one.) They stay where
-// they are while a gesture lasts, so once at its start does.
+// is not in the selection, or with `all`, each object. (Connectors follow, so
+// none is one.) A group's members stand for it, unless it is as small as an
+// icon: nobody means one of its strokes. They stay where they are while a
+// gesture lasts, so once at its start does.
 gather(snapper: ptr, d: ptr, all: bool) {
     s = snapper as *Snapper
     floatarr.floatarr_free(s.boxes)
@@ -94,7 +97,12 @@ gather(snapper: ptr, d: ptr, all: bool) {
     put(s, 0.0, 0.0, doc.page_w(d), doc.page_h(d))
     for (i = 0; i < doc.count(d); i++) {
         o = doc.nth(d, i)
-        if doc.s_kind(o) != "group" && doc.s_kind(o) != "connector" && (all || !going(d, o)) {
+        whole = doc.top_of(d, doc.s_id(o))
+        _x, _y, gw, gh = doc.bounds(d, whole)
+        one = gw <= SMALL && gh <= SMALL     // it goes by its outermost group
+        its = doc.s_kind(o) != "group"
+        if one { its = whole == doc.s_id(o) }
+        if its && doc.s_kind(o) != "connector" && (all || !going(d, o)) {
             x, y, w, h = doc.bounds(d, doc.s_id(o))
             put(s, x, y, w, h)
         }

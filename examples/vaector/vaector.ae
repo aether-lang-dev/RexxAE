@@ -51,6 +51,7 @@ import std.os
 import std.string
 import std.time
 import examples.vaector.ask
+import examples.vaector.carry
 import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.fetch
@@ -184,6 +185,10 @@ struct App {
     icon_first: int
     icon_asked: ptr   // the logos asked for, so that each is once
     icon_cache: ptr   // and their pictures
+    icon_at: string   // the one pressed, until it is let go,
+    icon_held: ptr    // and carried to the page (carry.ae),
+    icon_mx: float    // the middle of what is drawn of it, in its square
+    icon_my: float
     icon_scene: ptr   // the Icons tab's canvas,
     icon_canvas: int
     icon_field: ui.Widget // the field,
@@ -450,6 +455,16 @@ paint_all(app: *App, node: ptr) {
     for (i = 0; i < 2; i++) {
         gx0, gy0, gx1, gy1, some = pointer.guide(app.pointer, i == 0)
         if some { paint.guide(node, gx0 * z + dx, gy0 * z + dy, gx1 * z + dx, gy1 * z + dy) }
+    }
+    if carry.over(app.icon_held) && app.icons != null {
+        ix, iy = carry.place(app.icon_held)
+        iw, ih = carry.size(app.icon_held)
+        iconview.ghost(node, app.icons, carry.name(app.icon_held), (ix - app.icon_mx) * z + dx, (iy - app.icon_my) * z + dy, ICON_SIDE * z, app.icon_cache)
+        paint.band(node, (ix - iw / 2.0) * z + dx, (iy - ih / 2.0) * z + dy, (ix + iw / 2.0) * z + dx, (iy + ih / 2.0) * z + dy)
+        for (i = 0; i < 2; i++) {
+            hx0, hy0, hx1, hy1, lined = carry.guide(app.icon_held, i == 0)
+            if lined { paint.guide(node, hx0 * z + dx, hy0 * z + dy, hx1 * z + dx, hy1 * z + dy) }
+        }
     }
     drawn = pointer.trail(app.pointer)
     paint.trail(node, drawn, z, dx, dy)
@@ -841,9 +856,10 @@ icon_want(app: *App, name: string) {
     })
 }
 
-// Put one on the page: in the middle of what is seen of it, and the next a
-// little further on. What is said of it is where it came from.
-icon_place(app: *App, name: string) -> string {
+// Put one on the page: its middle at (x, y) when it was carried there, or else
+// in the middle of what is seen of the page, and the next a little further on.
+// What is said of it is where it came from.
+icon_place(app: *App, name: string, carried: bool, x: float, y: float) -> string {
     c = iconset.by_name(app.icons, name)
     if c == null { return "there is no icon ${name}" }
     if c.body == "" { return "${c.title} is not here yet, or not to be had" }
@@ -852,13 +868,17 @@ icon_place(app: *App, name: string) -> string {
     from, no = doc.read_svg(d, svg)
     why = no
     if why == "" {
-        // One beside another, four to a row.
-        n = steps_for(app, "an icon", 0)
-        across = (n % 4) * (ICON_SIDE + 12.0)
-        down = (n / 4 % 4) * (ICON_SIDE + 12.0)
-        x, y = viewport.to_page(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), wide(app) / 2.0, high(app) / 2.0)
-        dx, dy = edit.landing(d, 0.0, 0.0, ICON_SIDE, ICON_SIDE, x - ICON_SIDE / 2.0 + across, y - ICON_SIDE / 2.0 + down)
-        why = edit.paste(d, from, dx, dy)
+        left = x - app.icon_mx
+        top = y - app.icon_my
+        if !carried {
+            // One beside another, four to a row.
+            n = steps_for(app, "an icon", 0)
+            mx, my = viewport.to_page(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), wide(app) / 2.0, high(app) / 2.0)
+            px, py = edit.landing(d, 0.0, 0.0, ICON_SIDE, ICON_SIDE, mx - ICON_SIDE / 2.0 + (n % 4) * (ICON_SIDE + 12.0), my - ICON_SIDE / 2.0 + (n / 4 % 4) * (ICON_SIDE + 12.0))
+            left = px
+            top = py
+        }
+        why = edit.paste(d, from, left, top)
     }
     doc.free(from)
     if why != "" { return why }
@@ -906,14 +926,7 @@ icon_tab(_ctx: ptr, app: *App) {
             callback |node: ptr, _t: float| { iconview.paint(node, app.icons, app.icon_found, app.icon_first, icon_wide(app), icon_high(app), icon_scale(app), app.icon_cache) }
         live.region_set_animated(cells, 0)
         ui.a11y_label(ui.canvas_widget(app.icon_canvas), "Icons found")
-        ui.on_drag(ui.canvas_widget(app.icon_canvas)) callback |phase: int, ox: float, oy: float| {
-            if phase == 0 {
-                app.press_x = ox
-                app.press_y = oy
-            }
-            // A tap, and not the end of a push.
-            if phase == 2 && ui.drag_cancelled() != 1 && ox * ox + oy * oy < 64.0 { icon_tap(app, app.press_x, app.press_y) }
-        }
+        ui.on_drag(ui.canvas_widget(app.icon_canvas)) callback |phase: int, ox: float, oy: float| { icon_drag(app, phase, ox, oy) }
         ui.canvas_on_scroll(app.icon_canvas) callback |_dx: float, dy: float| {
             by = 1
             if dy < 0.0 { by = -1 }
@@ -927,12 +940,79 @@ icon_tab(_ctx: ptr, app: *App) {
         ui.text_truncate(app.icon_note, "tail")
     }
 }
-icon_tap(app: *App, ox: float, oy: float) {
+// The icon in the cell under a place on its canvas, "" when there is none.
+icon_under(app: *App, ox: float, oy: float) -> string {
     k = iconview.at(vg.scene_px_to_vb_x(app.icon_scene, ox), vg.scene_px_to_vb_y(app.icon_scene, oy), icon_wide(app), icon_scale(app))
+    if k < 0 || app.icon_found == "" { return "" }
     names = string.split(app.icon_found, " ")
-    at = app.icon_first + k
-    if k >= 0 && app.icon_found != "" && at < string.string_array_size(names) { acted(app, icon_place(app, string.string_array_get(names, at))) }
+    out = ""
+    if app.icon_first + k < string.string_array_size(names) { out = string.copy(string.string_array_get(names, app.icon_first + k)) }
     string.string_array_free(names)
+    return out
+}
+
+// A press on the icons: let go where it was, the icon is put on the page; taken
+// off to the drawing's canvas, it is put where it is let go.
+icon_drag(app: *App, phase: int, ox: float, oy: float) {
+    if phase == 0 {
+        close_aid(app)
+        app.press_x = ox
+        app.press_y = oy
+        app.icon_at = icon_under(app, ox, oy)
+        return
+    }
+    if app.icon_at == "" { return }
+    if phase == 1 && !carry.on(app.icon_held) && ox * ox + oy * oy >= 64.0 { icon_take(app, app.icon_at) }
+    if carry.on(app.icon_held) { icon_carried(app, ox, oy) }
+    if phase != 2 { return }
+    what = app.icon_at
+    was = carry.on(app.icon_held)
+    here = carry.over(app.icon_held)
+    x, y = carry.place(app.icon_held)
+    icon_let_go(app)
+    if ui.drag_cancelled() == 1 { acted(app, "") }
+    else if was && here { acted(app, icon_place(app, what, true, x, y)) }
+    else if was { acted(app, "Not placed: let it go over the page.") }
+    else { acted(app, icon_place(app, what, false, 0.0, 0.0)) }
+}
+// Take one up. It is held, and lined up, by what is drawn of it: few icons
+// fill their square.
+icon_take(app: *App, name: string) {
+    w = ICON_SIDE
+    h = ICON_SIDE
+    app.icon_mx = w / 2.0
+    app.icon_my = h / 2.0
+    c = iconset.by_name(app.icons, name)
+    if c != null && c.body != "" {
+        from, no = doc.read_svg(app.drawing, iconset.svg(c, ICON_SIDE, ICON_INK, today()))
+        if no == "" && doc.count(from) > 0 {
+            bx, by, bw, bh = doc.extent(from)
+            w = bw
+            h = bh
+            app.icon_mx = bx + bw / 2.0
+            app.icon_my = by + bh / 2.0
+        }
+        doc.free(from)
+    }
+    carry.start(app.icon_held, app.drawing, name, w, h)
+}
+// Where it is now: the two canvases are at their own places in the window.
+icon_carried(app: *App, ox: float, oy: float) {
+    fx, fy, _fw, _fh = ui.widget_rect(ui.canvas_widget(app.icon_canvas))
+    tx, ty, tw, th = ui.widget_rect(ui.canvas_widget(app.canvas))
+    cx = fx + app.press_x + ox - tx
+    cy = fy + app.press_y + oy - ty
+    d = app.drawing
+    x, y = viewport.to_page(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), vg.scene_px_to_vb_x(app.scene, cx), vg.scene_px_to_vb_y(app.scene, cy))
+    free = primary_held()
+    z, _dx, _dy = view(app)
+    carry.move(app.icon_held, d, x, y, cx >= 0.0 && cy >= 0.0 && cx < tw * 1.0 && cy < th * 1.0, settings.get(app.settings, "snap") && !free, settings.get(app.settings, "grid") && !free, grip(app) * SNAP_REACH / z)
+    vg.scene_refresh(app.scene)
+}
+icon_let_go(app: *App) {
+    app.icon_at = ""
+    carry.stop(app.icon_held)
+    vg.scene_refresh(app.scene)
 }
 
 // The same for a script (doc.set_icons). It is given what is here; what is not
@@ -2410,6 +2490,10 @@ main() {
     app.icon_first = 0
     app.icon_asked = map.map_new()
     app.icon_cache = paint.cache_new()
+    app.icon_at = ""
+    app.icon_held = carry.new()
+    app.icon_mx = 0.0
+    app.icon_my = 0.0
     app.icon_scene = null
     app.icon_canvas = 0
     app.icon_field = ui.NO_WIDGET
@@ -2710,7 +2794,12 @@ main() {
         // Escape in the field a label is written in, and in the table Up,
         // Down and Tab.
         ui.window_on_key(|k: string, m: int| {
-            if key_writing(app, k, m % 2 == 1) { ui.key_claim() }
+            if k == "Escape" && carry.on(app.icon_held) {
+                // The rest of that drag is nothing's.
+                icon_let_go(app)
+                ui.key_claim()
+            }
+            else if key_writing(app, k, m % 2 == 1) { ui.key_claim() }
         })
         ui.shortcut("Primary+Z") callback { perform(app, "undo") }
         ui.shortcut("Primary+Shift+Z") callback { perform(app, "redo") }

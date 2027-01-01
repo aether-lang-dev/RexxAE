@@ -1,0 +1,88 @@
+// Something carried to the page from outside it, an icon from its tab: what it
+// is, where it would land, and whether it would land at all. It lines up with
+// what is on the page as an object being moved does (snap.ae). Nothing here
+// knows about windows, or changes the drawing.
+import std.string
+import examples.vaector.doc
+import examples.vaector.snap
+
+exports(new, free, start, stop, on, name, over, place, guide, move, size)
+
+struct Carry {
+    name: string   // "" when nothing is carried
+    w: float       // how big what is drawn of it is, on the page
+    h: float
+    x: float       // where its middle is
+    y: float
+    over: bool     // whether it is over the page's canvas
+    snapper: ptr
+}
+
+new() -> ptr {
+    c = heap.new(Carry)
+    c.name = ""
+    c.w = 0.0
+    c.h = 0.0
+    c.x = 0.0
+    c.y = 0.0
+    c.over = false
+    c.snapper = snap.new()
+    return c
+}
+free(carry: ptr) {
+    snap.free((carry as *Carry).snapper)
+    heap.free(carry as *Carry)
+}
+
+start(carry: ptr, d: ptr, what: string, w: float, h: float) {
+    c = carry as *Carry
+    c.name = string.copy(what)
+    c.w = w
+    c.h = h
+    c.over = false
+    snap.gather(c.snapper, d, true)
+}
+stop(carry: ptr) {
+    c = carry as *Carry
+    c.name = ""
+    c.over = false
+    snap.forget(c.snapper)
+}
+on(carry: ptr) -> bool { return (carry as *Carry).name != "" }
+name(carry: ptr) -> string { return (carry as *Carry).name }
+over(carry: ptr) -> bool { return (carry as *Carry).over }
+// Where its middle is.
+place(carry: ptr) -> (float, float) {
+    c = carry as *Carry
+    return c.x, c.y
+}
+size(carry: ptr) -> (float, float) {
+    c = carry as *Carry
+    return c.w, c.h
+}
+guide(carry: ptr, down: bool) -> (float, float, float, float, bool) { return snap.guide((carry as *Carry).snapper, down) }
+
+held(v: float, most: float) -> float {
+    if v < 0.0 { return 0.0 }
+    if v > most { return most }
+    return v
+}
+
+// The pointer is at (x, y) of the page, over its canvas or not. Its middle
+// stays on the page. It lines up with objects and the grid as is said, within
+// `reach`.
+move(carry: ptr, d: ptr, x: float, y: float, over_: bool, objects: bool, grid: bool, reach: float) {
+    c = carry as *Carry
+    if c.name == "" { return }
+    c.over = over_
+    c.x = held(x, doc.page_w(d))
+    c.y = held(y, doc.page_h(d))
+    snap.set(c.snapper, objects, grid, reach)
+    if !over_ || !snap.on(c.snapper) {
+        snap.clear(c.snapper)
+        return
+    }
+    dx, dy = snap.box(c.snapper, c.x - c.w / 2.0, c.y - c.h / 2.0, c.w, c.h)
+    c.x = held(c.x + dx, doc.page_w(d))
+    c.y = held(c.y + dy, doc.page_h(d))
+}

@@ -21,7 +21,6 @@ import examples.vaector.letters
 import examples.vaector.markers
 import examples.vaector.geom
 import examples.vaector.handles
-import examples.vaector.runs
 import examples.vaector.snap
 import examples.vaector.svgout
 
@@ -183,13 +182,16 @@ head(node: ptr, d: ptr, s: ptr, v: *View, at_end: bool) {
 }
 
 // A line of text at (x, y) on the canvas, its baseline's start or, with
-// `middle`, its middle; turned by `angle` about (ax, ay). AeVG's text stays
-// upright whatever its transform, and its calls take no typeface, so turned,
-// or in any but the plain serif, it is the letters' outlines.
+// `middle`, its middle; turned by `angle` about (ax, ay). AeVG's call takes no
+// typeface, so in any but the plain serif it is the letters' outlines.
 lettering(node: ptr, x: float, y: float, size: float, middle: bool, text: string, type_: string, angle: float, ax: float, ay: float) -> ptr {
     anchor = ""
     if middle { anchor = "middle" }
-    if angle == 0.0 && type_ == "serif" { return vg.text_anchored(node, x, y, size, anchor, text) }
+    if type_ == "serif" {
+        plain = vg.text_anchored(node, x, y, size, anchor, text)
+        if angle != 0.0 { vg.transform(plain, "rotate(${angle} ${ax} ${ay})") }
+        return plain
+    }
     face = letters.face(type_)
     if face == null { return vg.text_anchored(node, x, y, size, anchor, text) }
     left = x
@@ -237,10 +239,6 @@ opened_text(cache: ptr, svg: string) -> ptr {
 // nothing; the object is still there, selected by its box and listed in
 // the Objects table.
 kept(node: ptr, s: ptr, v: *View, cache: ptr) {
-    if runs.is_text(doc.s_markup(s)) {
-        worded(node, s, v, cache)
-        return
-    }
     read = opened(cache, s)
     if read == null { return }
     left = doc.s_x(s) * v.zoom + v.dx
@@ -251,46 +249,6 @@ kept(node: ptr, s: ptr, v: *View, cache: ptr) {
     if doc.s_angle(s) != 0.0 { vg.transform(e, "rotate(${doc.s_angle(s)} ${left + wide / 2.0} ${top + high / 2.0})") }
     if doc.s_opacity(s) != 1.0 { vg.opacity(e, doc.s_opacity(s)) }
     mixed(e, s)
-}
-
-// An svg object that is one text of several looks, or along a path.
-worded(node: ptr, s: ptr, v: *View, cache: ptr) {
-    key = "runs|${doc.s_markup(s)}"
-    if map.map_has(cache, key) != 1 { map.map_put_raw(cache, key, runs.read(doc.s_markup(s))) }
-    all = map.map_get_raw(cache, key)
-    box = string.split(doc.s_view(s), " ")
-    vx, _a = geom.parse_num(string.string_array_get(box, 0))
-    vy, _b = geom.parse_num(string.string_array_get(box, 1))
-    vw, _c = geom.parse_num(string.string_array_get(box, 2))
-    vh, _e = geom.parse_num(string.string_array_get(box, 3))
-    string.string_array_free(box)
-    // Fitted in its box as a nested <svg> is: all of it, in the middle.
-    k = doc.s_w(s) / vw
-    if doc.s_h(s) / vh < k { k = doc.s_h(s) / vh }
-    left = doc.s_x(s) + (doc.s_w(s) - vw * k) / 2.0
-    top = doc.s_y(s) + (doc.s_h(s) - vh * k) / 2.0
-    v.cx = doc.s_x(s) + doc.s_w(s) / 2.0
-    v.cy = doc.s_y(s) + doc.s_h(s) / 2.0
-    v.angle = doc.s_angle(s)
-    for (i = 0; i < list.list_size(all); i++) {
-        r = list.list_get_raw(all, i) as *runs.Run
-        px, py = place(v, left + (r.x - vx) * k, top + (r.y - vy) * k)
-        size = r.size * k * v.zoom
-        t = lettering(node, px, py, size, false, r.words, r.type_, r.angle + v.angle, px, py)
-        vg.fill(t, faded(r.fill, r.much))
-        if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
-        mixed(t, s)
-        off = 0.0
-        if r.under == "underline" { off = size * 0.12 }
-        if r.under == "overline" { off = 0.0 - size * 0.9 }
-        if r.under == "line-through" { off = 0.0 - size * 0.28 }
-        if off != 0.0 {
-            ax, ay = geom.rot(px, py + off, px, py, r.angle + v.angle)
-            bx, by = geom.rot(px + r.wide * k * v.zoom, py + off, px, py, r.angle + v.angle)
-            u = vg.path(node, "M ${ax} ${ay} L ${bx} ${by}")
-            vg.stroke(u, faded(r.fill, r.much), size * 0.06)
-        }
-    }
 }
 
 // How round a box's corners are, down: as across, unless it says.

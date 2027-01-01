@@ -52,7 +52,7 @@ its picture doubles: `vscode-original` takes 19 ms at 72 pixels and 9 s at 800.
 | A grey line across the canvas with a menu bar | Vaector's own: the page's edge was half off the page. Drawn inside it now. |
 | No check mark on a setting's menu item | aether-ui had `menu_item_set_checked`; Vaector now calls it. |
 | aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |
-| AeVG: text upright under a rotation; no scene as SVG; a `<tspan>`'s look, `<textPath>` and markers not painted; a parser that lost the order of mixed words; an arc's flags run together; two strings lost a style rule; masks over groups | aether-ui 181f7a7 (ae2d 9281d16), which Vaector needs. `runs.ae`, `geom.arcs_apart` and the reading of raw text are gone from Vaector, with 777 logos drawn the same beside Chromium. |
+| AeVG: text upright under a rotation; no scene as SVG; a `<tspan>`'s look, `<textPath>` and markers not painted; a parser that lost the order of mixed words; an arc's flags run together; two strings lost a style rule; masks over groups | aether-ui 181f7a7 (ae2d 9281d16), which Vaector needs. `runs.ae`, `geom.arcs_apart` and the reading of raw text are gone from Vaector, with no change in 477 logos drawn beside Chromium. |
 
 The full text of the aether-ui issues and replies is
 [archived](archive/2026-12-26-aether-ui-issues.md), with aether-ui's own

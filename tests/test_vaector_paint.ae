@@ -436,6 +436,16 @@ main() {
             spec.assert_str_eq(seen(painted(d, 1.0, 0.0, 0.0, false), 345, 130), "0 255 0", "cyan times yellow")
             doc.free(d)
         }
+        spec.it("a round corner is a quarter of a circle") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 100 100")
+            command.run(d, "set 1 fill red")
+            command.run(d, "set 1 stroke none")
+            command.run(d, "set 1 rx 50")
+            // All corner, so a circle about (150, 150): 48 and 52 from there.
+            spec.assert_str_eq("${seen(painted(d, 1.0, 0.0, 0.0, false), 116, 116)} | ${seen(painted(d, 1.0, 0.0, 0.0, false), 113, 113)}", "255 0 0 | 251 251 248", "inside it, and outside")
+            doc.free(d)
+        }
         spec.it("what is kept whole mixes with the page under it, and not with nothing") callback {
             d = doc.new()
             svgin.load(d, "<svg width='640' height='420'><linearGradient id='g'><stop stop-color='#ffff00'/></linearGradient><rect x='100' y='100' width='60' height='60' fill='#00ffff'/><rect x='130' y='100' width='60' height='60' fill='url(#g)' style='mix-blend-mode:multiply'/></svg>")

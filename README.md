@@ -488,9 +488,9 @@ prebuilt runtime. On 0.1055.0, `make test`,
 `make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
 where 0.1034.0 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 309 specs (82 for the drawing
+**Examples.** `make remote-test` runs Vaector's 310 specs (82 for the drawing
 and its commands, 45 for the pointer, 29 for pictures, settings, the view,
-properties and the Objects table's rows, 52 for SVG, 28 for the painted
+properties and the Objects table's rows, 52 for SVG, 29 for the painted
 pixels, 11 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes, 7 for ways round, 5 for a script

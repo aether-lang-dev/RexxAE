@@ -8,13 +8,20 @@
 // (x * zoom + dx, y * zoom + dy). Turned objects are painted as paths with
 // their points already turned, so nothing here leans on a transform.
 import std.floatarr
+import std.intarr
+import std.math
+import std.list
 import std.map
 import std.string
 import vg
+import vg.grammar.utils
+import examples.vaector.detail
 import examples.vaector.doc
 import examples.vaector.letters
+import examples.vaector.markers
 import examples.vaector.geom
 import examples.vaector.handles
+import examples.vaector.runs
 import examples.vaector.snap
 import examples.vaector.svgout
 
@@ -30,6 +37,8 @@ struct View {
     cx: float      // what the object being painted turns about, on the page
     cy: float
     angle: float
+    cache: ptr     // pictures opened already (cache_new); null for none
+    defs: string   // the definitions a file came with
     grip: float    // how big handles are drawn, in canvas pixels
 }
 
@@ -61,6 +70,7 @@ zoomed(pattern: string, zoom: float) -> string {
 // Fill and stroke a path as the object `s` is painted.
 ink(node: ptr, s: ptr, v: *View, d: string) {
     p = vg.path(node, d)
+    much = part(s, "fill-opacity")
     x0, y0, x1, y1, to = doc.gradient_line(s)
     if doc.s_fill(s) == "none" { vg.fill(p, "none") }
     else if to != "" {
@@ -68,15 +78,38 @@ ink(node: ptr, s: ptr, v: *View, d: string) {
         // the same each time it is painted, so it replaces the one before.
         ax, ay = place(v, x0, y0)
         bx, by = place(v, x1, y1)
-        vg.defs(node, svgout.gradient("vaector-fill-${doc.s_id(s)}", ax, ay, bx, by, doc.s_fill(s), to))
+        vg.defs(node, svgout.gradient("vaector-fill-${doc.s_id(s)}", ax, ay, bx, by, faded(doc.s_fill(s), much), faded(to, much)))
         vg.fill(p, "url(#vaector-fill-${doc.s_id(s)})")
     }
-    else { vg.fill(p, doc.s_fill(s)) }
+    else { vg.fill(p, faded(doc.s_fill(s), much)) }
     if doc.s_stroke(s) != "none" && doc.s_width(s) > 0.0 {
-        vg.stroke(p, doc.s_stroke(s), doc.s_width(s) * v.zoom)
-        if doc.s_dash(s) != "" { vg.dash(p, zoomed(doc.s_dash(s), v.zoom)) }
+        vg.stroke(p, faded(doc.s_stroke(s), part(s, "stroke-opacity")), doc.s_width(s) * v.zoom)
+        if doc.s_dash(s) != "" {
+            vg.dash(p, zoomed(doc.s_dash(s), v.zoom))
+            by, some = geom.parse_num(doc.detail_of(s, "stroke-dashoffset"))
+            if some { vg.dash_offset(p, by * v.zoom) }
+        }
     }
     if doc.s_opacity(s) != 1.0 { vg.opacity(p, doc.s_opacity(s)) }
+    if doc.detail_of(s, "stroke-linecap") != "" { vg.linecap(p, doc.detail_of(s, "stroke-linecap")) }
+    if doc.detail_of(s, "stroke-linejoin") != "" { vg.linejoin(p, doc.detail_of(s, "stroke-linejoin")) }
+    if doc.detail_of(s, "fill-rule") != "" { vg.fill_rule(p, doc.detail_of(s, "fill-rule")) }
+    mixed(p, s)
+}
+// How an object mixes with what is under it.
+mixed(node: ptr, s: ptr) {
+    how = doc.detail_of(s, "mix-blend-mode")
+    if how != "" && how != "normal" { vg.blend(node, how) }
+}
+// A detail that is a part of 1, which it is when it is not said.
+part(s: ptr, name: string) -> float {
+    v, some = geom.parse_num(doc.detail_of(s, name))
+    if !some { return 1.0 }
+    return v
+}
+faded(colour: string, much: float) -> string {
+    if much >= 1.0 || colour == "none" { return string.copy(colour) }
+    return utils.apply_opacity_to_color(colour, much)
 }
 
 // A closed or open run of straight lines through `pts`.
@@ -93,13 +126,15 @@ through(v: *View, pts: ptr, closed: bool) -> string {
 }
 
 // A rectangle, its corners rounded by r.
-box_path(v: *View, x: float, y: float, w: float, h: float, r: float) -> string {
-    if r <= 0.0 {
+box_path(v: *View, x: float, y: float, w: float, h: float, r: float) -> string { return box_round(v, x, y, w, h, r, r) }
+// Its corners as round as rx across and ry down.
+box_round(v: *View, x: float, y: float, w: float, h: float, rx: float, ry: float) -> string {
+    if rx <= 0.0 || ry <= 0.0 {
         return "M ${at(v, x, y)} L ${at(v, x + w, y)} L ${at(v, x + w, y + h)} L ${at(v, x, y + h)} Z"
     }
-    if r > w / 2.0 { r = w / 2.0 }
-    if r > h / 2.0 { r = h / 2.0 }
-    return "M ${at(v, x + r, y)} L ${at(v, x + w - r, y)} Q ${at(v, x + w, y)} ${at(v, x + w, y + r)} L ${at(v, x + w, y + h - r)} Q ${at(v, x + w, y + h)} ${at(v, x + w - r, y + h)} L ${at(v, x + r, y + h)} Q ${at(v, x, y + h)} ${at(v, x, y + h - r)} L ${at(v, x, y + r)} Q ${at(v, x, y)} ${at(v, x + r, y)} Z"
+    if rx > w / 2.0 { rx = w / 2.0 }
+    if ry > h / 2.0 { ry = h / 2.0 }
+    return "M ${at(v, x + rx, y)} L ${at(v, x + w - rx, y)} Q ${at(v, x + w, y)} ${at(v, x + w, y + ry)} L ${at(v, x + w, y + h - ry)} Q ${at(v, x + w, y + h)} ${at(v, x + w - rx, y + h)} L ${at(v, x + rx, y + h)} Q ${at(v, x, y + h)} ${at(v, x, y + h - ry)} L ${at(v, x, y + ry)} Q ${at(v, x, y)} ${at(v, x + rx, y)} Z"
 }
 
 // An ellipse in the box x, y, w, h: four curves.
@@ -188,10 +223,12 @@ cache_new() -> ptr { return map.map_new() }
 
 // An svg object's markup as AeVG's loader has it, null when it has no size.
 opened(cache: ptr, s: ptr) -> ptr {
-    key = "${doc.s_view(s)}|${doc.s_markup(s)}"
-    if map.map_has(cache, key) == 1 { return map.map_get_raw(cache, key) }
-    read = vg.icon_open("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"${doc.s_view(s)}\">${doc.s_markup(s)}</svg>")
-    if read != null { map.map_put_raw(cache, key, read) }
+    return opened_text(cache, "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"${doc.s_view(s)}\">${doc.s_markup(s)}</svg>")
+}
+opened_text(cache: ptr, svg: string) -> ptr {
+    if map.map_has(cache, svg) == 1 { return map.map_get_raw(cache, svg) }
+    read = vg.icon_open(svg)
+    if read != null { map.map_put_raw(cache, svg, read) }
     return read
 }
 
@@ -200,6 +237,10 @@ opened(cache: ptr, s: ptr) -> ptr {
 // nothing; the object is still there, selected by its box and listed in
 // the Objects table.
 kept(node: ptr, s: ptr, v: *View, cache: ptr) {
+    if runs.is_text(doc.s_markup(s)) {
+        worded(node, s, v, cache)
+        return
+    }
     read = opened(cache, s)
     if read == null { return }
     left = doc.s_x(s) * v.zoom + v.dx
@@ -209,6 +250,136 @@ kept(node: ptr, s: ptr, v: *View, cache: ptr) {
     e = vg.icon(node, read, left, top, wide, high)
     if doc.s_angle(s) != 0.0 { vg.transform(e, "rotate(${doc.s_angle(s)} ${left + wide / 2.0} ${top + high / 2.0})") }
     if doc.s_opacity(s) != 1.0 { vg.opacity(e, doc.s_opacity(s)) }
+    mixed(e, s)
+}
+
+// An svg object that is one text of several looks, or along a path.
+worded(node: ptr, s: ptr, v: *View, cache: ptr) {
+    key = "runs|${doc.s_markup(s)}"
+    if map.map_has(cache, key) != 1 { map.map_put_raw(cache, key, runs.read(doc.s_markup(s))) }
+    all = map.map_get_raw(cache, key)
+    box = string.split(doc.s_view(s), " ")
+    vx, _a = geom.parse_num(string.string_array_get(box, 0))
+    vy, _b = geom.parse_num(string.string_array_get(box, 1))
+    vw, _c = geom.parse_num(string.string_array_get(box, 2))
+    vh, _e = geom.parse_num(string.string_array_get(box, 3))
+    string.string_array_free(box)
+    // Fitted in its box as a nested <svg> is: all of it, in the middle.
+    k = doc.s_w(s) / vw
+    if doc.s_h(s) / vh < k { k = doc.s_h(s) / vh }
+    left = doc.s_x(s) + (doc.s_w(s) - vw * k) / 2.0
+    top = doc.s_y(s) + (doc.s_h(s) - vh * k) / 2.0
+    v.cx = doc.s_x(s) + doc.s_w(s) / 2.0
+    v.cy = doc.s_y(s) + doc.s_h(s) / 2.0
+    v.angle = doc.s_angle(s)
+    for (i = 0; i < list.list_size(all); i++) {
+        r = list.list_get_raw(all, i) as *runs.Run
+        px, py = place(v, left + (r.x - vx) * k, top + (r.y - vy) * k)
+        size = r.size * k * v.zoom
+        t = lettering(node, px, py, size, false, r.words, r.type_, r.angle + v.angle, px, py)
+        vg.fill(t, faded(r.fill, r.much))
+        if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
+        mixed(t, s)
+        off = 0.0
+        if r.under == "underline" { off = size * 0.12 }
+        if r.under == "overline" { off = 0.0 - size * 0.9 }
+        if r.under == "line-through" { off = 0.0 - size * 0.28 }
+        if off != 0.0 {
+            ax, ay = geom.rot(px, py + off, px, py, r.angle + v.angle)
+            bx, by = geom.rot(px + r.wide * k * v.zoom, py + off, px, py, r.angle + v.angle)
+            u = vg.path(node, "M ${ax} ${ay} L ${bx} ${by}")
+            vg.stroke(u, faded(r.fill, r.much), size * 0.06)
+        }
+    }
+}
+
+// How round a box's corners are, down: as across, unless it says.
+tall(s: ptr) -> float {
+    v, some = geom.parse_num(doc.detail_of(s, "ry"))
+    if some { return v }
+    return doc.s_rx(s)
+}
+
+// A text's colour, on its letters or the line under them.
+wash(t: ptr, s: ptr) {
+    vg.fill(t, faded(doc.s_fill(s), part(s, "fill-opacity")))
+    if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
+    mixed(t, s)
+}
+
+// A text whose letters are set apart, or that has a line under, over or
+// through it: letter by letter, as AeVG sets words only one way.
+spread(node: ptr, s: ptr, v: *View) {
+    between, _a = geom.parse_num(doc.detail_of(s, "letter-spacing"))
+    gaps, _b = geom.parse_num(doc.detail_of(s, "word-spacing"))
+    line = doc.detail_of(s, "text-decoration")
+    size = doc.s_font(s)
+    type_ = doc.type_of(s)
+    text = doc.s_text(s)
+    ax = v.cx * v.zoom + v.dx
+    ay = v.cy * v.zoom + v.dy
+    base = doc.s_y(s) + size
+    if between == 0.0 && gaps == 0.0 {
+        wash(lettering(node, doc.s_x(s) * v.zoom + v.dx, base * v.zoom + v.dy, size * v.zoom, false, text, type_, v.angle, ax, ay), s)
+    } else {
+        x = doc.s_x(s)
+        i = 0
+        while i < string.length(text) {
+            n = 1
+            while i + n < string.length(text) && string.char_at(text, i + n) >= 128 && string.char_at(text, i + n) < 192 { n = n + 1 }
+            one = string.substring(text, i, i + n)
+            if one == " " { x = x + gaps }
+            else { wash(lettering(node, x * v.zoom + v.dx, base * v.zoom + v.dy, size * v.zoom, false, one, type_, v.angle, ax, ay), s) }
+            // As far on as it takes what is set so far, which has the
+            // letters' own closeness in it.
+            x = x + letters.width(string.substring(text, 0, i + n), size, type_) - letters.width(string.substring(text, 0, i), size, type_) + between
+            i = i + n
+        }
+    }
+    y = 0.0
+    if line == "underline" { y = base + size * 0.12 }
+    if line == "overline" { y = base - size * 0.9 }
+    if line == "line-through" { y = base - size * 0.28 }
+    if y != 0.0 {
+        under = vg.path(node, "M ${at(v, doc.s_x(s), y)} L ${at(v, doc.s_x(s) + doc.s_w(s), y)}")
+        vg.fill(under, "none")
+        vg.stroke(under, faded(doc.s_fill(s), part(s, "fill-opacity")), size * 0.06 * v.zoom)
+        if doc.s_opacity(s) != 1.0 { vg.opacity(under, doc.s_opacity(s)) }
+    }
+}
+
+// The marks another program gave a line's ends.
+ends(node: ptr, s: ptr, v: *View, pts: ptr) {
+    n = floatarr.floatarr_size(pts) / 2
+    if n < 2 || v.cache == null { return }
+    a = markers.url_id(doc.detail_of(s, "marker-start"))
+    if a != "" { mark_at(node, s, v, a, true, floatarr.floatarr_get_raw(pts, 2), floatarr.floatarr_get_raw(pts, 3), floatarr.floatarr_get_raw(pts, 0), floatarr.floatarr_get_raw(pts, 1)) }
+    b = markers.url_id(doc.detail_of(s, "marker-end"))
+    if b != "" { mark_at(node, s, v, b, false, floatarr.floatarr_get_raw(pts, n * 2 - 4), floatarr.floatarr_get_raw(pts, n * 2 - 3), floatarr.floatarr_get_raw(pts, n * 2 - 2), floatarr.floatarr_get_raw(pts, n * 2 - 1)) }
+}
+// The marker `id` on (x, y), the line coming from (fx, fy).
+mark_at(node: ptr, s: ptr, v: *View, id: string, start: bool, fx: float, fy: float, x: float, y: float) {
+    // Found once for a drawing's definitions, as the pictures are.
+    key = "marker|${id}|${v.defs}"
+    if map.map_has(v.cache, key) != 1 { map.map_put_raw(v.cache, key, markers.find(v.defs, id)) }
+    m = map.map_get_raw(v.cache, key) as *markers.Marker
+    if m == null { return }
+    read = opened_text(v.cache, m.svg)
+    if read != null {
+        px, py = place(v, x, y)
+        qx, qy = place(v, fx, fy)
+        k = v.zoom
+        if m.by_width { k = k * doc.s_width(s) }
+        lies = m.angle
+        if m.turns {
+            lies = math.math_atan2(py - qy, px - qx) * 180.0 / 3.14159265358979
+            // Along the line, which at its start runs away from there.
+            if start && !m.about { lies = lies + 180.0 }
+        }
+        e = vg.icon(node, read, px - m.x * m.w * k, py - m.y * m.h * k, m.w * k, m.h * k)
+        if lies != 0.0 { vg.transform(e, "rotate(${lies} ${px} ${py})") }
+        if doc.s_opacity(s) != 1.0 { vg.opacity(e, doc.s_opacity(s)) }
+    }
 }
 
 // One object that is not a group or an svg object.
@@ -229,6 +400,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
             ink(node, s, v, through(v, r, false))
             head(node, d, s, v, false)
             head(node, d, s, v, true)
+            ends(node, s, v, r)
             if doc.s_text(s) != "" {
                 lx, ly = doc.label_at(d, s)
                 words(node, v, lx, ly, doc.s_font(s), doc.label_lines(s), doc.type_of(s), doc.label_ink(s))
@@ -238,13 +410,16 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
         return
     }
     if kind == "text" {
+        if doc.detail_of(s, "letter-spacing") != "" || doc.detail_of(s, "word-spacing") != "" || doc.detail_of(s, "text-decoration") != "" {
+            spread(node, s, v)
+            return
+        }
         // The box's left edge, the baseline one font size down.
         t = lettering(node, x * v.zoom + v.dx, (y + doc.s_font(s)) * v.zoom + v.dy, doc.s_font(s) * v.zoom, false, doc.s_text(s), doc.type_of(s), v.angle, v.cx * v.zoom + v.dx, v.cy * v.zoom + v.dy)
-        vg.fill(t, doc.s_fill(s))
-        if doc.s_opacity(s) != 1.0 { vg.opacity(t, doc.s_opacity(s)) }
+        wash(t, s)
         return
     }
-    if kind == "square" || kind == "rect" { ink(node, s, v, box_path(v, x, y, w, h, doc.s_rx(s))) }
+    if kind == "square" || kind == "rect" { ink(node, s, v, box_round(v, x, y, w, h, doc.s_rx(s), tall(s))) }
     else if kind == "circle" || kind == "ellipse" { ink(node, s, v, round_path(v, x, y, w, h)) }
     else if kind == "triangle" || kind == "diamond" {
         o = doc.outline(s)
@@ -258,6 +433,7 @@ object(node: ptr, d: ptr, s: ptr, v: *View) {
         head(node, d, s, v, false)
         head(node, d, s, v, true)
     }
+    if doc.s_pts(s) != null { ends(node, s, v, doc.s_pts(s)) }
     if doc.is_box(kind) && doc.s_text(s) != "" { words(node, v, v.cx, v.cy, doc.s_font(s), doc.label_lines(s), doc.type_of(s), doc.label_ink(s)) }
 }
 
@@ -270,6 +446,8 @@ view(zoom: float, dx: float, dy: float) -> *View {
     v.cy = 0.0
     v.angle = 0.0
     v.grip = HANDLE
+    v.cache = null
+    v.defs = ""
     return v
 }
 
@@ -321,13 +499,41 @@ picture(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, grid: 
 // The objects alone, with no page behind them: those `wanted(object)` says.
 objects(node: ptr, d: ptr, zoom: float, dx: float, dy: float, cache: ptr, wanted: fn) {
     v = view(zoom, dx, dy)
+    v.cache = cache
+    v.defs = doc.page_defs(d)
+    // The groups an object is in, innermost last, each with what its members
+    // are painted on: a layer of its own where the group is see-through or
+    // mixes with what is under it, all of it together.
+    open = intarr.intarr_new_raw(doc.count(d) + 1)
+    layers = list.list_new()
+    list.list_add(layers, node)
+    depth = 0
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
+        while depth > 0 && intarr.intarr_get_raw(open, depth - 1) != doc.s_parent(s) {
+            depth = depth - 1
+            list.list_remove(layers, depth + 1)
+        }
+        on = list.list_get_raw(layers, depth)
+        if doc.s_kind(s) == "group" {
+            how = doc.detail_of(s, "mix-blend-mode")
+            if doc.s_opacity(s) != 1.0 || (how != "" && how != "normal") {
+                on = vg.g(on)
+                if doc.s_opacity(s) != 1.0 { vg.opacity(on, doc.s_opacity(s)) }
+                mixed(on, s)
+            }
+            list.list_add(layers, on)
+            intarr.intarr_set_raw(open, depth, doc.s_id(s))
+            depth = depth + 1
+            continue
+        }
         bool this = call(wanted, s)
         if this { this = doc.shows(d, s) }
-        if this && doc.s_kind(s) == "svg" { kept(node, s, v, cache) }
-        else if this && doc.s_kind(s) != "group" { object(node, d, s, v) }
+        if this && doc.s_kind(s) == "svg" { kept(on, s, v, cache) }
+        else if this { object(on, d, s, v) }
     }
+    list.list_free(layers)
+    intarr.intarr_free(open)
     heap.free(v)
 }
 
@@ -433,6 +639,11 @@ tags(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
         if !doc.shows(d, s) { continue }
+        // In a group that is small here, an icon say, they would hide it.
+        if doc.s_parent(s) != 0 {
+            _gx, _gy, gw, gh = doc.bounds(d, doc.top_of(d, doc.s_id(s)))
+            if gw * zoom < 110.0 && gh * zoom < 110.0 { continue }
+        }
         x, y, _w, _h = doc.bounds(d, doc.s_id(s))
         label = string.from_int(doc.s_id(s))
         wide = 6.0 * string.length(label) + 6.0

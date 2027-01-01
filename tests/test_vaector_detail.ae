@@ -1,0 +1,112 @@
+// What SVG says of an object beside its properties (examples/vaector/detail.ae):
+// the store, its names and what they take. No aether-ui and no display.
+import std.spec
+import std.string
+import examples.vaector.detail
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.svgout
+
+said(d: ptr, text: string) -> string {
+    rc, result, error = command.run(d, text)
+    return "${rc}|${result}|${error}"
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "a store of details") {
+        spec.it("keeps names in order, one of each, however they are put") callback {
+            a = detail.put(detail.put(detail.put("", "stroke-linecap", "round"), "class", "warm"), "href", "#x")
+            b = detail.put(detail.put(detail.put("", "href", "#x"), "stroke-linecap", "butt"), "class", "warm")
+            spec.assert_str_eq(detail.names(a), "class href stroke-linecap", "in name order")
+            spec.assert_str_eq(detail.put(b, "stroke-linecap", "round"), a, "the same text, whatever the order")
+            v, some = detail.take(a, "href")
+            _w, none_ = detail.take(a, "ref")
+            spec.assert_str_eq("${v} ${some} ${none_}", "#x true false", "one by its whole name")
+            spec.assert_str_eq(detail.names(detail.drop(a, "href")), "class stroke-linecap", "and taken away")
+            spec.assert_eq(detail.count(detail.put("", "class", "a\n\tb")), 1, "a value on several lines is one value")
+        }
+        spec.it("tells a style's own names from attributes, and what is seen from what is not") callback {
+            a = detail.put(detail.put("", "mix-blend-mode", "multiply"), "class", "warm")
+            spec.assert_str_eq("${detail.names(a)}|${detail.name_at(a, 1)}", "class mix-blend-mode|~mix-blend-mode", "marked, and asked for without the mark")
+            spec.assert_str_eq("${detail.names(detail.only(a))}|${detail.names(detail.without(a))}", "mix-blend-mode|class", "a look, and the rest")
+            spec.assert_true(detail.unseen("vector-effect") && !detail.unseen("stroke-linecap") && !detail.unseen("class"), "what is not painted")
+            spec.assert_true(detail.known("fill-rule") && detail.known("aria-label") && detail.known("data-x-rate") && !detail.known("colour") && !detail.known("data-kind"), "what a script may set")
+        }
+        spec.it("says what a value should be") callback {
+            spec.assert_str_eq(detail.refused("stroke-linecap", "pointy"), "stroke-linecap takes butt, round, square", "one of a few")
+            spec.assert_str_eq("${detail.refused("fill-opacity", "2")}|${detail.refused("letter-spacing", "wide")}|${detail.refused("href", "JavaScript:alert(1)")}", "fill-opacity takes a number from 0 to 1|letter-spacing takes a number|href takes no script", "a number, and no script")
+            spec.assert_str_eq("${detail.refused("fill-opacity", "0.5")}${detail.refused("class", "a b")}", "", "and nothing when it will do")
+        }
+        spec.it("knows whole elements from pieces") callback {
+            spec.assert_true(detail.whole("<title>A &amp; b</title><desc/>") && detail.whole("<g><a x='1'/></g>"), "whole")
+            spec.assert_false(detail.whole("<title>A") || detail.whole("</g>") || detail.whole("words") || detail.whole("<a></b>") || detail.whole("<g/></g>") || detail.whole("") || detail.whole("<script>x</script>") || detail.whole("<!-- x -->"), "not")
+        }
+    }
+    spec.describe(fw, "a script and SVG's own names") {
+        spec.it("sets, reads, lists and takes away") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            spec.assert_str_eq("${said(d, "set 1 stroke-linejoin round")} ${said(d, "set 1 class warm sun")} ${said(d, "get 1 class")} ${said(d, "get 1 stroke-linecap")}", "0|| 0|| 0|warm sun| 0||", "one not said is empty")
+            spec.assert_str_eq(said(d, "get 1 details"), "0|class stroke-linejoin|", "all it has")
+            spec.assert_true(string.contains(doc.shape_json(d, 1), ",\"details\":\"class stroke-linejoin\"") == 1, "SHAPES() says which")
+            spec.assert_str_eq("${said(d, "set 1 class")} ${said(d, "get 1 details")}", "0|| 0|stroke-linejoin|", "with nothing after, taken away")
+            spec.assert_str_eq("${said(d, "set 1 stroke-linejoin sharp")} ${said(d, "undo")} ${said(d, "get 1 details")}", "8||stroke-linejoin takes miter, round, bevel 0|| 0|class stroke-linejoin|", "refused, and undone as anything is")
+            spec.assert_str_eq("${said(d, "set 1 inside <title>Hello</title>")} ${said(d, "get 1 inside")} ${said(d, "set 1 inside Hello")}", "0|| 0|<title>Hello</title>| 8||inside takes whole SVG elements that draw nothing, such as <title>Words</title>", "what it holds")
+            doc.free(d)
+        }
+        spec.it("are written as SVG has them, a link round its object") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "set 1 fill-opacity 0.5")
+            said(d, "set 1 mix-blend-mode multiply")
+            said(d, "set 1 href https://example.com/?a=1&b=2")
+            said(d, "set 1 inside <title>Hello</title>")
+            svg = svgout.text(d)
+            spec.assert_true(string.contains(svg, " fill-opacity=\"0.5\" style=\"mix-blend-mode:multiply\" ") == 1, "an attribute, and a style")
+            spec.assert_true(string.contains(svg, "<a data-part-of=\"shape-1\" href=\"https://example.com/?a=1&amp;b=2\">") == 1 && string.contains(svg, "><title>Hello</title></rect>\n  </a>") == 1, "the link and the title")
+            doc.free(d)
+        }
+        spec.it("given to a group reach what is in it, and are copied with a look") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add text 200 100 Words")
+            said(d, "group 1 2")
+            said(d, "set 3 stroke-linejoin bevel")
+            said(d, "set 3 letter-spacing 3")
+            said(d, "set 3 class pair")
+            spec.assert_str_eq("${said(d, "get 1 details")} ${said(d, "get 2 details")} ${said(d, "get 3 details")}", "0|stroke-linejoin| 0|letter-spacing stroke-linejoin| 0|class|", "words' own to words, and a class to the group")
+            said(d, "add rect 100 200 80 40")
+            said(d, "set 4 class mine")
+            said(d, "set 4 fill-rule evenodd")
+            said(d, "like 1 4")
+            spec.assert_str_eq(said(d, "get 4 details"), "0|class stroke-linejoin|", "like gives the look, takes the one there was, and leaves the rest")
+            wide = string.copy(said(d, "get 2 w"))
+            said(d, "set 2 letter-spacing")
+            spec.assert_true(said(d, "get 2 w") != wide, "a text is as wide as it is spaced")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "a group's line, and a notice") {
+        spec.it("a width set on a group is each one's in it") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add line 10 10 50 50")
+            said(d, "group 1 2")
+            spec.assert_str_eq("${said(d, "set 3 width 5")} ${said(d, "get 1 width")} ${said(d, "get 2 width")}", "0|| 0|5| 0|5|", "both")
+            doc.free(d)
+        }
+        spec.it("a licence's notice goes where its icon is pasted, once") callback {
+            d = doc.new()
+            from = doc.new()
+            said(from, "add rect 100 100 80 40")
+            doc.keep_page(from, "", "<title>Mine</title><metadata id=\"licence-x\">Free</metadata>", "")
+            doc.absorb(d, from, 0.0, 0.0)
+            doc.absorb(d, from, 9.0, 9.0)
+            spec.assert_str_eq(doc.page_head(d), "<metadata id=\"licence-x\">Free</metadata>", "and not what else its page said")
+            doc.free(from)
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

@@ -67,11 +67,12 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 - [ ] A path's points added and taken away; today they are only moved.
 - [ ] Faces by name; there are three families. Words of more than one face in
   one object.
-- [ ] Stroke caps and joins, and fill rules. Dropped, without a note, from
-  shapes read as editable.
-- [ ] `<style>` sheets applied to editable shapes, not only inside objects
-  kept whole.
-- [ ] Text on a path (left out on opening, and said).
+- [ ] Kept from an SVG and not painted: miter limits, `vector-effect`,
+  `paint-order`, `marker-mid`, a marker in its line's colour, stretched and
+  vertical words, a `<foreignObject>`, motion. Comments are not kept.
+- [ ] Style rules but for a tag, a class or an id: counted, and not applied.
+- [ ] Words of several looks written over: they are kept whole. A group that is
+  clipped keeps the words in it, and may put a `<tspan>`'s after its text's.
 - [ ] Connectors to a turned object's outline, not its box.
 - [ ] Connectors that keep off each other: two that take the same way lie one
   over the other, and must be parted by their sides.
@@ -110,6 +111,10 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 - [ ] An Edit menu on macOS, so Command-C reaches the Script and Trace
   tabs (aether-ui gives the application none).
 
+- [ ] Icons: a word with a letter wrong finds nothing; no choosing size or
+  colour before one is placed; pressed and not dragged to its place; the cells
+  are not reached by keyboard. Behind a proxy none are fetched.
+
 ## Files
 
 - [ ] Export as PDF. SVG and PNG only.
@@ -135,6 +140,8 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
 
 ## Closed
 
+- [x] Icons and logos from Lucide, Feather, css.gg, Devicon, Simple Icons and Super Tiny Icons, found by a word and placed with their credit, in the window and by a script
+- [x] What SVG says that Vaector has no property for: kept, painted where it can be, and a script's to read and set
 - [x] Started by its name from PATH, it finds the scripts beside it
 - [x] A script run on every change, kept out of the drawing: two samples, a tree kept tidy and a total kept
 - [x] Objects locked, hidden and flipped, with an eye and a padlock in the Objects table

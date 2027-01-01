@@ -50,10 +50,15 @@ case "$(uname -s)" in
     *) SETTINGS="$HOME/.local/share/Vaector/settings.txt" ;;
 esac
 export AETHER_UI_TEST_PORT="$PORT"
+# The sites icons come from, stood in for.
+ICONS_LOG="$WORK/icons.log"; : > "$ICONS_LOG"; export ICONS_LOG
+python3 "$HERE/tools/icons_stand_in.py" "$ICONS_LOG" > "$WORK/icons.port" & ICONS_PID=$!
+while [ ! -s "$WORK/icons.port" ]; do sleep 0.1; done
+VAECTOR_ICONS_AT="http://127.0.0.1:$(cat "$WORK/icons.port")"; export VAECTOR_ICONS_AT
 APP_PID=""
 # xvfb-run is what $! names; Vaector is its child, found by this run's port name.
 stop() { pkill -f "port:rexxae-window-test-$$" 2>/dev/null; [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null; [ -n "$APP_PID" ] && wait "$APP_PID" 2>/dev/null; }
-trap 'stop; rm -rf "$WORK"' EXIT
+trap 'stop; kill "$ICONS_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 start() { on_display "$(basename "$APP")" --port:"rexxae-window-test-$$" --auth:vaector "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
 
 # What each part below uses to drive the window. A command (menus.ae names
@@ -329,7 +334,7 @@ def switch(label):
     return [w for w in widgets() if w["type"] == "toggle" and w["text"] == label][0]
 check("Settings opens an overlay with a switch for each setting and the three styles",
       ([w["text"] for w in widgets() if w["type"] == "toggle" and w["shown"]], [b for b in buttons() if "Menu bar" in b or "Popup menus" in b or "Buttons" in b]),
-      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
+      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch", "Scripts may fetch icons"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
 post("/widget/%d/toggle" % switch("Draw shapes from their centre")["id"])
 check("a switch turns its setting over and keeps it", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
@@ -500,8 +505,8 @@ click(300, 300)
 # The properties overlay.
 do("properties")
 check("the properties overlay shows the selected object's rows, editable ones in fields",
-      (field("Id (name)") is not None, field("Centre X") is not None, field("Kind") is None, "Close properties" in buttons()), (True, True, True, True))
-type_in("Id (name)", "sun")
+      (field("Id") is not None, field("Centre X") is not None, field("Kind") is None, "Close properties" in buttons()), (True, True, True, True))
+type_in("Id", "sun")
 check("a name typed there is the object's id in the file", '<ellipse id="sun" data-kind="circle"' in file(), True)
 type_in("Centre X", "500")
 type_in("Label", "Sol")
@@ -572,7 +577,7 @@ edit("Fill"); shot("aid-colour")
 check("a colour offers the strip's", (aid(), len([b for b in buttons() if b == ""])), (["None"], 8))
 press("None")
 check("and takes one", field("Fill")["text"], "none")
-edit("Id (name)")
+edit("Id")
 check("a name has none", aid(), [])
 for _ in range(6): do("undo")
 # Several objects at once.
@@ -582,7 +587,7 @@ click(float(sun[0]), float(sun[1]), mods=1)
 def said_title():
     return [w["text"] for w in widgets() if w["type"] == "text" and w["text"].startswith("Properties of")]
 check("with a second object selected the overlay is for both, with the rows they share",
-      (said_title(), field("Id (name)"), field("Corner radius"), field("Fill")["text"], field("Fill").get("placeholder")), (["Properties of 2 objects"], None, None, "", "various"))
+      (said_title(), field("Id"), field("Corner radius"), field("Fill")["text"], field("Fill").get("placeholder")), (["Properties of 2 objects"], None, None, "", "various"))
 edit("Fill"); press("None")
 svg = file()
 check("a colour chosen is given to both", (field("Fill")["text"], len(re.findall(r'data-kind="(?:square|circle)"[^>]* fill="none"', svg))), ("none", 2))
@@ -627,7 +632,7 @@ check("a row dropped on the middle of a group's row joins the group",
 # Rows now: the connector, the group, then its members sun, rect, square.
 tree_tap(2)
 do("properties")
-check("a member's row, under its group's, selects the member", (field("Id (name)") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
+check("a member's row, under its group's, selects the member", (field("Id") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
 do("properties")
 tree_tap(1, x=5.0)
 tree_tap(2)
@@ -638,11 +643,11 @@ check("and pressed again, shows them", "1 selected" in status(), True)
 
 # Names and labels written in the table: a double tap on the cell.
 def cell_writer():
-    return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")] or [None])[0]
+    return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")] or [None])[0]
 def cell_tap2(row, x):
     time.sleep(0.6); tree_tap(row, x=x); tree_tap(row, x=x); time.sleep(0.2)
 def cell_type(text):
-    f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its name", "Its label")][0]
+    f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")][0]
     post("/widget/%d/set_text?v=%s" % (f["id"], urllib.parse.quote(text, safe="")))
     return f["id"]
 def cell_key(name):
@@ -650,17 +655,17 @@ def cell_key(name):
 # Rows: the connector, the group, then its members sun, rect, square.
 before_cells = file()
 cell_tap2(3, 180.0)
-check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its name", ""), False))
-f = [w for w in widgets() if w.get("placeholder") == "Its name"][0]; box = canvas_box(TREE)
+check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its id", ""), False))
+f = [w for w in widgets() if w.get("placeholder") == "Its id"][0]; box = canvas_box(TREE)
 check("over its cell", (abs(f["y"] + f["h"] / 2 - box["y"] - 70) < 12, f["x"] >= box["x"] + 130), (True, True), seen=(f, box))
 cell_type("plinth"); shot("cell"); cell_key("Down")
-check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its name", ""), True))
+check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its id", ""), True))
 cell_tap2(3, 180.0); cell_key("Tab")
 check("Tab goes on to its label", cell_writer(), ("Its label", ""))
 cell_type("Base"); cell_key("Escape")
 check("Escape leaves that as it was", (cell_writer(), "Base" in file()), (None, False))
 cell_tap2(4, 180.0); post("/widget/%d/submit" % cell_type("sun")); time.sleep(0.2)
-check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "already named sun" in status()), (("Its name", "sun"), True))
+check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "sun is already the id of" in status()), (("Its id", "sun"), True))
 cell_key("Escape")
 cell_tap2(1, 300.0)
 check("a group has no label: its properties show", (cell_writer(), "Close properties" in buttons()), (None, True))
@@ -989,6 +994,18 @@ check("and the application's file is still the drawing's", status().startswith(c
 do("select-all", "Select all"); do("delete"); do("export", "Export selection...")
 check("with nothing selected, Export says so and asks for no file",
       ("nothing is selected" in status(), [p["title"] for p in json.loads(get("/prompts"))].count("Export the selection as")), (True, 1))
+# What SVG says that there is no button for is kept, shown, said and saved.
+open(os.path.join(work, "detail.svg"), "w").write("""<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><!-- by hand -->
+<defs><marker id="dot" refX="2" refY="2" markerWidth="4" markerHeight="4"><circle cx="2" cy="2" r="2"/></marker></defs>
+<line x1="60" y1="60" x2="200" y2="60" stroke="black" stroke-width="12" stroke-linecap="round" stroke-miterlimit="3" marker-end="url(#dot)"/>
+<rect class="warm" x="60" y="120" width="90" height="50"><title>Tip</title></rect>
+<text x="60" y="260" font-size="24">Two <tspan fill="red">colours</tspan></text></svg>""")
+answer("open", os.path.join(work, "detail.svg")); do("open", "Open..."); do("open", "Open...")
+shot("details")
+check("Open says what it keeps and cannot show", ("kept, not shown here: stroke-miterlimit" in status(), "comments left out: 1" in status()), (True, True), seen=status())
+do("save", "Save"); kept = read("detail.svg") or ""
+check("and Save writes all of it back", [w for w in ('stroke-linecap="round"', 'stroke-miterlimit="3"', 'marker-end="url(#dot)"', '<marker id="dot"', 'class="warm"', "<title>Tip</title>", '<tspan fill="red">colours</tspan>') if w not in kept], [])
+do("select-all", "Select all"); do("delete")
 # SVG the drawing has no words for is kept whole, and saved as it came.
 # (The deleting above is not saved: Open is asked twice, to discard it.)
 answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); do("open", "Open...")
@@ -1006,7 +1023,7 @@ kept = os.path.join(work, "kept-out.svg")
 answer("save", kept); do("save-as", "Save as...")
 out = read("kept-out.svg") or ""
 check("saved, it is a nested <svg> with its gradient, moved to where it was put",
-      ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
+      ('<svg id="sky" data-kind="svg" x="70" y="20" width="200" height="100" viewBox="20 20 200 100" overflow="visible">' in out, '<linearGradient id="g">' in out, 'fill="url(#g)"' in out), (True, True, True))
 # Place an image: a picture file, kept in the drawing with its bytes inside.
 import base64, struct, zlib
 def png(w, h):
@@ -1022,11 +1039,41 @@ shot("image-placed")
 check("Place an image puts a picture file on the page, selected", ("%d shapes" % (count + 1) in status(), "1 selected" in status()), (True, True))
 with_pic = os.path.join(work, "with-picture.svg")
 answer("save", with_pic); do("save-as", "Save as...")
-kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width="40" height="20" viewBox="0 0 40 20"><image width="40" height="20" href="data:image/png;base64,([^"]*)"/></svg>', read("with-picture.svg") or "")
+kept = re.search(r'<svg id="[^"]*" data-kind="svg" x="([^"]*)" y="([^"]*)" width="40" height="20" viewBox="0 0 40 20" overflow="visible"><image width="40" height="20" href="data:image/png;base64,([^"]*)"/></svg>', read("with-picture.svg") or "")
 check("it is saved inside the drawing, at its own size, its bytes whole",
       (kept is not None, kept is not None and base64.b64decode(kept.group(3)) == data), (True, True))
 answer("open", os.path.join(work, "bad.svg")); do("place", "Place an image...")
 check("a file that is no picture is refused", ("not a picture Vaector can place" in status(), "%d shapes" % (count + 1) in status()), (True, True))
+# Icons that others publish: found by a word, and put on the page with their credit.
+asked = lambda: open(os.environ["ICONS_LOG"]).read().split()
+check("no site is asked for anything until icons are wanted", asked(), [])
+do("insert-icon", "Insert an icon...")
+look = [w for w in widgets() if w.get("placeholder") == "Find an icon"][0]
+def find(word):
+    post("/widget/%d/set_text?v=%s" % (look["id"], word))
+def note():
+    return [w["text"] for w in widgets() if w["type"] == "text" and w["visible"] and (" icon" in w["text"] or "licence" in w["text"] or "None fits" in w["text"] or "trademark" in w["text"])]
+find("ambul"); until(lambda: "2 icons" in note(), 8)
+check("icons are found as a word is typed", note(), ["2 icons"])
+check("the word is not sent to anyone", [p for p in asked() if "ambul" in p], [])
+grid = [w for w in widgets() if w["type"] == "canvas" and w["visible"] and w["x"] >= 600 and w["w"] > 300][-1]
+def put(n):
+    post("/widget/%d/drag?x=%d&y=40&dx=0&dy=0" % (grid["id"], 39 + 78 * n)); time.sleep(0.3)
+before = int(re.search(r"(\d+) shapes", status()).group(1))
+put(0)
+check("one that is tapped is on the page, selected, as one object", ("%d shapes" % (before + 4) in status(), "1 selected" in status(), "Placed ambulance, from Lucide (ISC licence)" in status()), (True, True, True), seen=status())
+find("github"); until(lambda: len([p for p in asked() if "github.svg" in p or "original" in p or p.endswith("org/github")]) == 3, 8); time.sleep(0.5)
+shot("icons")
+put(0)
+check("a logo is, when its shapes have come, and may be a trademark", ("GitHub, from Simple Icons" in status(), "trademark" in status()), (True, True), seen=status())
+find("gone"); time.sleep(0.8); put(0)
+check("and one that is not to be had says so", "not here yet, or not to be had" in status(), True, seen=status())
+iconed = os.path.join(work, "iconed.svg")
+answer("save", iconed); do("save-as", "Save as...")
+out = read("iconed.svg") or ""
+check("the file has each one's credit, and Lucide's notice once",
+      ("https://lucide.dev/icons/ambulance" in out, "https://simpleicons.org/?q=github" in out, out.count('<metadata id="licence-lucide">ISC License'), '<g id="ambulance"' in out), (True, True, 1, True))
+do("undo"); do("undo"); answer("save", with_pic); do("save-as", "Save as...")
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 

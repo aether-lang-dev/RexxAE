@@ -1,5 +1,5 @@
 /* A bar chart from a line of names and numbers. It fills the middle of the
-   page, and is one group, named bars when that name is free. */
+   page, and is one group, with the id bars when that is free. */
 title = 'Fruit sold'                         /* ask text: Title */
 given = 'Apples 12, Pears 7, Plums 18, Figs 4'   /* ask text: Names and numbers, with commas between */
 way = 'up'             /* ask up or across: Which way the bars go */
@@ -66,7 +66,7 @@ DO i = 1 TO n
   END
 END
 'group' things
-'set' RESULT 'name bars'
+'set' RESULT 'id bars'
 SAY 'a chart of' n
 EXIT
 

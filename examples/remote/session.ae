@@ -85,7 +85,7 @@ function_call(drawing: ptr, ctx: ptr) {
             s = doc.nth(drawing, i)
             if doc.s_selected(s) {
                 if !first { out = "${out}," }
-                out = "${out}\"${doc.id_text(doc.s_id(s))}\""
+                out = "${out}\"${doc.written_id(s)}\""
                 first = false
             }
         }
@@ -139,7 +139,7 @@ function_call(drawing: ptr, ctx: ptr) {
         return
     }
     answer = doc.shape_json(drawing, id)
-    answered(drawing, "SHAPE(${doc.id_text(id)}): ${answer}")
+    answered(drawing, "SHAPE(${doc.id_of(drawing, id)}): ${answer}")
     rexxae.rexxae_reply_value(ctx, answer, "")
 }
 

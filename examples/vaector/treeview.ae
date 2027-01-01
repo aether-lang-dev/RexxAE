@@ -20,13 +20,13 @@ const LABEL_AT: float = 255.0 // and the labels
 const KEEP: float = 22.0      // how wide the eye and the padlock are, each, at the right
 
 // Which column x is in, `x` in the table's own units at any size of row:
-// "name", "text" (the labels), or "" for what the object is.
+// "id", "text" (the labels), or "" for what the object is.
 // The last two are an eye and a padlock, "hidden" and "locked".
 column_at(x: float, width: float, k: float) -> string {
     if x >= width - KEEP * k { return "locked" }
     if x >= width - KEEP * 2.0 * k { return "hidden" }
     if x >= LABEL_AT { return "text" }
-    if x >= NAME_AT { return "name" }
+    if x >= NAME_AT { return "id" }
     return ""
 }
 
@@ -132,7 +132,7 @@ paint(node: ptr, d: ptr, o: ptr, width: float, height: float, first: int, over: 
             what = vg.text_anchored(node, left + 36.0 * k, top + 14.0 * k, 11.0 * k, "", outline.what(d, id))
             if doc.shows(d, s) { vg.fill(what, "#0f172a") } else { vg.fill(what, "#94a3b8") }
             keepers(node, d, s, width, top, k)
-            words(node, "name", width, top, k, outline.cell(d, id, "name"))
+            words(node, "id", width, top, k, outline.cell(d, id, "id"))
             words(node, "text", width, top, k, outline.cell(d, id, "text"))
             rule = vg.rect(node, 0.0, top + row - 0.5, width, 0.5)
             vg.fill(rule, "#e2e8f0")

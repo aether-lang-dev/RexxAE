@@ -220,11 +220,42 @@ goes to the next whole number. Anything can still be typed. The overlay
 opens on the side of the canvas the object is not, and is brought up to
 date in place after a drag or a script's change.
 
-An object's **id** is a name of your own for it, such as `start`: a
+An object's **id** is `shape-N` until it is given one of your own, such as `start`: a
 letter or `_`, then letters, digits, `_`, `.` and `-`. It is saved as the
 element's `id` in the SVG, read back from it, and kept for the ids another
 tool's SVG came with, whether or not the numbers are shown. Groups have
 one too. Scripts take it wherever they take `shape-N`.
+
+**Icons** that others publish are in the second tab, and in File > Insert an
+icon.... Type a word, and those whose name or tags have it are shown as it is
+typed; press one, and it is on the page as one object, 72 across, to be sized
+and coloured like any group. Back, More and the wheel turn the page.
+
+| Source | What | Terms |
+|---|---|---|
+| [Lucide](https://lucide.dev/) | 2,200 icons drawn in lines | ISC, part MIT |
+| [Feather](https://feathericons.com/) | 287, which Lucide grew from | MIT |
+| [css.gg](https://css.gg/) | 700 icons, of its version 2.1.1, found by their names alone | MIT |
+| [Devicon](https://devicon.dev/) | 650 logos of tools, each in up to six versions (original, plain, line, with its name in words) | MIT |
+| [Simple Icons](https://simpleicons.org/) | 3,400 logos of brands, in one colour | CC0; some logos have terms of their own |
+| [Super Tiny Icons](https://edent.github.io/SuperTinyIcons/) | 470 logos in full colour | MIT |
+
+A logo may be its owner's trademark, whatever the licence of its drawing. Each
+icon has in it, as `<desc>`, what it is, the page it is from, the day it was
+fetched, and its terms; a logo from Simple Icons has where it was taken from
+and its owner's guidelines too. The notice a licence asks for is in the file
+once, as `<metadata>`, and goes along when an icon is copied to another
+drawing.
+
+Vaector asks no one for anything until the tab is opened. Then it fetches the
+sources' lists (about 4 MB), keeps them in its data folder, and asks again when
+they are a day old; without a network, those it has are used. A logo's shapes
+are fetched when it is first shown. The words looked for are not sent. What
+comes is held to plain drawing ([iconset.ae](iconset.ae)): one with a script
+in it, or an address outside itself, is left out.
+
+css.gg is held to 2.1.1: since 2.1.2 its licence allows neither commercial use
+nor changed versions without leave.
 
 **The Objects table**, the first tab beside the canvas, is every object in
 a tree-table drawn with AeVG ([treeview.ae](treeview.ae)): the front-most
@@ -287,7 +318,7 @@ takes no SVG.
 
 **Export as PNG** asks what (the page, or the selection alone as Export has
 it), how many times its size, 1 to 4, and whether on white or on nothing
-(`clear`), then for a name. Only the objects are in it: not the page's own
+(`clear`), then for an id. Only the objects are in it: not the page's own
 colour and edge, the grid, numbers or selection frames. Neither side is over
 4000 pixels; a bigger one is made smaller, and the status line says the size
 written.
@@ -361,6 +392,8 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `'get shape-3'` | `RESULT` is `KIND X Y SIZE`, or `KIND X Y W H` when it is not one size both ways. |
 | `'get shape-3 fill'` | One property; beside those `set` takes: `kind x y w h size bounds z parent from to points d`. |
 | `'delete shape-3'`, `'duplicate shape-3'`, `'duplicate 3 40 0'` | Removed; copied (20 down and right, or by DX DY; `RESULT` is the copy). A group goes, and is copied, with its members. |
+| `'icons ambul'`, `'icons devicon:react'` | The names of icons that a word fits, best first; from one of `lucide`, `feather`, `cssgg`, `devicon`, `simple` and `tiny`. |
+| `'icon ambulance 300 200 48'` | One of them, its middle at 300 200 and 48 across: with no size 72, with no place in the middle of the page. `RESULT` is its id. What is not on this machine yet is refused, unless the setting *Scripts may fetch icons* is on (`fetch=yes`; it is off at first). |
 | `'paste' part`, `'paste 300 200' part`, `'paste <svg>...</svg>'` | The objects in SVG text put into the drawing, in front and selected: what `SVG('selection')` gave goes back where it was, other SVG in the middle of the page, and with X Y the middle of it goes there. `RESULT` is the new ids; `ERRORTEXT`, with `RC` 0, says what was left out. An id is kept when no object has it. |
 | `'front 3'`, `'back 3'`, `'forward 3'`, `'backward 3'` | Its place back to front: all the way, or past one neighbour. A group's member moves among the members. |
 | `'place 3 behind 5'`, `'place 3 above 5'`, `'place 3 into 7'` | Next to another object, joining its group if it is in one; or into a group, in front of its members. A group left with no member goes. |
@@ -386,9 +419,10 @@ process ([session.ae](../remote/session.ae)); the commands are
 | `ADDRESS SYSTEM 'id'`, or any other environment | Refused with `RC` 13. |
 
 An object is `shape-` and the number the canvas shows on it; commands
-and `SHAPE` also take the number alone (`'move 3 200 150'`), or the name
-it was given (`'set 3 name start'`, then `'move start 200 150'`). `RESULT`
-and `SHAPES()` always give `shape-N`; `SHAPES()` adds `name` where there is one. Ids are not
+and `SHAPE` also take the number alone (`'move 3 200 150'`), or the id
+it was given (`'set 3 id start'`, then `'move start 200 150'`). `RESULT`
+and `SHAPES()` give the id it was given, and `shape-N` when it has none;
+`shape-N` finds it either way. Ids are not
 reused, except that undoing an `add` frees its number.
 
 A command the drawing refuses (no such shape, a centre off the page, a
@@ -511,9 +545,9 @@ fades is a `<linearGradient>` written just before its shape, which is
 filled by it; the colour and the gradient as Vaector keeps them ride beside
 it (`data-fill`, `data-gradient`), and those, not the definition, are what
 Vaector reads back. An element's
-`id` is the object's name when it has one and `shape-N` when it has not.
+`id` is the object's id: the one it was given, or `shape-N`.
 Objects are numbered afresh, in the file's order, when a file is read;
-their names stay.
+the ids they were given stay.
 
 Any other SVG is read ([svgin.ae](svgin.ae)) with aether-ui's own SVG
 parser, path normalizer and transform parser, the front of its SVG loader;
@@ -527,7 +561,7 @@ where that loader paints the elements, Vaector makes objects of them:
 - `fill`, `stroke`, `stroke-width` and `opacity` are read as attributes or
   from `style="..."`, and inherited from groups; the `viewBox` is fitted
   to the page;
-- an element's `id` becomes the object's name (of two with one id, the
+- an element's `id` becomes the object's (of two with one id, the
   first keeps it).
 
 What the drawing has no words for is **kept whole**, as an `svg` object:
@@ -537,23 +571,55 @@ filtered. The object holds that element's
 markup with the definitions it uses and the transform and paint it
 inherited, in a box on the page where AeVG's bounds put it. It is painted
 by AeVG's own SVG loader, and it is moved, sized (keeping its
-proportions), turned, ordered, grouped, connected, named and made fainter
+proportions), turned, ordered, grouped, connected, given an id and made fainter
 like any object; its inside is not edited, and it keeps its own look. It
 is saved as a nested `<svg>` with its own `viewBox`, so the file reads back
 the same and other viewers show it. Opening says how many
 (`2 kept whole, not editable inside`).
 
-Left out, and said on stderr and the status line: what cannot be placed
-(an `<image>` with no size, a `<use>` of nothing) and text on a path.
-A paint that is neither a colour nor a gradient (`hsl()`, a system
-colour) is painted grey, and said. Stroke
-caps and joins, fill rules and fonts are not kept on shapes that
-are edited, without a note, and `<style>` sheets apply only inside objects
-kept whole. An `<image>` is painted when its picture is inside it (a
-`data:` href) or in a file at its path; one whose picture is not found
-shows nothing, and is still placed, selected by its box and saved. A text's box is as wide as
-its words in the face they are drawn in (estimated where that cannot be read),
-and a text's own words come before its `<tspan>`s'.
+**What Vaector has no property for** is kept too, on the shape that said it,
+and written back: how lines end and join, an opacity of the fill or the
+stroke alone, fill rules, blend modes, markers, letter spacing and
+underlines, a face by name, a class, a link, a `<title>` or an `<animate>`
+inside. A group's opacity is over all of it together. The canvas shows what
+it can, and no menu or panel has them: a script does, by SVG's names.
+
+```rexx
+'set 3 stroke-linecap round'      /* set; with nothing after it, taken away */
+'get 3 fill-opacity'              /* RESULT is empty when it has none */
+'get 3 details'                   /* the names of all it has */
+'set 3 inside <title>A tip</title>'
+'set 3 href https://example.com'  /* a link, round it in the file */
+```
+
+A script may give an object the names in [detail.ae](detail.ae), those that
+begin `aria-`, and notes of its own that begin `data-x-`; it may change any
+that came in a file. A name that draws takes only what SVG has for it. On a
+group, one that SVG hands down is given to each in it.
+
+A text of several looks (a `<tspan>` with a colour of its own), or along a
+path, is kept whole, and painted in its colours. The file's definitions, its
+`<title>`, `<desc>` and `<metadata>` and what its `<svg>` says are written
+back. A style sheet is put into the shapes it is about, and not written: tags,
+classes and ids, one at a time. What is not drawn (`display: none`) is hidden.
+
+Opening says, on stderr and the status line:
+
+- `kept, not shown here:` with the names: miter limits, `vector-effect`,
+  `paint-order`, `marker-mid`, stretched and vertical words, and what is in a
+  `<foreignObject>`;
+- `style rules it could not apply:` of a selector that is more than a tag, a
+  class or an id;
+- `comments left out:`, which its parser does not read;
+- `left out:` what cannot be placed (an `<image>` with no size, a `<use>` of
+  nothing, a group with nothing in it), and a paint it cannot read (`lab()`),
+  painted grey.
+
+A face by name is written back and drawn in the nearest of the three. An
+`<image>` is painted when its picture is inside it (a `data:` href) or in a
+file at its path; one whose picture is not found shows nothing, and is still
+placed, selected by its box and saved. A text's box is as wide as its words in
+the face they are drawn in (estimated where that cannot be read).
 
 ## The plain text file
 
@@ -645,5 +711,10 @@ no backend files or flags.
 | [layout.ae](layout.ae), [jot.ae](jot.ae), [wayround.ae](wayround.ae) | Joined shapes laid out as a tree; pasted text made into shapes; a right-angled way round boxes. |
 | [letters.ae](letters.ae) | How wide words are in the face they are drawn in, lent to the drawing. |
 | [icons.ae](icons.ae), [treeview.ae](treeview.ae) | The icons and the icon strip, and the Objects table, painted as AeVG shapes. |
+| [iconset.ae](iconset.ae), [licences.ae](licences.ae) | Icons that others publish: reading what each serves, finding one, writing it with its credit; and the notices. |
+| [fetch.ae](fetch.ae) | Getting them: all of Vaector that uses a network. |
+| [iconview.ae](iconview.ae) | Those found, as a grid. |
+| [detail.ae](detail.ae) | What SVG says of a shape beside its properties: the names, and what they take. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
+| [markers.ae](markers.ae), [runs.ae](runs.ae) | A line's ends from another program; words of several looks or along a path: found in SVG, for painting. |
 | [svgout.ae](svgout.ae), [svgin.ae](svgin.ae) | SVG written; SVG read, on AeVG's parser. |

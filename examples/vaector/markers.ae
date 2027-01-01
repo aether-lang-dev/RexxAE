@@ -1,0 +1,102 @@
+// The ends another program gave a line: SVG's <marker>, found among the
+// definitions a file came with, as something the canvas can paint (AeVG's
+// loader reads markers and draws none). It opens no window.
+import std.map
+import std.string
+import vg.svg.parser
+import vg.grammar.utils
+
+exports(Marker, find, url_id)
+
+struct Marker {
+    svg: string      // what it draws, as a document of its own
+    x: float         // which point of that goes on the line's end, as a part
+    y: float         // of its width and height
+    w: float         // how big it is, in line widths or on the page
+    h: float
+    by_width: bool
+    turns: bool      // whether it lies along the line,
+    about: bool      // and the other way round at a line's start
+    angle: float     // or how it lies when it does not
+}
+
+number(node: ptr, name: string, otherwise: float) -> float {
+    v = parser.node_attr(node, name)
+    if string.trim(v) == "" { return otherwise }
+    return utils.parse_length_to_px(v)
+}
+
+// The id in url(#id), "" when it is not one.
+url_id(value: string) -> string {
+    from = string.index_of(value, "url(")
+    if from < 0 { return "" }
+    out = string.substring(value, from + 4, string.length(value))
+    end = string.index_of(out, ")")
+    if end < 0 { return "" }
+    out = string.trim(string.replace_all(string.replace_all(string.substring(out, 0, end), "\"", ""), "'", ""))
+    if string.starts_with(out, "#") != 1 { return "" }
+    return string.substring(out, 1, string.length(out))
+}
+
+within(node: @into ptr, id: string) -> ptr {
+    if parser.node_tag(node) == "marker" && parser.node_attr(node, "id") == id { return node }
+    for (i = 0; i < parser.node_child_count(node); i++) {
+        found = within(parser.node_child_at(node, i), id)
+        if found != null { return found }
+    }
+    return null
+}
+
+// The marker called `id` in `defs`, which the caller frees with heap.free;
+// null when there is none, or it draws nothing. `body` writes a node out.
+find(defs: string, id: string) -> *Marker {
+    root = parser.parse_svg("<svg xmlns=\"http://www.w3.org/2000/svg\">${defs}</svg>")
+    node = within(root, id)
+    if node == null {
+        parser.node_free(root)
+        return null
+    }
+    m = heap.new(Marker)
+    m.w = number(node, "markerWidth", 3.0)
+    m.h = number(node, "markerHeight", 3.0)
+    m.by_width = parser.node_attr(node, "markerUnits") != "userSpaceOnUse"
+    m.turns = string.starts_with(parser.node_attr(node, "orient"), "auto") == 1
+    m.about = parser.node_attr(node, "orient") == "auto-start-reverse"
+    m.angle = number(node, "orient", 0.0)
+    if m.turns { m.angle = 0.0 }
+    rx = number(node, "refX", 0.0)
+    ry = number(node, "refY", 0.0)
+    box = string.split(string.trim(string.replace_all(string.replace_all(parser.node_attr(node, "viewBox"), ",", " "), "  ", " ")), " ")
+    x = 0.0
+    y = 0.0
+    w = m.w
+    h = m.h
+    if string.string_array_size(box) == 4 {
+        x = utils.parse_length_to_px(string.string_array_get(box, 0))
+        y = utils.parse_length_to_px(string.string_array_get(box, 1))
+        w = utils.parse_length_to_px(string.string_array_get(box, 2))
+        h = utils.parse_length_to_px(string.string_array_get(box, 3))
+    }
+    string.string_array_free(box)
+    // Many a marker says it may spill (overflow: visible), and AeVG's loader
+    // does not cut: a box fitted inside the marker's is where it is drawn.
+    k = m.w / w
+    if m.h / h < k { k = m.h / h }
+    m.w = w * k
+    m.h = h * k
+    m.x = (rx - x) / w
+    m.y = (ry - y) / h
+    // What it holds, cut out of the definitions as they were written.
+    at = string.index_of(defs, " id=\"${id}\"")
+    from = string.index_of_from(defs, ">", at)
+    end = string.index_of_from(defs, "</marker>", at)
+    inside = ""
+    if at >= 0 && from >= 0 && end > from { inside = string.substring(defs, from + 1, end) }
+    m.svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${w}\" height=\"${h}\" viewBox=\"${x} ${y} ${w} ${h}\"><defs>${defs}</defs>${inside}</svg>"
+    parser.node_free(root)
+    if inside == "" || w <= 0.0 || h <= 0.0 {
+        heap.free(m)
+        return null
+    }
+    return m
+}

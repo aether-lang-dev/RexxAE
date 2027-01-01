@@ -394,6 +394,78 @@ main() {
             }
         }
     }
+    spec.describe(fw, "what SVG says beside") {
+        spec.it("ends, corners, holes and see-through paint are painted as it says") callback {
+            d = doc.new()
+            command.run(d, "add line 100 50 200 50")
+            command.run(d, "set 1 stroke #000000")
+            command.run(d, "set 1 width 20")
+            spec.assert_eq(dark(painted(d, 1.0, 0.0, 0.0, false), 90, 40, 10, 20), 0, "a line stops where it ends")
+            command.run(d, "set 1 stroke-linecap square")
+            spec.assert_eq(dark(painted(d, 1.0, 0.0, 0.0, false), 90, 40, 10, 20), 200, "and with a square end goes on")
+            command.run(d, "add rect 100 100 100 60")
+            command.run(d, "set 2 stroke none")
+            command.run(d, "set 2 fill #000000")
+            command.run(d, "set 2 fill-opacity 0.25")
+            spec.assert_eq(dark(painted(d, 1.0, 0.0, 0.0, false), 105, 105, 90, 50), 0, "a quarter of black is grey")
+            command.run(d, "add path M 300 100 L 400 100 L 400 200 L 300 200 Z M 330 130 L 370 130 L 370 170 L 330 170 Z")
+            command.run(d, "set 3 fill #000000")
+            whole = dark(painted(d, 1.0, 0.0, 0.0, false), 335, 135, 30, 30)
+            command.run(d, "set 3 fill-rule evenodd")
+            spec.assert_str_eq("${whole} ${dark(painted(d, 1.0, 0.0, 0.0, false), 335, 135, 30, 30)}", "900 0", "a hole, by the rule")
+            doc.free(d)
+        }
+        spec.it("a see-through group is one layer, and a blend mixes with what is under it") callback {
+            d = doc.new()
+            command.run(d, "add rect 100 100 60 60")
+            command.run(d, "add rect 130 100 60 60")
+            command.run(d, "set 1 fill #000000")
+            command.run(d, "set 2 fill #000000")
+            command.run(d, "set 1 stroke none")
+            command.run(d, "set 2 stroke none")
+            command.run(d, "group 1 2")
+            command.run(d, "set 3 opacity 0.4")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_str_eq(seen(off, 145, 130), seen(off, 110, 130), "no darker where they overlap")
+            command.run(d, "add rect 300 100 60 60")
+            command.run(d, "add rect 330 100 60 60")
+            command.run(d, "set 4 fill #00ffff")
+            command.run(d, "set 5 fill #ffff00")
+            command.run(d, "set 5 mix-blend-mode multiply")
+            spec.assert_str_eq(seen(painted(d, 1.0, 0.0, 0.0, false), 345, 130), "0 255 0", "cyan times yellow")
+            doc.free(d)
+        }
+        spec.it("a marker from another program is at the line's end, along it") callback {
+            d = doc.new()
+            svgin.load(d, "<svg width='640' height='420'><defs><marker id='m' viewBox='0 0 10 10' refX='0' refY='5' markerWidth='10' markerHeight='10' orient='auto'><rect width='10' height='10' fill='#000000'/></marker></defs><line x1='200' y1='100' x2='200' y2='200' stroke='#ff0000' stroke-width='2' marker-end='url(#m)'/></svg>")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, 190, 200, 20, 20) > 390 && dark(off, 190, 221, 20, 20) == 0 && dark(off, 170, 100, 18, 98) == 0, "ten widths of the line, past its end")
+            doc.free(d)
+        }
+        spec.it("words of several looks are in their colours and one after another, and along a path") callback {
+            d = doc.new()
+            svgin.load(d, "<svg width='640' height='420'><defs><path id='up' d='M 400 300 L 400 100'/></defs><text x='100' y='100' font-size='40'>HH <tspan fill='#ff0000'>HH</tspan></text><text font-size='40'><textPath href='#up'>HHHH</textPath></text></svg>")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            black = dark(off, 95, 60, 75, 45)
+            red = 0
+            for (x = 165; x < 260; x++) { if seen(off, x, 95) == "255 0 0" { red = red + 1 } }
+            spec.assert_true(black > 200 && red > 8, "black, then red after it")
+            spec.assert_true(dark(off, 368, 120, 30, 175) > 400 && dark(off, 402, 100, 100, 200) == 0, "going up, to the left of its path")
+            doc.free(d)
+        }
+        spec.it("letters set apart are as wide as their box, with a line under them") callback {
+            d = doc.new()
+            command.run(d, "add text 100 100 HHHH")
+            command.run(d, "set 1 fill #000000")
+            command.run(d, "set 1 letter-spacing 20")
+            off = painted(d, 1.0, 0.0, 0.0, false)
+            spec.assert_true(dark(off, 140, 100, 100, 18) > 40, "the last of them is well along")
+            before = dark(off, 100, 117, 100, 3)
+            command.run(d, "set 1 text-decoration underline")
+            spec.assert_true(dark(painted(d, 1.0, 0.0, 0.0, false), 100, 117, 100, 3) > before + 60, "underlined")
+            doc.free(d)
+        }
+    }
     spec.describe(fw, "a hidden object, and a mirrored one") {
         spec.it("is not painted, and is painted the other way about") callback {
             d = doc.new()

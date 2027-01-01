@@ -100,12 +100,12 @@ what(d: ptr, id: int) -> string {
     return "${doc.s_kind(s)} ${id}"
 }
 
-// What an object has in one of its row's other columns: "name", or "text",
+// What an object has in one of its row's other columns: "id", or "text",
 // which is its label or words.
 cell(d: ptr, id: int, key: string) -> string {
     s = doc.shape(d, id)
     if s == null { return "" }
-    if key == "name" { return doc.s_name(s) }
+    if key == "id" { return doc.s_name(s) }
     return doc.s_text(s)
 }
 
@@ -113,7 +113,7 @@ cell(d: ptr, id: int, key: string) -> string {
 has_cell(d: ptr, id: int, key: string) -> bool {
     s = doc.shape(d, id)
     if s == null { return false }
-    return key == "name" || doc.takes_text(doc.s_kind(s))
+    return key == "id" || doc.takes_text(doc.s_kind(s))
 }
 
 // The cell a key goes to from the one of `id` in column `key`, as (object,
@@ -135,7 +135,7 @@ step(o: ptr, d: ptr, id: int, key: string, press: string, shift: bool) -> (int, 
         if press != "Tab" { by = by * 2 }
         c = c + by
         while found == 0 && c >= 0 && c < n * 2 {
-            to = "name"
+            to = "id"
             if c % 2 == 1 { to = "text" }
             there = intarr.intarr_get_raw(all, c / 2)
             if has_cell(d, there, to) { found = there }

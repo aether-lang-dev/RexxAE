@@ -16,6 +16,7 @@
 import std.floatarr
 import std.intarr
 import std.string
+import examples.vaector.detail
 import examples.vaector.doc
 import examples.vaector.geom
 
@@ -77,7 +78,9 @@ face(s: ptr) -> string {
     out = "font-family=\"serif\""
     if string.starts_with(set, "sans") == 1 { out = "font-family=\"sans-serif\"" }
     if string.starts_with(set, "mono") == 1 { out = "font-family=\"monospace\"" }
-    if string.contains(set, "bold") == 1 { out = "${out} font-weight=\"bold\"" }
+    if doc.detail_of(s, "font-family") != "" { out = "font-family=\"${escape(doc.detail_of(s, "font-family"))}\"" }
+    if doc.detail_of(s, "font-weight") != "" { out = "${out} font-weight=\"${escape(doc.detail_of(s, "font-weight"))}\"" }
+    else if string.contains(set, "bold") == 1 { out = "${out} font-weight=\"bold\"" }
     if string.contains(set, "italic") == 1 { out = "${out} font-style=\"italic\"" }
     return out
 }
@@ -97,7 +100,40 @@ label_attr(s: ptr) -> string {
 }
 
 head(s: ptr, tag: string) -> string {
-    return "<${tag} id=\"${doc.written_id(s)}\" data-kind=\"${doc.s_kind(s)}\"${kept_from(s)}"
+    return "<${tag} id=\"${doc.written_id(s)}\" data-kind=\"${doc.s_kind(s)}\"${kept_from(s)}${details(doc.s_more(s), doc.s_kind(s) == "text")}"
+}
+
+// What SVG says of it beside, as attributes; those that are only a style's
+// in one style="". A link is written round it (link, below), and the face of
+// `words` with their letters (face).
+details(more: string, words: bool) -> string {
+    out = ""
+    style = ""
+    for (i = 0; i < detail.count(more); i++) {
+        name = detail.name_at(more, i)
+        value = escape(detail.value_at(more, i))
+        if string.starts_with(name, "~") == 1 {
+            if style != "" { style = "${style};" }
+            style = "${style}${string.substring(name, 1, string.length(name))}:${value}"
+        } else if name != "href" && name != "target" && !(words && (name == "font-family" || name == "font-weight")) { out = "${out} ${name}=\"${value}\"" }
+    }
+    if style != "" { out = "${out} style=\"${style}\"" }
+    return out
+}
+
+// An element's end: closed at once, or round what it holds that is not drawn.
+end(s: ptr, tag: string) -> string {
+    if doc.s_inside(s) == "" { return "/>" }
+    return ">${doc.s_inside(s)}</${tag}>"
+}
+
+// The link round an object, when it is one.
+link(s: ptr) -> string {
+    to = doc.detail_of(s, "href")
+    if to == "" { return "" }
+    out = "<a data-part-of=\"${doc.written_id(s)}\" href=\"${escape(to)}\""
+    if doc.detail_of(s, "target") != "" { out = "${out} target=\"${escape(doc.detail_of(s, "target"))}\"" }
+    return "${out}>"
 }
 
 // That it is locked or hidden. A hidden one is in the file, and drawn by no
@@ -164,32 +200,37 @@ element(d: ptr, s: ptr, pad: string) -> string {
     w = doc.s_w(s)
     h = doc.s_h(s)
     out = ""
+    tag = "path"
+    if kind == "square" || kind == "rect" { tag = "rect" }
+    if kind == "circle" || kind == "ellipse" { tag = "ellipse" }
+    if kind == "triangle" || kind == "diamond" { tag = "polygon" }
+    if kind == "line" || kind == "polyline" || kind == "polygon" { tag = string.copy(kind) }
     if kind == "square" || kind == "rect" {
-        out = "${pad}${head(s, "rect")} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\""
+        out = "${pad}${head(s, tag)} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\""
         if doc.s_rx(s) != 0.0 { out = "${out} rx=\"${n(doc.s_rx(s))}\"" }
     } else if kind == "circle" || kind == "ellipse" {
-        out = "${pad}${head(s, "ellipse")} cx=\"${n(x + w / 2.0)}\" cy=\"${n(y + h / 2.0)}\" rx=\"${n(w / 2.0)}\" ry=\"${n(h / 2.0)}\""
+        out = "${pad}${head(s, tag)} cx=\"${n(x + w / 2.0)}\" cy=\"${n(y + h / 2.0)}\" rx=\"${n(w / 2.0)}\" ry=\"${n(h / 2.0)}\""
     } else if kind == "triangle" || kind == "diamond" {
         o = doc.outline(s)
-        out = "${pad}${head(s, "polygon")} points=\"${geom.pts_text(o)}\""
+        out = "${pad}${head(s, tag)} points=\"${geom.pts_text(o)}\""
         floatarr.floatarr_free(o)
     } else if kind == "line" {
         p = doc.s_pts(s)
-        out = "${pad}${head(s, "line")} x1=\"${n(floatarr.floatarr_get_raw(p, 0))}\" y1=\"${n(floatarr.floatarr_get_raw(p, 1))}\" x2=\"${n(floatarr.floatarr_get_raw(p, 2))}\" y2=\"${n(floatarr.floatarr_get_raw(p, 3))}\""
+        out = "${pad}${head(s, tag)} x1=\"${n(floatarr.floatarr_get_raw(p, 0))}\" y1=\"${n(floatarr.floatarr_get_raw(p, 1))}\" x2=\"${n(floatarr.floatarr_get_raw(p, 2))}\" y2=\"${n(floatarr.floatarr_get_raw(p, 3))}\""
     } else if kind == "polyline" || kind == "polygon" {
-        out = "${pad}${head(s, kind)} points=\"${geom.pts_text(doc.s_pts(s))}\""
+        out = "${pad}${head(s, tag)} points=\"${geom.pts_text(doc.s_pts(s))}\""
     } else if kind == "path" {
         out = "${pad}${head(s, "path")} d=\"${doc.path_d(s)}\""
     } else if kind == "svg" {
         // Kept SVG: a nested <svg> whose viewBox is fitted to the box. A
         // turn goes on a <g> around it, where every viewer honours it.
-        inner = "${head(s, "svg")} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${doc.s_view(s)}\""
+        inner = "${head(s, "svg")} x=\"${n(x)}\" y=\"${n(y)}\" width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${doc.s_view(s)}\" overflow=\"visible\""
         if doc.s_opacity(s) != 1.0 { inner = "${inner} opacity=\"${n(doc.s_opacity(s))}\"" }
         inner = "${inner}>${doc.s_markup(s)}</svg>"
         if doc.s_angle(s) == 0.0 { return "${pad}${inner}\n" }
         return "${pad}<g data-part-of=\"${doc.written_id(s)}\"${turn(s)}>${inner}</g>\n"
     } else if kind == "text" {
-        return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" ${face(s)} font-size=\"${n(doc.s_font(s))}\"${type_attr(s)}${paint(s)}${turn(s)}>${escape(doc.s_text(s))}</text>\n"
+        return "${pad}${head(s, "text")} x=\"${n(x)}\" y=\"${n(y + doc.s_font(s))}\" ${face(s)} font-size=\"${n(doc.s_font(s))}\"${type_attr(s)}${paint(s)}${turn(s)}>${doc.s_inside(s)}${escape(doc.s_text(s))}</text>\n"
     } else if kind == "connector" {
         p = doc.route(d, s)
         dd = ""
@@ -204,15 +245,15 @@ element(d: ptr, s: ptr, pad: string) -> string {
         out = "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${label_attr(s)}${type_attr(s)}${paint(s)}"
         // One that joins something hidden is not drawn either.
         if !doc.shows(d, s) && !doc.s_hidden(s) { out = "${out} display=\"none\"" }
-        out = "${out}/>\n"
+        out = "${out}${end(s, "path")}\n"
         if !doc.shows(d, s) { return out }
         lx, ly = doc.label_at(d, s)
         return "${out}${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}${label(s, lx, ly, pad)}"
     }
     if kind == "line" || kind == "polyline" {
-        return "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${paint(s)}${turn(s)}/>\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
+        return "${out} data-arrow=\"${doc.s_arrow(s)}\"${head_attr(s)}${paint(s)}${turn(s)}${end(s, tag)}\n${arrow(d, s, false, pad)}${arrow(d, s, true, pad)}"
     }
-    out = "${out}${label_attr(s)}${type_attr(s)}${paint(s)}${turn(s)}/>\n"
+    out = "${out}${label_attr(s)}${type_attr(s)}${paint(s)}${turn(s)}${end(s, tag)}\n"
     if doc.is_box(kind) && doc.shows(d, s) {
         lx, ly = doc.label_at(d, s)
         out = "${out}${label(s, lx, ly, pad)}"
@@ -248,6 +289,12 @@ written(d: ptr, s: ptr, only_selected: bool) -> bool {
     return chosen(d, doc.shape(d, doc.s_from(s))) && chosen(d, doc.shape(d, doc.s_to(s)))
 }
 
+// The end of the link round a group, when it is one.
+unlinked(d: ptr, id: int) -> string {
+    if doc.detail_of(doc.shape(d, id), "href") == "" { return "" }
+    return "</a>"
+}
+
 // The objects written, as the lines between <svg> and </svg>.
 lines(d: ptr, only_selected: bool) -> string {
     out = ""
@@ -259,35 +306,43 @@ lines(d: ptr, only_selected: bool) -> string {
         if written(d, s, only_selected) {
             while depth > 0 && intarr.intarr_get_raw(open, depth - 1) != doc.s_parent(s) {
                 depth = depth - 1
-                out = "${out}${spaces(depth + 1)}</g>\n"
+                out = "${out}${spaces(depth + 1)}</g>${unlinked(d, intarr.intarr_get_raw(open, depth))}\n"
             }
             if doc.s_kind(s) == "group" {
-                out = "${out}${spaces(depth + 1)}<g id=\"${doc.written_id(s)}\""
-                out = "${out}${kept_from(s)}"
+                out = "${out}${spaces(depth + 1)}${link(s)}<g id=\"${doc.written_id(s)}\""
+                out = "${out}${kept_from(s)}${details(doc.s_more(s), false)}"
+                if doc.s_opacity(s) != 1.0 { out = "${out} opacity=\"${n(doc.s_opacity(s))}\"" }
                 if doc.s_angle(s) != 0.0 { out = "${out} data-angle=\"${n(doc.s_angle(s))}\"" }
-                out = "${out}>\n"
+                out = "${out}>${doc.s_inside(s)}\n"
                 intarr.intarr_set_raw(open, depth, doc.s_id(s))
                 depth = depth + 1
             } else {
-                out = "${out}${fade(s, spaces(depth + 1))}${element(d, s, spaces(depth + 1))}"
+                pad = spaces(depth + 1)
+                if link(s) == "" { out = "${out}${fade(s, pad)}${element(d, s, pad)}" }
+                else { out = "${out}${pad}${link(s)}\n${fade(s, pad)}${element(d, s, pad)}${pad}</a>\n" }
             }
         }
     }
     while depth > 0 {
         depth = depth - 1
-        out = "${out}${spaces(depth + 1)}</g>\n"
+        out = "${out}${spaces(depth + 1)}</g>${unlinked(d, intarr.intarr_get_raw(open, depth))}\n"
     }
     intarr.intarr_free(open)
     return out
 }
 
-document(x: float, y: float, w: float, h: float, body: string) -> string {
-    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${n(x)} ${n(y)} ${n(w)} ${n(h)}\" data-draw=\"1\">\n${body}</svg>\n"
+document(d: ptr, x: float, y: float, w: float, h: float, body: string) -> string {
+    // What a file said that is of no object in it; its definitions marked, to
+    // be told from an object's own.
+    top = ""
+    if doc.page_head(d) != "" { top = "  ${doc.page_head(d)}\n" }
+    if doc.page_defs(d) != "" { top = "${top}  <defs data-kept=\"yes\">${doc.page_defs(d)}</defs>\n" }
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"${details(doc.page_attrs(d), false)} width=\"${n(w)}\" height=\"${n(h)}\" viewBox=\"${n(x)} ${n(y)} ${n(w)} ${n(h)}\" data-draw=\"1\">\n${top}${body}</svg>\n"
 }
 
 // The whole drawing as an SVG document.
 text(d: ptr) -> string {
-    return document(0.0, 0.0, doc.page_w(d), doc.page_h(d), lines(d, false))
+    return document(d, 0.0, 0.0, doc.page_w(d), doc.page_h(d), lines(d, false))
 }
 
 // The selection alone as an SVG document, its page the box around what
@@ -296,7 +351,7 @@ text(d: ptr) -> string {
 selection(d: ptr) -> string {
     x, y, w, h, some = extent(d)
     if !some { return "" }
-    return document(x, y, w, h, lines(d, true))
+    return document(d, x, y, w, h, lines(d, true))
 }
 
 // The part of the page an export of the selection is of: what holds all

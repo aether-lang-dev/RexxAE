@@ -1,6 +1,6 @@
 /* Words set round a circle, in the middle of the page: right round it, or
    along its top or its bottom. Each letter is a text of its own, turned to
-   the circle, and together they are one group, named ring when that name is
+   the circle, and together they are one group, with the id ring when that is
    free. A circle too small for its words is made bigger, and one too big for
    the page smaller. */
 words = 'Round and round the words go * '  /* ask text: Words */
@@ -77,7 +77,7 @@ DO i = 1 TO letters
 END
 IF WORDS(things) > 1 THEN DO
   'group' things
-  'set' RESULT 'name ring'
+  'set' RESULT 'id ring'
 END
 SAY WORDS(things) 'letters set round' || fitted
 EXIT

@@ -55,13 +55,14 @@
 //                               once this request is done
 //
 // SHAPE is an id, shape-N, just its number N, or the name it was given
-// with `set SHAPE name NAME`. A command is undone as one
+// with `set SHAPE id ID`. A command is undone as one
 // step. run returns (rc, result, error_text) as a Rexx host replies to
 // ADDRESS: rc 0 done, rc 4 the drawing said no (no such shape, off the
 // canvas), rc 8 the command was not understood.
 import std.floatarr
 import std.intarr
 import std.string
+import examples.vaector.detail
 import examples.vaector.doc
 import examples.vaector.edit
 import examples.vaector.geom
@@ -72,7 +73,7 @@ import examples.vaector.layout
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, fit, like, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, flip, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
+    return "add, connect, move, nudge, resize, fit, like, rotate, point, set, get, delete, duplicate, paste, icon, icons, front, back, forward, backward, place, group, ungroup, align, distribute, flip, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -128,9 +129,9 @@ numbers(text: string, n: int) -> (ptr, bool) {
     return out, true
 }
 
-// The shape a word names: shape-N, N, or a name an object was given.
+// The shape a word names: shape-N, N, or an id an object was given.
 // Returns (its number, how): REF_OK; REF_NOT when the word cannot be a
-// shape at all; REF_UNKNOWN when it could be a name and no object has it.
+// shape at all; REF_UNKNOWN when it could be an id and no object has it.
 const REF_OK = 0
 const REF_NOT = 1
 const REF_UNKNOWN = 2
@@ -144,7 +145,7 @@ ref(d: ptr, given: string) -> (int, int) {
     return id, REF_OK
 }
 
-unnamed(given: string) -> string { return "no shape named ${given}" }
+unnamed(given: string) -> string { return "no shape with the id ${given}" }
 
 // The words from the nth on as shapes. Returns (an intarr the caller
 // frees, how, the word that is no object's name); the intarr is null
@@ -164,11 +165,11 @@ shapes(d: ptr, text: string, n: int) -> (ptr, int, string) {
     return out, REF_OK, ""
 }
 
-ids_text(ids: ptr) -> string {
+ids_text(d: ptr, ids: ptr) -> string {
     out = ""
     for (i = 0; i < intarr.intarr_size(ids); i++) {
         if i > 0 { out = "${out} " }
-        out = "${out}${doc.id_text(intarr.intarr_get_raw(ids, i))}"
+        out = "${out}${doc.id_of(d, intarr.intarr_get_raw(ids, i))}"
     }
     return out
 }
@@ -292,7 +293,7 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
         if !nok || argc < 2 { return 8, "", usage }
         if argc == 2 {
             x, y, there = doc.point_at(d, id, n - 1)
-            if !there { return 4, "", "${doc.id_text(id)} has points 1..${count}" }
+            if !there { return 4, "", "${doc.id_of(d, id)} has points 1..${count}" }
             return 0, "${geom.num(x)} ${geom.num(y)}", ""
         }
         if argc == 3 && string.to_lower(word(text, 3)) == "delete" { return did(doc.delete_point(d, id, n - 1)) }
@@ -327,9 +328,10 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
         return did(doc.rotate(d, id, deg))
     }
     if verb == "set" {
-        // `set SHAPE name` with nothing after takes the name away.
-        if argc < 3 && !(argc == 2 && string.to_lower(word(text, 2)) == "name") { return 8, "", "set takes SHAPE PROPERTY VALUE" }
-        why, understood = doc.give(d, id, string.to_lower(word(text, 2)), rest(text, 3))
+        prop = property(word(text, 2))
+        // Nothing after an id or a detail of SVG's takes it away.
+        if argc < 3 && !(argc == 2 && (prop == "id" || prop == "inside" || detail.known(prop) || string.contains(" ${doc.detail_names(d, id)} ", " ${prop} ") == 1)) { return 8, "", "set takes SHAPE PROPERTY VALUE" }
+        why, understood = doc.give(d, id, prop, rest(text, 3))
         if !understood { return 8, "", why }
         return did(why)
     }
@@ -346,7 +348,7 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
     }
     if verb == "get" && argc == 2 {
         if !doc.has(d, id) { return 4, "", "no ${doc.id_text(id)}" }
-        value, ok = doc.get_prop(d, id, string.to_lower(word(text, 2)))
+        value, ok = doc.get_prop(d, id, property(word(text, 2)))
         if !ok { return 8, "", "no property '${word(text, 2)}'" }
         return 0, value, ""
     }
@@ -359,6 +361,13 @@ on_shape(d: ptr, verb: string, text: string) -> (int, string, string) {
     if verb == "forward" { return did(doc.forward(d, id)) }
     if verb == "backward" { return did(doc.backward(d, id)) }
     return did(doc.ungroup(d, id))
+}
+
+// A property's name: in any case, but for the few of SVG's that have
+// capitals of their own.
+property(given: string) -> string {
+    if detail.known(given) || string.contains(given, ":") == 1 { return string.copy(given) }
+    return string.to_lower(given)
 }
 
 // The commands that take several shapes.
@@ -385,7 +394,7 @@ on_shapes(d: ptr, verb: string, text: string) -> (int, string, string) {
     if verb == "group" {
         id, no = doc.group(d, ids)
         why = no
-        if no == "" { result = doc.id_text(id) }
+        if no == "" { result = doc.id_of(d, id) }
     } else if verb == "like" {
         for (i = 0; i < intarr.intarr_size(ids) && why == ""; i++) {
             if !doc.has(d, intarr.intarr_get_raw(ids, i)) { why = "no ${doc.id_text(intarr.intarr_get_raw(ids, i))}" }
@@ -452,6 +461,12 @@ paste(d: ptr, text: string) -> (int, string, string) {
     }
     if string.starts_with(svg, "<") == 0 { return 8, "", "paste takes SVG, or X Y and SVG" }
     if string.length(svg) > PASTE_MOST { return 4, "", "paste takes at most ${PASTE_MOST} characters of SVG" }
+    return put(d, svg, placed, x, y)
+}
+
+// Put SVG in the drawing, its middle at (x, y) or, not `placed`, where it
+// was. Its objects' ids are the reply.
+put(d: ptr, svg: string, placed: bool, x: float, y: float) -> (int, string, string) {
     if placed && (x < 0.0 || y < 0.0 || x > doc.page_w(d) || y > doc.page_h(d)) {
         return 4, "", "the centre must be on the canvas, 0..${geom.num(doc.page_w(d))} by 0..${geom.num(doc.page_h(d))}"
     }
@@ -475,11 +490,45 @@ paste(d: ptr, text: string) -> (int, string, string) {
     out = ""
     for (i = 0; i < intarr.intarr_size(ids); i++) {
         if i > 0 { out = "${out} " }
-        out = "${out}${doc.id_text(intarr.intarr_get_raw(ids, i))}"
+        out = "${out}${doc.id_of(d, intarr.intarr_get_raw(ids, i))}"
     }
     intarr.intarr_free(ids)
     // Done, and ERRORTEXT says what of it the drawing could not take.
     return 0, out, left
+}
+
+// icons WORDS: the names of those they fit, best first; SET:WORDS from one
+// source. icon NAME [X Y [SIZE]]: one of them, on the page.
+const ICON_SIZE: float = 72.0
+icons(d: ptr, verb: string, text: string) -> (int, string, string) {
+    if verb == "icons" {
+        if words(text) < 2 { return 8, "", "icons takes words to look for" }
+        names, no = doc.icons_like(d, rest(text, 1))
+        if no != "" { return 4, "", no }
+        return 0, names, ""
+    }
+    argc = words(text) - 1
+    x = doc.page_w(d) / 2.0
+    y = doc.page_h(d) / 2.0
+    size = ICON_SIZE
+    good = argc == 1 || argc == 3 || argc == 4
+    if good && argc >= 3 {
+        px, xok = geom.parse_num(word(text, 2))
+        py, yok = geom.parse_num(word(text, 3))
+        x = px
+        y = py
+        good = xok && yok
+    }
+    if good && argc == 4 {
+        n, ok = geom.parse_num(word(text, 4))
+        size = n
+        good = ok
+    }
+    if !good { return 8, "", "icon takes NAME, or NAME X Y, or NAME X Y SIZE" }
+    if size < 4.0 || size > 4000.0 { return 4, "", "the size must be 4..4000" }
+    svg, no = doc.icon_svg(d, word(text, 1), size)
+    if no != "" { return 4, "", no }
+    return put(d, svg, true, x, y)
 }
 
 // picture [page|numbers|selection] [WIDTH]
@@ -548,7 +597,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
         if verb == "save" { return did(doc.ask_save(d)) }
         if verb == "selection" {
             ids = doc.selection(d)
-            out = ids_text(ids)
+            out = ids_text(d, ids)
             intarr.intarr_free(ids)
             return 0, out, ""
         }
@@ -556,7 +605,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
             out = ""
             for (i = 0; i < doc.count(d); i++) {
                 if i > 0 { out = "${out} " }
-                out = "${out}${doc.id_text(doc.s_id(doc.nth(d, i)))}"
+                out = "${out}${doc.written_id(doc.nth(d, i))}"
             }
             return 0, out, ""
         }
@@ -574,7 +623,7 @@ dispatch(d: ptr, text: string) -> (int, string, string) {
         if argc != 2 || !xok || !yok { return 8, "", "at takes X Y" }
         hit = doc.shape_at(d, x, y)
         if hit == 0 { return 0, "", "" }
-        return 0, doc.id_text(hit), ""
+        return 0, doc.id_of(d, hit), ""
     }
     if verb == "bounds" {
         if argc == 0 {
@@ -626,6 +675,7 @@ run(d: ptr, text: string) -> (int, string, string) {
         return 0, "", ""
     }
     doc.begin(d)
+    if verb == "icons" || verb == "icon" { return icons(d, verb, text) }
     if verb == "paste" {
         prc, pasted, left = paste(d, text)
         doc.commit(d)

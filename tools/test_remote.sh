@@ -49,11 +49,16 @@ export VAECTOR_KEY OTHER_KEY SHORT_KEY
 SEND="$WORK/send"
 printf '#!/bin/sh\nexec "%s" send --port:%s --auth:vaector "$@"\n' "$REXX" "$PNAME" > "$SEND"
 chmod +x "$SEND"
+# The sites icons come from, stood in for; and a setting that lets scripts ask.
+ICONS_LOG="$WORK/icons.log"; : > "$ICONS_LOG"
+python3 "$(dirname "$0")/icons_stand_in.py" "$ICONS_LOG" > "$WORK/icons.port" & ICONS_PID=$!
+while [ ! -s "$WORK/icons.port" ]; do sleep 0.1; done
+VAECTOR_ICONS_AT="http://127.0.0.1:$(cat "$WORK/icons.port")"; export VAECTOR_ICONS_AT
 PIC="$WORK/pic.txt"
 printf 'square 100 100 40\n' > "$PIC"
 "$APP" --port:"$PNAME" --auth:vaector --headless "$PIC" > "$WORK/app.log" 2>&1 &
 APP_PID=$!
-trap 'kill "$APP_PID" "${SVG_PID:-}" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
+trap 'kill "$APP_PID" "${SVG_PID:-}" "$ICONS_PID" 2>/dev/null; wait "$APP_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 
 tries=0
 while ! grep -q 'listening' "$WORK/app.log" 2>/dev/null; do
@@ -178,13 +183,20 @@ check "SVG() gives a script the drawing as SVG text" 0 "an svg document
 with the label
 and a connector" -- \
     "$SVGSEND" do 'svg = SVG()' do "IF INDEX(svg, '<svg xmlns=') > 0 & INDEX(svg, '</svg>') > 0 THEN SAY 'an svg document'" do "IF INDEX(svg, 'data-label=\"Ready?\"') > 0 THEN SAY 'with the label'" do "IF INDEX(svg, 'data-kind=\"connector\"') > 0 THEN SAY 'and a connector'"
-check "an object takes a name, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
+check "an object takes an id, which commands and SHAPE() take as they take shape-N" 0 "rect 90 100 100 40
 start rect
-4 no shape named nobody
+4 no shape with the id nobody
 null" -- \
-    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 1 name start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.name s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
-check "place puts one object behind, above or into another" 0 "shape-3 shape-6 shape-1 shape-2 shape-4 shape-5
-shape-6 shape-1 shape-2 shape-3 shape-4 shape-5" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 1 id start'" do "'get start'" do 'SAY RESULT' do "s = SHAPE('start')" do 'SAY s.id s.kind' do "'get nobody'" do 'SAY RC ERRORTEXT' do "SAY SHAPE('nobody')"
+check "a script sets and reads what SVG says that is no property" 0 "round
+class stroke-linecap
+8 stroke-linecap takes butt, round, square" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'set 2 stroke-linecap round'" do "'set 2 class warm'" do "'get 2 stroke-linecap'" do 'SAY RESULT' do "'get 2 details'" do 'SAY RESULT' do "'set 2 stroke-linecap big'" do 'SAY RC ERRORTEXT' do "'undo'" do "'undo'"
+check "a script gets no icons fetched until the settings let it" 0 "4 there are no icons here yet: open Vaector's Icons tab once, or let scripts fetch them in its Settings
+0" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'icons ambul'" do 'SAY RC ERRORTEXT' do "'icon ambulance'" do 'SAY RESULT <> ""'
+check "place puts one object behind, above or into another" 0 "shape-3 shape-6 start shape-2 shape-4 shape-5
+shape-6 start shape-2 shape-3 shape-4 shape-5" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'place 6 above 3'" do "'ids'" do 'SAY RESULT' do "'place 3 into 6'" do "'ids'" do 'SAY RESULT' do "'undo'" do "'undo'"
 check "SVG('selection') gives the selected objects alone" 0 "the ellipse alone" -- \
     "$SVGSEND" do "ADDRESS VAECTOR 'select 3'" do "part = SVG('selection')" do "IF INDEX(part, '<ellipse') > 0 & INDEX(part, '<rect') = 0 THEN SAY 'the ellipse alone'"
@@ -265,7 +277,7 @@ check "cycle.rexx draws a circle of arrows, each one's point in the notch of the
 cycle group 6
 shape-11 shape-7 #6d6e71 none
 6" -- \
-    sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle name'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
+    sh -c "\"$SVGSEND\" run \"$SCRIPTS/cycle.rexx\" && \"$SVGSEND\" do 'ADDRESS VAECTOR' do \"'get cycle id'\" do 'n = RESULT' do \"'get cycle kind'\" do 'k = RESULT' do \"'count path'\" do 'SAY n k RESULT + 1' \
         do \"'at 327.7 63.7'\" do 'a = RESULT' do \"'at 343 65'\" do 'b = RESULT' do \"'get 11 fill'\" do 'f = RESULT' do \"'get 11 stroke'\" do 'SAY a b f RESULT' do \"'undo'\" do \"'count'\" do 'SAY RESULT'"
 check "what a script said before an error comes out before the error" 1 "said first
 line 1: SVG takes nothing, or 'selection'" -- \
@@ -274,7 +286,7 @@ check "SVG of anything else is refused, and ends the script" 1 "line 1: SVG take
     "$SVGSEND" do "x = SVG('everything')" do "SAY 'not reached'"
 check "the selection is a script's to set and read" 0 "2
 shape-3
-shape-1" -- \
+start" -- \
     "$SVGSEND" do "ADDRESS VAECTOR 'select 1 3'" do 'SAY ARRAY_LENGTH(SELECTION())' do 'DO s OVER SELECTION(); SAY s; END'
 sleep 0.3
 check "the saved file is SVG any viewer shows" 0 "1
@@ -282,6 +294,7 @@ check "the saved file is SVG any viewer shows" 0 "1
 2" -- \
     sh -c "grep -c '<svg xmlns=\"http://www.w3.org/2000/svg\"' \"$SVGPIC\"; grep -c '<rect id=' \"$SVGPIC\"; grep -c 'data-kind=\"connector\"' \"$SVGPIC\""
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
+mkdir -p "$DATA/Vaector"; printf 'fetch=yes\n' > "$DATA/Vaector/settings.txt"
 "$APP" --port:"$SVGNAME" --auth:vaector --headless "$SVGPIC" > "$WORK/svg2.log" 2>&1 &
 SVG_PID=$!
 tries=0
@@ -291,6 +304,14 @@ done
 check "opened again, the drawing is what was saved: kinds, labels, connectors still joined" 0 "6 rect Start connector shape-1 shape-2
 group" -- \
     "$SVGSEND" do "ADDRESS VAECTOR" do "'count'" do 'n = RESULT' do "'get 1 kind'" do 'k = RESULT' do "'get 1 text'" do 't = RESULT' do "'get 5 kind'" do 'c = RESULT' do "'get 5 from'" do 'f = RESULT' do "'get 5 to'" do 'SAY n k t c f RESULT' do "'get 3 kind'" do 'SAY RESULT'
+check "and with it let, a script finds one, places it, and the drawing says where it is from" 0 "lucide:ambulance lucide:siren
+ambulance group
+1" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'icons ambul'" do 'SAY RESULT' do "'icon ambulance 300 200 48'" do 'i = RESULT' do "'get' i 'kind'" do 'SAY i RESULT' do "'get' i 'inside'" do 'SAY INDEX(RESULT, "https://lucide.dev/icons/ambulance") > 0' do "'undo'"
+check "a logo is fetched when it is asked for, and one that is not there is refused" 0 "github
+4 there is no icon nobody
+4 gone could not be fetched" -- \
+    "$SVGSEND" do "ADDRESS VAECTOR" do "'icon simple:github'" do 'SAY RESULT' do "'undo'" do "'icon nobody'" do 'SAY RC ERRORTEXT' do "'icon gone'" do 'SAY RC ERRORTEXT'
 kill "$SVG_PID" 2>/dev/null; wait "$SVG_PID" 2>/dev/null
 printf '<svg width="100" height="80"><rect x="10" y="10" width="30" height="20" fill="red"/><image href="a.png"/></svg>' > "$WORK/other.svg"
 "$APP" --port:"$SVGNAME" --auth:vaector --headless "$WORK/other.svg" > "$WORK/svg3.log" 2>&1 &

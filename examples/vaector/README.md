@@ -229,7 +229,8 @@ one too. Scripts take it wherever they take `shape-N`.
 **Icons** that others publish are in the second tab, and in File > Insert an
 icon.... Type a word, and those whose name or tags have it are shown as it is
 typed; press one, and it is on the page as one object, 72 across, to be sized
-and coloured like any group. Back, More and the wheel turn the page.
+and coloured like any group; or drag it from the tab to where it is to go,
+where it lines up as anything dragged does. Back, More and the wheel turn the page.
 
 | Source | What | Terms |
 |---|---|---|
@@ -714,6 +715,7 @@ no backend files or flags.
 | [iconset.ae](iconset.ae), [licences.ae](licences.ae) | Icons that others publish: reading what each serves, finding one, writing it with its credit; and the notices. |
 | [fetch.ae](fetch.ae) | Getting them: all of Vaector that uses a network. |
 | [iconview.ae](iconview.ae) | Those found, as a grid. |
+| [carry.ae](carry.ae) | One dragged from there to the page: where it lands. |
 | [detail.ae](detail.ae) | What SVG says of a shape beside its properties: the names, and what they take. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |
 | [markers.ae](markers.ae), [runs.ae](runs.ae) | A line's ends from another program; words of several looks or along a path: found in SVG, for painting. |

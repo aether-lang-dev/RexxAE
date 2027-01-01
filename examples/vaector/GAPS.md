@@ -112,8 +112,7 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
   tabs (aether-ui gives the application none).
 
 - [ ] Icons: a word with a letter wrong finds nothing; no choosing size or
-  colour before one is placed; pressed and not dragged to its place; the cells
-  are not reached by keyboard. Behind a proxy none are fetched.
+  colour before one is placed; the cells are not reached by keyboard. Behind a proxy none are fetched.
 
 ## Files
 

@@ -5,7 +5,7 @@ import std.string
 import vg
 import examples.vaector.iconset
 
-exports(paint, at, fits, CELL_W, CELL_H)
+exports(paint, ghost, at, fits, CELL_W, CELL_H)
 
 const CELL_W: float = 78.0
 const CELL_H: float = 80.0
@@ -30,6 +30,27 @@ at(x: float, y: float, width: float, k: float) -> int {
     col = (x / (CELL_W * k)) as int
     if col >= n { return -1 }
     return (y / (CELL_H * k)) as int * n + col
+}
+
+// An icon's picture, opened once.
+opened(c: *iconset.Icon, name: string, cache: ptr) -> ptr {
+    if map.map_has(cache, name) != 1 {
+        read = vg.icon_open(iconset.preview(c, INK))
+        if read == null { return null }
+        map.map_put_raw(cache, name, read)
+    }
+    return map.map_get_raw(cache, name)
+}
+
+// One on its way to the page, `side` across and its square's corner at (x, y):
+// fainter than it will be.
+ghost(node: ptr, icons: ptr, name: string, x: float, y: float, side: float, cache: ptr) {
+    c = iconset.by_name(icons, name)
+    if c == null { return }
+    read = opened(c, name, cache)
+    if read == null { return }
+    e = vg.icon(node, read, x, y, side, side)
+    vg.opacity(e, 0.6)
 }
 
 line(node: ptr, words: string, most: int, x: float, y: float, size: float, colour: string) {
@@ -58,11 +79,8 @@ paint(node: ptr, icons: ptr, found: string, first: int, width: float, height: fl
         c = iconset.by_name(icons, name)
         if c == null { continue }
         if c.body != "" {
-            if map.map_has(cache, name) != 1 {
-                read = vg.icon_open(iconset.preview(c, INK))
-                if read != null { map.map_put_raw(cache, name, read) }
-            }
-            if map.map_has(cache, name) == 1 { vg.icon(node, map.map_get_raw(cache, name), x + (CELL_W - 32.0) / 2.0 * k, y + 10.0 * k, 32.0 * k, 32.0 * k) }
+            read = opened(c, name, cache)
+            if read != null { vg.icon(node, read, x + (CELL_W - 32.0) / 2.0 * k, y + 10.0 * k, 32.0 * k, 32.0 * k) }
         }
         // Its name, and which source or, of a logo in versions, which.
         under = iconset.set_name(c.set)

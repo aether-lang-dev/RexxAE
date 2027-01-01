@@ -279,7 +279,7 @@ clean:
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
-# with it (aether-ui fec168b or later, Aether 0.1007.0), so the build names no backend
+# with it (aether-ui 181f7a7 or later, Aether 0.1007.0), so the build names no backend
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.
@@ -291,7 +291,7 @@ UI_ROOT = $(abspath $(UI_DIR))
 UI_LIBS = --lib $(UI_ROOT) --lib $(UI_ROOT)/deps/ae2d
 UI_CHECK = test -f $(UI_ROOT)/ui/module.ae || { echo "no aether-ui checkout at $(UI_ROOT); set UI_DIR"; exit 2; }; \
 	test -f $(UI_ROOT)/deps/ae2d/aether.toml || { echo "aether-ui's ae2d is not there: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }; \
-	test -f $(UI_ROOT)/deps/ae2d/vg/offscreen.ae || { echo "aether-ui's ae2d is out of date: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }
+	test -f $(UI_ROOT)/deps/ae2d/vg/test/test_scene_svg.ae || { echo "aether-ui's ae2d is out of date: run 'git -C $(UI_ROOT) submodule update --init'"; exit 2; }
 VAECTOR_DRIVER := $(if $(AETHER_UI_WITH_DRIVER),-DAETHER_UI_WITH_DRIVER)
 VAECTOR_SRC := $(wildcard examples/vaector/*.ae) $(wildcard examples/remote/*.ae)
 vaector: build/vaector/vaector
@@ -370,7 +370,7 @@ build/remote/test_vaector_svg: tests/test_vaector_svg.ae $(VAECTOR_PURE) example
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) -o $@
 
 # AeVG with no toolkit linked wants its text-metrics stub.
-build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/svgin.ae examples/vaector/paint.ae examples/vaector/markers.ae examples/vaector/runs.ae examples/vaector/letters.ae examples/vaector/photo.ae examples/vaector/picture.ae examples/vaector/handles.ae examples/vaector/snap.ae | build/remote
+build/remote/test_vaector_paint: tests/test_vaector_paint.ae $(VAECTOR_PURE) examples/vaector/svgin.ae examples/vaector/paint.ae examples/vaector/markers.ae examples/vaector/letters.ae examples/vaector/photo.ae examples/vaector/picture.ae examples/vaector/handles.ae examples/vaector/snap.ae | build/remote
 	@$(UI_CHECK)
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 

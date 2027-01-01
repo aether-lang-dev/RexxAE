@@ -46,8 +46,9 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
     edits, take_save, ask_save, keep_journal, journaling, take_journal, note, note_script, take_scripts,
     narrow_journal, id_text, parse_id, describe,
-    WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE, MAX_SPAN)
+    WIDTH, HEIGHT, MIN_SIZE, MAX_SIZE, MAX_SPAN, WIDEST)
 
+const WIDEST: float = 1000.0   // the thickest a line may be
 const WIDTH = 640
 const HEIGHT = 420
 const MIN_SIZE = 4
@@ -2151,7 +2152,7 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
         } else { s.dash = string.copy(pattern) }
     } else if prop == "width" {
         if !numeric { return "width takes a number", false }
-        if n < 0.0 || n > 100.0 { return "the width must be 0..100", true }
+        if n < 0.0 || n > WIDEST { return "the width must be 0..1000", true }
         if s.kind == "group" {
             hi = block_end(d, index_of(d, id))
             for (j = index_of(d, id) + 1; j < hi; j++) {

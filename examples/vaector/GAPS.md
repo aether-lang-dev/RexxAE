@@ -7,7 +7,7 @@ found. [README.md](README.md) says what Vaector does; its Limits section keeps
 only how present features behave. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
+Last gone through: 2027-01-01, Aether 0.1055.0 and aether-ui 181f7a7.
 
 ## Not verified
 
@@ -71,8 +71,7 @@ Last gone through: 2026-12-31, Aether 0.1055.0 and aether-ui 56928c9.
   `paint-order`, `marker-mid`, a marker in its line's colour, stretched and
   vertical words, a `<foreignObject>`, motion. Comments are not kept.
 - [ ] Style rules but for a tag, a class or an id: counted, and not applied.
-- [ ] Words of several looks written over: they are kept whole. A group that is
-  clipped keeps the words in it, and may put a `<tspan>`'s after its text's.
+- [ ] Words of several looks written over: they are kept whole.
 - [ ] Connectors to a turned object's outline, not its box.
 - [ ] Connectors that keep off each other: two that take the same way lie one
   over the other, and must be parted by their sides.

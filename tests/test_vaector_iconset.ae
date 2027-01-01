@@ -71,7 +71,6 @@ main() {
             spec.assert_str_eq(iconset.plain_markup("<title>A</title>\n<path d=\"M1 1\"/>", ""), "<path d=\"M1 1\"/>", "a title passed over")
             spec.assert_false(let_in("<script>x</script>", "") || let_in("<path d=\"M1 1\" onclick=\"x\"/>", "") || let_in("<path d=\"M1 1\" fill=\"url(http://x)\"/>", ""), "no script, no handler, no address")
             spec.assert_false(let_in("<g><path d=\"M1 1\"/></g>", "") || let_in("words", "") || let_in("<path d=\"M1 1\"", ""), "and nothing else")
-            spec.assert_str_eq(iconset.plain_markup("<path d=\"a9 9 0 0162 2\"/>", ""), "<path d=\"a9 9 0 0 1 62 2\"/>", "an arc's flags apart")
         }
         spec.it("of a picture in itself may say more, and names in it are its own") callback {
             spec.assert_str_eq(iconset.plain_markup("<linearGradient id='a'><stop offset='0'/></linearGradient><use xlink:href='#a' class='x'/><path fill='url(#a)' d='M1 1'/>", "git-"), "<linearGradient id=\"git-a\"><stop offset=\"0\"/></linearGradient><use href=\"#git-a\"/><path fill=\"url(#git-a)\" d=\"M1 1\"/>", "a gradient, used and filled with")

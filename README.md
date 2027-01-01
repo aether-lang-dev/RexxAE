@@ -488,9 +488,9 @@ prebuilt runtime. On 0.1055.0, `make test`,
 `make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
 where 0.1034.0 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 304 specs (82 for the drawing
+**Examples.** `make remote-test` runs Vaector's 308 specs (82 for the drawing
 and its commands, 45 for the pointer, 29 for pictures, settings, the view,
-properties and the Objects table's rows, 48 for SVG, 27 for the painted
+properties and the Objects table's rows, 52 for SVG, 27 for the painted
 pixels, 11 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes, 7 for ways round, 5 for a script
@@ -504,8 +504,8 @@ pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1055.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 56928c9 (2026-12-31, with its `deps/ae2d` submodule; Vaector
-needs fec168b or later), and have run nowhere else.
+aether-ui 181f7a7 (2027-01-01, with its `deps/ae2d` submodule; Vaector
+needs 181f7a7 or later), and have run nowhere else.
 
 The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui
 bddfdc7) was run on 0.1038.0 by the distance collaborator on 2026-12-27:

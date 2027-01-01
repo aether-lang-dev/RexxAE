@@ -133,7 +133,16 @@ box_round(v: *View, x: float, y: float, w: float, h: float, rx: float, ry: float
     }
     if rx > w / 2.0 { rx = w / 2.0 }
     if ry > h / 2.0 { ry = h / 2.0 }
-    return "M ${at(v, x + rx, y)} L ${at(v, x + w - rx, y)} Q ${at(v, x + w, y)} ${at(v, x + w, y + ry)} L ${at(v, x + w, y + h - ry)} Q ${at(v, x + w, y + h)} ${at(v, x + w - rx, y + h)} L ${at(v, x + rx, y + h)} Q ${at(v, x, y + h)} ${at(v, x, y + h - ry)} L ${at(v, x, y + ry)} Q ${at(v, x, y)} ${at(v, x + rx, y)} Z"
+    // How far a curve's own points are from the corner, for a quarter of an
+    // ellipse: what SVG says an rx is.
+    kx = rx * (1.0 - KAPPA)
+    ky = ry * (1.0 - KAPPA)
+    r = x + w
+    b = y + h
+    top = "M ${at(v, x + rx, y)} L ${at(v, r - rx, y)} C ${at(v, r - kx, y)} ${at(v, r, y + ky)} ${at(v, r, y + ry)}"
+    right = "L ${at(v, r, b - ry)} C ${at(v, r, b - ky)} ${at(v, r - kx, b)} ${at(v, r - rx, b)}"
+    bottom = "L ${at(v, x + rx, b)} C ${at(v, x + kx, b)} ${at(v, x, b - ky)} ${at(v, x, b - ry)}"
+    return "${top} ${right} ${bottom} L ${at(v, x, y + ry)} C ${at(v, x, y + ky)} ${at(v, x + kx, y)} ${at(v, x + rx, y)} Z"
 }
 
 // An ellipse in the box x, y, w, h: four curves.

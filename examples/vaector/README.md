@@ -639,7 +639,7 @@ triangle 300 100 50
 ## Limits
 
 What Vaector does not do yet, and what of it has not been checked where,
-is a checklist in [GAPS.md](GAPS.md). How what is here behaves at its
+is in [GAPS.md](GAPS.md). How what is here behaves at its
 edges:
 
 Open with changes not saved asks by being asked twice, not with a
@@ -660,7 +660,7 @@ git -C ../aether-ui submodule update --init   # ae2d, aether-ui's 2D core
 ```
 
 It is the only part of RexxAE that needs one. `import ui` brings
-aether-ui's native backend for this OS with it (aether-ui 181f7a7 or
+aether-ui's native backend for this OS with it (aether-ui c82fb61 or
 later, on Aether 0.1007.0 or later), so the build is one
 `ae build vaector.ae --lib <aether-ui> --lib <aether-ui>/deps/ae2d`, with
 no backend files or flags.

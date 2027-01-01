@@ -89,7 +89,7 @@ main() {
 
 ## Build and test
 
-Targets Aether **0.1055.0**, which is also the floor (the current release;
+Targets Aether **0.1059.0**, which is also the floor (the current release;
 nothing older is supported). Requires a C compiler and make. Tests require
 Python 3; differential tests and inventory generation also need Node.js and a
 RexxJS checkout. No npm install is required.
@@ -112,10 +112,10 @@ make inventory check-inventory  # function/dependency analysis
 The library is `build/librexxae.dylib` on macOS and `build/librexxae.so` on
 Linux; below, `librexxae.<ext>` means whichever your platform builds.
 
-Install and select the release with `ae version install 0.1055.0` and
-`ae version use 0.1055.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1059.0` and
+`ae version use 0.1059.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.1055.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1059.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
@@ -482,15 +482,16 @@ executables. Twelve compiler rejection probes and the pinned guest/import
 surfaces protect the containment contract. `make asan` runs fifteen of the native spec
 executables under AddressSanitizer and LeakSanitizer, an extra lane for a
 host where Valgrind cannot start; it instruments the generated C, not the
-prebuilt runtime. On 0.1055.0, `make test`,
+prebuilt runtime. On 0.1059.0, `make test`,
 `make parity`, `make containment`, `make memcheck` and `make asan` pass on Linux x86_64
-(Ubuntu 24.04, with Valgrind), and `make test`, `make parity` and
-`make containment` on macOS arm64 (cdc0bf6). It has not been run elsewhere,
+(Ubuntu 24.04, with Valgrind); `make test`, `make parity` and
+`make containment` last passed on macOS arm64 on 0.1055.0 (cdc0bf6).
+Neither has been run elsewhere,
 where 0.1034.0 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 308 specs (82 for the drawing
+**Examples.** `make remote-test` runs Vaector's 310 specs (82 for the drawing
 and its commands, 45 for the pointer, 29 for pictures, settings, the view,
-properties and the Objects table's rows, 52 for SVG, 27 for the painted
+properties and the Objects table's rows, 52 for SVG, 29 for the painted
 pixels, 11 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes, 7 for ways round, 5 for a script
@@ -503,9 +504,9 @@ drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
-0.1055.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui 181f7a7 (2027-01-01, with its `deps/ae2d` submodule; Vaector
-needs 181f7a7 or later), and have run nowhere else.
+0.1059.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+aether-ui c82fb61 (2027-01-01, with its `deps/ae2d` submodule; Vaector
+needs c82fb61 or later), and have run nowhere else.
 
 The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui
 bddfdc7) was run on 0.1038.0 by the distance collaborator on 2026-12-27:

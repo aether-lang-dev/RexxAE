@@ -978,6 +978,10 @@ keep_whole(L: *Load, node: ptr, c: *Ctx) -> int {
     if !found || x1 - x0 <= 0.0 || y1 - y0 <= 0.0 { return 0 }
     id, why = doc.add_svg(L.d, x0, y0, x1 - x0, y1 - y0, "${geom.num(x0)} ${geom.num(y0)} ${geom.num(x1 - x0)} ${geom.num(y1 - y0)}", inner)
     if why != "" { return 0 }
+    // How it mixes is with what is under it on the page, which it cannot from
+    // inside an object of its own: so it is the object's.
+    how = attr(node, "mix-blend-mode")
+    if how != "" && how != "normal" { doc.keep_details(L.d, id, detail.put("", "mix-blend-mode", how), "") }
     L.kept = L.kept + 1
     return id
 }

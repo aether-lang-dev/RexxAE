@@ -14,6 +14,7 @@ import examples.vaector.paint
 import examples.vaector.photo
 import examples.vaector.picture
 import examples.vaector.svgin
+import examples.vaector.svgout
 
 // The colour painted at a canvas pixel, as "r g b".
 seen(off: ptr, x: int, y: int) -> string {
@@ -433,6 +434,17 @@ main() {
             command.run(d, "set 5 fill #ffff00")
             command.run(d, "set 5 mix-blend-mode multiply")
             spec.assert_str_eq(seen(painted(d, 1.0, 0.0, 0.0, false), 345, 130), "0 255 0", "cyan times yellow")
+            doc.free(d)
+        }
+        spec.it("what is kept whole mixes with the page under it, and not with nothing") callback {
+            d = doc.new()
+            svgin.load(d, "<svg width='640' height='420'><linearGradient id='g'><stop stop-color='#ffff00'/></linearGradient><rect x='100' y='100' width='60' height='60' fill='#00ffff'/><rect x='130' y='100' width='60' height='60' fill='url(#g)' style='mix-blend-mode:multiply'/></svg>")
+            _rc, kind, _no = command.run(d, "get 2 kind")
+            spec.assert_str_eq("${kind} ${seen(painted(d, 1.0, 0.0, 0.0, false), 145, 130)}", "svg 0 255 0", "cyan times yellow")
+            e = doc.new()
+            svgin.load(e, svgout.text(d))
+            spec.assert_str_eq(seen(painted(e, 1.0, 0.0, 0.0, false), 145, 130), "0 255 0", "and when it has been saved and opened")
+            doc.free(e)
             doc.free(d)
         }
         spec.it("a marker from another program is at the line's end, along it") callback {

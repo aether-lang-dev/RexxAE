@@ -1,0 +1,132 @@
+// The icons that others publish, got from where they publish them and kept in
+// a folder of Vaector's own, so that they are there without a network too.
+// This is all of Vaector that reaches a network, and it asks the addresses in
+// FILES, and a logo's by its name, for a file and nothing else: no words that
+// are searched for go out, and it follows no redirect.
+import std.fs
+import std.http.client
+import std.os
+import std.string
+import std.time
+import examples.vaector.iconset
+
+exports(folder_has, stale, lists, read_lists, logo, get)
+
+// What is fetched, and the name it is kept under: NAME ADDRESS.
+const FILES = "lucide-tags.json https://lucide.dev/api/tags
+lucide-shapes.json https://lucide.dev/api/icon-nodes
+feather-tags.json https://raw.githubusercontent.com/feathericons/feather/main/src/tags.json
+feather-shapes.json https://cdn.jsdelivr.net/npm/feather-icons@4/dist/icons.json
+simple-brands.json https://raw.githubusercontent.com/simple-icons/simple-icons/develop/data/simple-icons.json
+simple-slugs.md https://raw.githubusercontent.com/simple-icons/simple-icons/develop/slugs.md
+devicon.json https://raw.githubusercontent.com/devicons/devicon/master/devicon.json
+tiny-index.html https://edent.github.io/SuperTinyIcons/"
+
+const MOST = 6000000            // bytes in one of them
+const DAY = 86400               // seconds: how long the sites say theirs are good for
+
+within(folder: string, name: string) -> string { return "${folder}/${name}" }
+
+// Where an address is asked for: itself, or for the tests, a stand-in on this
+// machine that VAECTOR_ICONS_AT names (http://127.0.0.1:PORT and no other).
+asked(url: string) -> string {
+    at = os.getenv("VAECTOR_ICONS_AT")
+    if at == null || string.starts_with(at, "http://127.0.0.1:") != 1 { return string.copy(url) }
+    return "${at}/${string.substring(url, 8, string.length(url))}"
+}
+
+// What is at an address, within so many seconds. Returns (it, "" or why not).
+get(url: string, seconds: int) -> (string, string) {
+    req = client.request("GET", asked(url))
+    if req == null { return "", "cannot ask for ${url}" }
+    _t = client.set_timeout(req, duration(seconds))
+    _r = client.set_follow_redirects(req, 0)
+    _m = client.set_max_response(req, MOST)
+    _h = client.set_header(req, "User-Agent", "Vaector")
+    resp, err = client.send_request(req)
+    client.request_free(req)
+    if err != "" {
+        if resp != null { client.response_free(resp) }
+        return "", string.copy(err)
+    }
+    status = client.response_status(resp)
+    out = string.copy(client.response_body(resp))
+    client.response_free(resp)
+    if status != 200 { return "", "${url} answered ${status}" }
+    return out, ""
+}
+duration(seconds: int) -> Duration { return 1s * seconds }
+
+// Whether the folder has every list.
+folder_has(folder: string) -> bool {
+    lines = string.split(FILES, "\n")
+    all = true
+    for (i = 0; i < string.string_array_size(lines); i++) {
+        line = string.string_array_get(lines, i)
+        if fs.exists(within(folder, string.substring(line, 0, string.index_of(line, " ")))) != 1 { all = false }
+    }
+    string.string_array_free(lines)
+    return all
+}
+
+// Whether any is older than a day, or not there.
+stale(folder: string) -> bool {
+    if !folder_has(folder) { return true }
+    lines = string.split(FILES, "\n")
+    old = false
+    for (i = 0; i < string.string_array_size(lines); i++) {
+        line = string.string_array_get(lines, i)
+        at, err = fs.mtime(within(folder, string.substring(line, 0, string.index_of(line, " "))))
+        if err != "" || time.now_ms() / 1000 - at > DAY { old = true }
+    }
+    string.string_array_free(lines)
+    return old
+}
+
+// Fetch the lists. One that does not come leaves the one there was. Returns
+// "" or why one did not. It takes as long as the network does: off the
+// window's thread.
+lists(folder: string) -> string {
+    no = fs.mkdir_p(folder)
+    if no != "" { return "cannot make ${folder}: ${no}" }
+    why = ""
+    lines = string.split(FILES, "\n")
+    for (i = 0; i < string.string_array_size(lines); i++) {
+        line = string.string_array_get(lines, i)
+        gap = string.index_of(line, " ")
+        text, err = get(string.substring(line, gap + 1, string.length(line)), 30)
+        if err == "" { err = fs.write(within(folder, string.substring(line, 0, gap)), text) }
+        if err != "" && why == "" { why = string.copy(err) }
+    }
+    string.string_array_free(lines)
+    return why
+}
+
+kept(folder: string, name: string) -> string {
+    text, err = fs.read(within(folder, name))
+    if err != "" { return "" }
+    return text
+}
+// The icons in the lists a folder has: iconset.ae's.
+read_lists(folder: string) -> ptr {
+    out = iconset.new()
+    _a = iconset.read_lucide(out, kept(folder, "lucide-tags.json"), kept(folder, "lucide-shapes.json"))
+    _b = iconset.read_feather(out, kept(folder, "feather-tags.json"), kept(folder, "feather-shapes.json"))
+    _c = iconset.read_simple(out, kept(folder, "simple-brands.json"), kept(folder, "simple-slugs.md"))
+    _e = iconset.read_devicon(out, kept(folder, "devicon.json"))
+    _d = iconset.read_tiny(out, kept(folder, "tiny-index.html"))
+    return out
+}
+
+// One logo's SVG, from the folder, or if it may be from where `url` says.
+// `name` is iconset's SET-NAME, held to letters, digits and dashes. "" when it is not
+// to be had.
+logo(folder: string, name: string, url: string, may: bool, seconds: int) -> string {
+    text = kept(folder, "logo-${name}.svg")
+    if text != "" || !may { return text }
+    got, err = get(url, seconds)
+    if err != "" { return "" }
+    _m = fs.mkdir_p(folder)
+    _w = fs.write(within(folder, "logo-${name}.svg"), got)
+    return got
+}

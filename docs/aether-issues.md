@@ -46,6 +46,19 @@ colour, face and weight (all are its text's), a `<textPath>`, a `<marker>`,
 what is inside it, so `a <b>c</b> d` cannot be told from `a d <b>c</b>`.
 Vaector paints the first three itself (`runs.ae`, `markers.ae`).
 
+**AeVG: an arc's flags run together are read as one number.**
+`a192 192 90 00162 295` is `0 0 162 295` to SVG 1.1's grammar; the pattern in
+`vg/svg/normalizer.ae` takes `00162` whole, and the rest of the path is wrong
+or dropped (ae2d b4a3c05). Minified icons are full of it: Super Tiny Icons'
+Chrome and Firefox. Vaector puts blanks in as it reads (`geom.arcs_apart`).
+
+**AeVG: masks, filters and a `<use>` of a `<use>` in the SVG loader.** Of Super
+Tiny Icons' 477 logos drawn by Vaector and by Chromium (2026-12-31), 464 look
+the same. The others: `google_maps` (a `mask` over a group) and
+`google_maps_old` (a `clipPath` of a `<use>`) are blank; `parrotos` has a stop
+of `#0000`, four digits, painted black; `rclone` and `glitch` have CSS filter
+functions.
+
 ## Resolved
 
 | Issue | How |

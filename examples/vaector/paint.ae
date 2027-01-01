@@ -639,6 +639,11 @@ tags(node: ptr, d: ptr, zoom: float, dx: float, dy: float) {
     for (i = 0; i < doc.count(d); i++) {
         s = doc.nth(d, i)
         if !doc.shows(d, s) { continue }
+        // In a group that is small here, an icon say, they would hide it.
+        if doc.s_parent(s) != 0 {
+            _gx, _gy, gw, gh = doc.bounds(d, doc.top_of(d, doc.s_id(s)))
+            if gw * zoom < 110.0 && gh * zoom < 110.0 { continue }
+        }
         x, y, _w, _h = doc.bounds(d, doc.s_id(s))
         label = string.from_int(doc.s_id(s))
         wide = 6.0 * string.length(label) + 6.0

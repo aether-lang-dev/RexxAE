@@ -73,7 +73,7 @@ import examples.vaector.layout
 exports(run, verbs)
 
 verbs() -> string {
-    return "add, connect, move, nudge, resize, fit, like, rotate, point, set, get, delete, duplicate, paste, front, back, forward, backward, place, group, ungroup, align, distribute, flip, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
+    return "add, connect, move, nudge, resize, fit, like, rotate, point, set, get, delete, duplicate, paste, icon, icons, front, back, forward, backward, place, group, ungroup, align, distribute, flip, layout, outline, select, selection, ids, count, at, bounds, page, picture, undo, redo, clear, save, help"
 }
 
 is_blank(c: int) -> bool { return c == 32 || c == 9 }
@@ -461,6 +461,12 @@ paste(d: ptr, text: string) -> (int, string, string) {
     }
     if string.starts_with(svg, "<") == 0 { return 8, "", "paste takes SVG, or X Y and SVG" }
     if string.length(svg) > PASTE_MOST { return 4, "", "paste takes at most ${PASTE_MOST} characters of SVG" }
+    return put(d, svg, placed, x, y)
+}
+
+// Put SVG in the drawing, its middle at (x, y) or, not `placed`, where it
+// was. Its objects' ids are the reply.
+put(d: ptr, svg: string, placed: bool, x: float, y: float) -> (int, string, string) {
     if placed && (x < 0.0 || y < 0.0 || x > doc.page_w(d) || y > doc.page_h(d)) {
         return 4, "", "the centre must be on the canvas, 0..${geom.num(doc.page_w(d))} by 0..${geom.num(doc.page_h(d))}"
     }
@@ -489,6 +495,40 @@ paste(d: ptr, text: string) -> (int, string, string) {
     intarr.intarr_free(ids)
     // Done, and ERRORTEXT says what of it the drawing could not take.
     return 0, out, left
+}
+
+// icons WORDS: the names of those they fit, best first; SET:WORDS from one
+// source. icon NAME [X Y [SIZE]]: one of them, on the page.
+const ICON_SIZE: float = 72.0
+icons(d: ptr, verb: string, text: string) -> (int, string, string) {
+    if verb == "icons" {
+        if words(text) < 2 { return 8, "", "icons takes words to look for" }
+        names, no = doc.icons_like(d, rest(text, 1))
+        if no != "" { return 4, "", no }
+        return 0, names, ""
+    }
+    argc = words(text) - 1
+    x = doc.page_w(d) / 2.0
+    y = doc.page_h(d) / 2.0
+    size = ICON_SIZE
+    good = argc == 1 || argc == 3 || argc == 4
+    if good && argc >= 3 {
+        px, xok = geom.parse_num(word(text, 2))
+        py, yok = geom.parse_num(word(text, 3))
+        x = px
+        y = py
+        good = xok && yok
+    }
+    if good && argc == 4 {
+        n, ok = geom.parse_num(word(text, 4))
+        size = n
+        good = ok
+    }
+    if !good { return 8, "", "icon takes NAME, or NAME X Y, or NAME X Y SIZE" }
+    if size < 4.0 || size > 4000.0 { return 4, "", "the size must be 4..4000" }
+    svg, no = doc.icon_svg(d, word(text, 1), size)
+    if no != "" { return 4, "", no }
+    return put(d, svg, true, x, y)
 }
 
 // picture [page|numbers|selection] [WIDTH]
@@ -635,6 +675,7 @@ run(d: ptr, text: string) -> (int, string, string) {
         return 0, "", ""
     }
     doc.begin(d)
+    if verb == "icons" || verb == "icon" { return icons(d, verb, text) }
     if verb == "paste" {
         prc, pasted, left = paste(d, text)
         doc.commit(d)

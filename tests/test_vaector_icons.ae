@@ -2,6 +2,7 @@
 // icons and icon strip (icons.ae) and its AeVG tree-table (treeview.ae),
 // on a windowless AeVG surface. Needs an aether-ui checkout on the module
 // path and its text-metrics stub; nothing here opens a window.
+import std.map
 import std.spec
 import std.string
 import vg
@@ -10,6 +11,8 @@ import examples.vaector.doc
 import examples.vaector.command
 import examples.vaector.menus
 import examples.vaector.icons
+import examples.vaector.iconset
+import examples.vaector.iconview
 import examples.vaector.outline
 import examples.vaector.treeview
 
@@ -44,6 +47,8 @@ blackest(off: ptr, x: int, y: int, w: int, h: int) -> int {
     return least
 }
 
+paint_cache() -> ptr { return map.map_new() }
+
 main() {
     fw = spec.init()
     spec.describe(fw, "the commands") {
@@ -61,7 +66,7 @@ main() {
             }
             string.string_array_free(parts)
             spec.assert_str_eq(unnamed, "", "none shows its own command word")
-            spec.assert_eq(count, 117, "6 File, 14 Edit, 22 Arrange, 13 View, 16 Scripts, 23 and 23 cells")
+            spec.assert_eq(count, 118, "7 File, 14 Edit, 22 Arrange, 13 View, 16 Scripts, 23 and 23 cells")
             spec.assert_str_eq(menus.menus(), "File Edit Arrange View Scripts", "the menus")
             spec.assert_str_eq(menus.items("Tools"), "", "no such menu")
             spec.assert_str_eq("${menus.label("arrow:both")} / ${menus.label("arrow:end")} / ${menus.label("arrow:start")}", "Arrows at both ends <--> / Arrow at the end --> / Arrow at the start <--", "the line endings, by name")
@@ -207,6 +212,17 @@ main() {
             spec.assert_true(blackest(off, 356, 0, 44, 19) > 150 && blackest(off, 356, 20, 22, 19) < 60 && blackest(off, 378, 20, 22, 19) < 60, "faint there, and dark for the one that does")
             outline.free(o)
             doc.free(d)
+        }
+        spec.it("the icons found are a grid, each cell one of them") callback {
+            s = iconset.new()
+            iconset.read_lucide(s, "{}", "{\"bar\":[[\"rect\",{\"x\":\"2\",\"y\":\"2\",\"width\":\"20\",\"height\":\"20\"}]],\"bat\":[[\"path\",{\"d\":\"M2 12H22\"}]]}")
+            spec.assert_str_eq("${iconview.fits(400.0, 339.0, 1.0)} ${iconview.fits(400.0, 339.0, 1.25)} ${iconview.fits(10.0, 10.0, 1.0)}", "20 12 1", "as many as there is room for, fewer when bigger, and never none")
+            spec.assert_str_eq("${iconview.at(10.0, 10.0, 400.0, 1.0)} ${iconview.at(80.0, 10.0, 400.0, 1.0)} ${iconview.at(80.0, 90.0, 400.0, 1.0)} ${iconview.at(395.0, 10.0, 400.0, 1.0)}", "0 1 6 -1", "across, then down; none beside them")
+            off = offscreen.offscreen(400, 160)
+            iconview.paint(offscreen.frame(off), s, "lucide:bar lucide:bat", 0, 400.0, 160.0, 1.0, paint_cache())
+            _p = offscreen.pixels(off)
+            spec.assert_true(inked(off, 23, 10, 32, 32, "241 245 249") > 200 && inked(off, 101, 10, 32, 32, "241 245 249") > 30 && inked(off, 160, 0, 200, 160, WHITE) == 0, "two, and nothing after them")
+            iconset.free(s)
         }
         spec.it("has the names and the labels in columns of their own, each cut to fit") callback {
             d = doc.new()

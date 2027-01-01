@@ -40,7 +40,7 @@ exports(new, free, clear, version, page_w, page_h, set_page,
     s_name, named, name_ok, written_id, id_of, place,
     s_from_side, s_to_side, side_near, reattach,
     point_count, point_at, set_point, insert_point, delete_point, segment_near,
-    set_reader, read_svg, set_fault, set_painter, painted, forbid_save, read_as, origin, remark,
+    set_reader, read_svg, set_fault, set_painter, painted, set_icons, icons_like, icon_svg, forbid_save, read_as, origin, remark,
     add_svg, s_markup, s_view, s_dash, dash_ok, s_gradient, label_ink, label_lines, measure_with, give, fit, LEADING, takes_text, gradient_ok, gradient_line,
     begin, commit, abandon, together, apart, steps, fold, restored, gathering, undo, redo, can_undo, can_redo, forget,
     shape_at, solid_at, top_of, shapes_json, shape_json, load_text, save_text, text_savable,
@@ -136,6 +136,9 @@ struct Doc {
     can_read: bool
     painter: fn      // paints it as a PNG: lent the same way (set_painter)
     can_paint: bool
+    finder: fn       // finds icons, and gives one as SVG: lent (set_icons)
+    giver: fn
+    can_find: bool
     no_save: bool    // whoever is asking may not have it saved
     from_x: float    // where on its page a selection Vaector wrote was,
     from_y: float    // for a drawing read from one (ours)
@@ -178,6 +181,7 @@ new() -> ptr {
     d.lenient = false
     d.can_read = false
     d.can_paint = false
+    d.can_find = false
     d.no_save = false
     d.from_x = 0.0
     d.from_y = 0.0
@@ -2148,7 +2152,12 @@ set_prop(doc: ptr, id: int, prop: string, value: string) -> (string, bool) {
     } else if prop == "width" {
         if !numeric { return "width takes a number", false }
         if n < 0.0 || n > 100.0 { return "the width must be 0..100", true }
-        s.width = n
+        if s.kind == "group" {
+            hi = block_end(d, index_of(d, id))
+            for (j = index_of(d, id) + 1; j < hi; j++) {
+                if at(d, j).kind != "group" && at(d, j).kind != "svg" { at(d, j).width = n }
+            }
+        } else { s.width = n }
     } else if prop == "opacity" {
         if !numeric { return "opacity takes a number", false }
         if n < 0.0 || n > 1.0 { return "the opacity must be 0..1", true }
@@ -2797,6 +2806,29 @@ set_painter(doc: ptr, cb: @keep fn) {
     d.can_paint = true
 }
 
+// Lend it icons: find(words) returns their names, give(name, size) one of
+// them as SVG; "" after set_fault on this drawing says why not.
+set_icons(doc: ptr, find: @keep fn, give_one: @keep fn) {
+    d = doc as *Doc
+    d.finder = find
+    d.giver = give_one
+    d.can_find = true
+}
+icons_like(doc: ptr, words: string) -> (string, string) {
+    d = doc as *Doc
+    if !d.can_find { return "", "there are no icons here" }
+    d.fault = ""
+    string out = call(d.finder, words)
+    return out, d.fault
+}
+icon_svg(doc: ptr, name: string, size: float) -> (string, string) {
+    d = doc as *Doc
+    if !d.can_find { return "", "there are no icons here" }
+    d.fault = ""
+    string out = call(d.giver, name, size)
+    return out, d.fault
+}
+
 // The drawing as a PNG in base64, by its painter, and "" or why not.
 painted(doc: ptr, what: string, width: int) -> (string, string) {
     d = doc as *Doc
@@ -2848,6 +2880,21 @@ origin(doc: ptr) -> (float, float, bool) {
 }
 remark(doc: ptr) -> string { return (doc as *Doc).remark }
 
+// What a page says, with the notices another has that it has not: the
+// <metadata id="licence-..."> that must go where its icons go.
+noticed(here: string, there: string) -> string {
+    out = string.copy(here)
+    from = string.index_of(there, "<metadata id=\"licence-")
+    while from >= 0 {
+        end = string.index_of_from(there, "</metadata>", from)
+        if end < 0 { return out }
+        one = string.substring(there, from, end + 11)
+        if string.contains(out, one) != 1 { out = "${out}${one}" }
+        from = string.index_of_from(there, "<metadata id=\"licence-", end)
+    }
+    return out
+}
+
 // Take copies of everything in another drawing, (dx, dy) away and in front
 // of what is here, and select them. Groups stay groups and connectors stay
 // joined; an object keeps its name unless one here has it. Returns how many
@@ -2871,6 +2918,7 @@ absorb(doc: ptr, other: ptr, dx: float, dy: float) -> int {
     }
     d.next_id = first + n
     // What its objects refer to comes with them.
+    if n > 0 { d.page_head = noticed(d.page_head, o.page_head) }
     if n > 0 && o.page_defs != "" && string.contains(d.page_defs, o.page_defs) != 1 { d.page_defs = "${d.page_defs}${o.page_defs}" }
     if n > 0 { touch(d) }
     return n

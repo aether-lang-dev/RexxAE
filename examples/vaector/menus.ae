@@ -18,7 +18,7 @@ menus() -> string { return "File Edit Arrange View Scripts" }
 
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
-    if menu == "File" { return "open place save save-as export export-png" }
+    if menu == "File" { return "open place insert-icon save save-as export export-png" }
     if menu == "Edit" { return "undo redo - cut copy copy-picture paste - delete duplicate - label bold italic - copy-look give-look - select-all" }
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn flip:across flip:down - lock unlock-all"
@@ -147,6 +147,8 @@ label(cmd: string) -> string {
     if cmd == "zoom-in" { return "Larger" }
     if cmd == "fit" { return "Fit the page" }
     if cmd == "set:snap" { return "Line up with other objects" }
+    if cmd == "insert-icon" { return "Insert an icon..." }
+    if cmd == "set:fetch" { return "Scripts may fetch icons" }
     if cmd == "set:grid" { return "Show a grid, and keep to it" }
     if cmd == "set:centred" { return "Draw shapes from their centre" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }

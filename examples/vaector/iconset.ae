@@ -1,0 +1,608 @@
+// Icons that others publish, to be found by a word and put in a drawing:
+// Lucide's and Feather's, drawn in lines; and Simple Icons', Super Tiny
+// Icons' and Devicon's, which are the logos of brands, in one colour or all. What each project serves is read here, matched and written
+// as SVG that says where it came from and on what terms. Fetching it is
+// fetch.ae's; nothing here knows about files, windows or the network.
+//
+// What is read came over a network, and is held to plain drawing: elements
+// that draw, their numbers and a colour.
+import std.json
+import std.list
+import std.string
+import examples.vaector.detail
+import examples.vaector.geom
+import examples.vaector.licences
+
+exports(Icon, new, free, read_lucide, read_feather, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, SETS, plain_markup)
+
+// The sources, first the one looked in first.
+const SETS = "lucide feather devicon simple tiny"
+
+struct Icon {
+    set: string       // which source
+    name: string      // what the source calls it
+    title: string     // and what a person does
+    words: string     // what else it is found by, a line each
+    body: string      // its shapes, "" until they are fetched
+    view: string      // the box they are drawn in, a viewBox
+    look: string      // and what is said for them all, as attributes
+    colour: string    // a brand's own, "" for one drawn in lines
+    source: string    // where a logo was taken from,
+    rules: string     // its owner's guidelines for it,
+    licence: string   // and its own licence, when they are known
+}
+
+new() -> ptr { return list.list_new() }
+free(icons: ptr) {
+    for (i = 0; i < list.list_size(icons); i++) { heap.free(list.list_get_raw(icons, i) as *Icon) }
+    list.list_free(icons)
+}
+count(icons: ptr) -> int { return list.list_size(icons) }
+at(icons: ptr, i: int) -> *Icon { return list.list_get_raw(icons, i) as *Icon }
+
+set_name(set: string) -> string {
+    if set == "lucide" { return "Lucide" }
+    if set == "feather" { return "Feather" }
+    if set == "simple" { return "Simple Icons" }
+    if set == "tiny" { return "Super Tiny Icons" }
+    if set == "devicon" { return "Devicon" }
+    return ""
+}
+
+add(icons: ptr, set: string, name: string, title: string) -> *Icon {
+    c = heap.new(Icon)
+    c.set = string.copy(set)
+    c.name = string.copy(name)
+    c.title = string.copy(title)
+    c.words = ""
+    c.body = ""
+    c.view = "0 0 24 24"
+    c.look = ""
+    c.colour = ""
+    c.source = ""
+    c.rules = ""
+    c.licence = ""
+    list.list_add(icons, c)
+    return c
+}
+
+// ---- what is let in -----------------------------------------------------------
+
+const DRAWS = " path circle rect line polyline polygon ellipse "
+const SAYS = " d cx cy r rx ry x y width height x1 y1 x2 y2 points fill stroke-width "
+// And of a source whose logos are pictures in themselves.
+const DRAWS_MORE = " path circle rect line polyline polygon ellipse g use defs linearGradient radialGradient stop mask clipPath filter feGaussianBlur feColorMatrix feBlend feFlood feOffset feComposite text "
+const SAYS_MORE = " d cx cy r rx ry x y width height x1 y1 x2 y2 points fill stroke-width stroke stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity fill-rule fill-opacity opacity transform id href offset stop-color stop-opacity gradientUnits gradientTransform fx fy mask filter clip-path clip-rule clipPathUnits maskUnits style color font-size font-family font-weight text-anchor stdDeviation result in in2 values flood-opacity flood-color mode type operator k1 k2 k3 k4 dx dy filterUnits color-interpolation-filters overflow "
+// What such a file may say that is nothing to a drawing.
+const IDLE = " role class version baseProfile xml:space enable-background data-name "
+
+in_(list_: string, name: string) -> bool { return name != "" && string.contains(list_, " ${name} ") == 1 }
+
+// Whether a name may be one: letters, digits and dashes.
+name_ok(name: string) -> bool {
+    n = string.length(name)
+    if n == 0 || n > 80 { return false }
+    for (i = 0; i < n; i++) {
+        c = string.char_at(name, i)
+        if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95) { return false }
+    }
+    return true
+}
+// Whether an attribute's value is numbers, a path or a plain word.
+value_ok(value: string) -> bool {
+    for (i = 0; i < string.length(value); i++) {
+        c = string.char_at(value, i)
+        if !((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 32 || c == 43 || c == 44 || c == 45 || c == 46 || c == 35 || c == 10) { return false }
+    }
+    return true
+}
+hex_ok(value: string) -> bool {
+    if string.length(value) != 6 { return false }
+    for (i = 0; i < 6; i++) {
+        c = string.char_at(value, i)
+        if !((c >= 97 && c <= 102) || (c >= 65 && c <= 70) || (c >= 48 && c <= 57)) { return false }
+    }
+    return true
+}
+
+// The same of one that may be a style, a transform or something inside the
+// same icon: no address but a #name.
+value_more(name: string, value: string) -> bool {
+    for (i = 0; i < string.length(value); i++) {
+        c = string.char_at(value, i)
+        if c < 32 && c != 10 && c != 9 { return false }
+        if c == 60 || c == 62 || c == 38 || c == 92 || c == 34 { return false }
+    }
+    v = string.to_lower(value)
+    if name == "href" { return string.starts_with(v, "#") == 1 }
+    if string.contains(v, "script") == 1 || string.contains(v, "@") == 1 { return false }
+    at_ = string.index_of(v, "url(")
+    while at_ >= 0 {
+        if string.char_at(v, at_ + 4) != 35 { return false }
+        at_ = string.index_of_from(v, "url(", at_ + 4)
+    }
+    return true
+}
+
+// What an element says, held to `says`, each as name="value"; and whether it
+// all may be. `own`, unless "", goes before the names things in it are called
+// by, so that two icons in a drawing do not take each other's.
+said(given: string, says: string, own: string) -> (string, bool) {
+    out = ""
+    rest = string.trim(given)
+    while rest != "" {
+        eq = string.index_of(rest, "=")
+        if eq < 1 || eq + 1 >= string.length(rest) { return "", false }
+        mark = string.substring(rest, eq + 1, eq + 2)
+        if mark != "\"" && mark != "'" { return "", false }
+        shut = string.index_of_from(rest, mark, eq + 2)
+        if shut < 0 { return "", false }
+        name = string.trim(string.substring(rest, 0, eq))
+        value = string.substring(rest, eq + 2, shut)
+        rest = string.trim(string.substring(rest, shut + 1, string.length(rest)))
+        // Said to a reader of the page, not of the picture.
+        if name == "viewBox" || string.starts_with(name, "xmlns") == 1 || string.starts_with(name, "aria-") == 1 || in_(IDLE, name) { continue }
+        if name == "xlink:href" { name = "href" }
+        if !in_(says, name) { return "", false }
+        if own == "" {
+            if !value_ok(value) { return "", false }
+        } else {
+            if !value_more(name, value) { return "", false }
+            if name == "id" { value = "${own}${value}" }
+            if name == "href" { value = "#${own}${string.substring(value, 1, string.length(value))}" }
+            value = string.replace_all(value, "url(#", "url(#${own}")
+        }
+        if name == "d" { value = geom.arcs_apart(value) }
+        out = "${out} ${name}=\"${value}\""
+    }
+    return out, true
+}
+
+// Markup as it may be kept: every element one that draws, and saying only
+// what SAYS has. "" when there is anything else in it. A <title> is passed
+// over. With `own`, the wider lists (said, above).
+plain_markup(markup: string, own: string) -> string {
+    draws = DRAWS
+    says = SAYS
+    if own != "" {
+        draws = DRAWS_MORE
+        says = SAYS_MORE
+    }
+    out = ""
+    in_text = false
+    i = 0
+    n = string.length(markup)
+    while i < n {
+        c = string.char_at(markup, i)
+        if c != 60 {
+            next = string.index_of_from(markup, "<", i)
+            if next < 0 { next = n }
+            words = string.substring(markup, i, next)
+            if string.trim(words) != "" {
+                if !in_text { return "" }
+                out = "${out}${words}"
+            }
+            i = next
+            continue
+        }
+        end = string.index_of_from(markup, ">", i)
+        if end < 0 { return "" }
+        tag = string.trim(string.substring(markup, i + 1, end))
+        i = end + 1
+        if string.starts_with(tag, "title") == 1 {
+            shut = string.index_of_from(markup, "</title>", end)
+            if shut < 0 { return "" }
+            i = shut + 8
+            continue
+        }
+        if string.starts_with(tag, "/") == 1 {
+            name = string.trim(string.substring(tag, 1, string.length(tag)))
+            if !in_(draws, name) { return "" }
+            out = "${out}</${name}>"
+            in_text = false
+            continue
+        }
+        closed = string.ends_with(tag, "/") == 1
+        if closed { tag = string.trim(string.substring(tag, 0, string.length(tag) - 1)) }
+        gap = 0
+        while gap < string.length(tag) && string.char_at(tag, gap) > 32 { gap = gap + 1 }
+        name = string.substring(tag, 0, gap)
+        if !in_(draws, name) { return "" }
+        its, may = said(string.substring(tag, gap, string.length(tag)), says, own)
+        if !may { return "" }
+        out = "${out}<${name}${its}"
+        if closed { out = "${out}/>" } else {
+            out = "${out}>"
+            in_text = name == "text"
+        }
+    }
+    // Feather's elements are closed by a tag of their own.
+    for (k = 0; k < 7; k++) {
+        name = string.substring(DRAWS, 0, 0)
+        if k == 0 { name = "path" }
+        if k == 1 { name = "circle" }
+        if k == 2 { name = "rect" }
+        if k == 3 { name = "line" }
+        if k == 4 { name = "polyline" }
+        if k == 5 { name = "polygon" }
+        if k == 6 { name = "ellipse" }
+        out = string.replace_all(out, "></${name}>", "/>")
+    }
+    if !detail.whole(out) { return "" }
+    return out
+}
+
+// ---- what each source serves -----------------------------------------------------
+
+text_of(v: ptr, key: string) -> string {
+    if v == null || json.json_object_has(v, key) != 1 { return "" }
+    t, err = json.get_string(json.json_object_get_raw(v, key))
+    if err != "" || t == null { return "" }
+    return string.copy(t)
+}
+// An array's words, a line each, in small letters.
+lines_of(v: ptr) -> string {
+    out = ""
+    if v == null || json.json_type(v) != json.JSON_ARRAY { return out }
+    for (i = 0; i < json.json_array_size(v); i++) {
+        t, err = json.get_string(json.json_array_get_raw(v, i))
+        if err == "" && t != null { out = "${out}${string.to_lower(t)}\n" }
+    }
+    return out
+}
+
+// Lucide's two lists: {name: [word, ...]} and {name: [[element, {..}], ...]}.
+// Returns how many icons were taken.
+read_lucide(icons: ptr, tags: string, nodes: string) -> int {
+    t, terr = json.parse(tags)
+    n, nerr = json.parse(nodes)
+    taken = 0
+    if terr == "" && nerr == "" && json.json_type(n) == json.JSON_OBJECT {
+        for (i = 0; i < json.json_object_size_raw(n); i++) {
+            name = string.copy(json.json_object_key_at(n, i))
+            body = drawn(json.json_object_value_at(n, i))
+            if name_ok(name) && body != "" {
+                c = add(icons, "lucide", name, name)
+                c.body = body
+                if json.json_object_has(t, name) == 1 { c.words = lines_of(json.json_object_get_raw(t, name)) }
+                taken = taken + 1
+            }
+        }
+    }
+    if t != null { json.json_free(t) }
+    if n != null { json.json_free(n) }
+    return taken
+}
+drawn(nodes: ptr) -> string {
+    out = ""
+    if json.json_type(nodes) != json.JSON_ARRAY { return out }
+    for (i = 0; i < json.json_array_size(nodes); i++) {
+        one = json.json_array_get_raw(nodes, i)
+        if json.json_type(one) != json.JSON_ARRAY || json.json_array_size(one) != 2 { return "" }
+        tag, terr = json.get_string(json.json_array_get_raw(one, 0))
+        says = json.json_array_get_raw(one, 1)
+        if terr != "" || json.json_type(says) != json.JSON_OBJECT { return "" }
+        out = "${out}<${tag}"
+        for (k = 0; k < json.json_object_size_raw(says); k++) {
+            v, verr = json.get_string(json.json_object_value_at(says, k))
+            if verr != "" { return "" }
+            if string.contains(v, "\"") == 1 { return "" }
+            out = "${out} ${json.json_object_key_at(says, k)}=\"${v}\""
+        }
+        out = "${out}/>"
+    }
+    return plain_markup(out, "")
+}
+
+// Feather's: {name: markup} and {name: [word, ...]}.
+read_feather(icons: ptr, tags: string, shapes: string) -> int {
+    t, terr = json.parse(tags)
+    n, nerr = json.parse(shapes)
+    taken = 0
+    if nerr == "" && json.json_type(n) == json.JSON_OBJECT {
+        for (i = 0; i < json.json_object_size_raw(n); i++) {
+            name = string.copy(json.json_object_key_at(n, i))
+            v, verr = json.get_string(json.json_object_value_at(n, i))
+            if name_ok(name) && verr == "" {
+                body = plain_markup(v, "")
+                if body != "" {
+                    c = add(icons, "feather", name, name)
+                    c.body = body
+                    if terr == "" && json.json_object_has(t, name) == 1 { c.words = lines_of(json.json_object_get_raw(t, name)) }
+                    taken = taken + 1
+                }
+            }
+        }
+    }
+    if t != null { json.json_free(t) }
+    if n != null { json.json_free(n) }
+    return taken
+}
+
+// Simple Icons': [{title, hex, source, guidelines, license, aliases}, ...],
+// and its table of what each is called in an address, "| `Title` | `slug` |".
+// The shapes are fetched one at a time (wants).
+read_simple(icons: ptr, brands: string, slugs: string) -> int {
+    b, err = json.parse(brands)
+    taken = 0
+    if err == "" && json.json_type(b) == json.JSON_ARRAY {
+        for (i = 0; i < json.json_array_size(b); i++) {
+            one = json.json_array_get_raw(b, i)
+            title = text_of(one, "title")
+            hex = text_of(one, "hex")
+            name = text_of(one, "slug")
+            if name == "" { name = slug(slugs, title) }
+            if name_ok(name) && hex_ok(hex) {
+                c = add(icons, "simple", name, title)
+                c.colour = "#${string.to_lower(hex)}"
+                c.words = "${string.to_lower(title)}\n"
+                if json.json_object_has(one, "aliases") == 1 {
+                    also = json.json_object_get_raw(one, "aliases")
+                    if json.json_type(also) == json.JSON_OBJECT {
+                        c.words = "${c.words}${lines_of(json.json_object_get_raw(also, "aka"))}${lines_of(json.json_object_get_raw(also, "old"))}"
+                    }
+                }
+                c.source = text_of(one, "source")
+                c.rules = text_of(one, "guidelines")
+                if json.json_object_has(one, "license") == 1 {
+                    terms = json.json_object_get_raw(one, "license")
+                    c.licence = text_of(terms, "type")
+                    if c.licence == "custom" { c.licence = text_of(terms, "url") }
+                }
+                taken = taken + 1
+            }
+        }
+    }
+    if b != null { json.json_free(b) }
+    return taken
+}
+// Super Tiny Icons': its page, where each is <div ... data-name="NAME" ...>
+// <strong>Title</strong>. The shapes are fetched one at a time (wants).
+read_tiny(icons: ptr, page: string) -> int {
+    taken = 0
+    at_ = string.index_of(page, " data-name=\"")
+    while at_ >= 0 {
+        end = string.index_of_from(page, "\"", at_ + 12)
+        a = string.index_of_from(page, "<strong>", at_)
+        b = string.index_of_from(page, "</strong>", at_)
+        next = string.index_of_from(page, " data-name=\"", at_ + 12)
+        if end > 0 && a > 0 && b > a && (next < 0 || b < next) {
+            name = string.substring(page, at_ + 12, end)
+            title = string.replace_all(string.substring(page, a + 8, b), "&amp;", "&")
+            if name_ok(name) && string.contains(title, "<") != 1 {
+                c = add(icons, "tiny", name, title)
+                c.words = "${string.to_lower(title)}\n"
+                taken = taken + 1
+            }
+        }
+        at_ = next
+    }
+    return taken
+}
+// Devicon's: [{name, altnames, tags, versions: {svg: [version, ...]}}, ...].
+// Each logo comes in several versions (original, plain, line, and with its
+// name in words), and each is an icon here, NAME-VERSION.
+read_devicon(icons: ptr, given: string) -> int {
+    b, err = json.parse(given)
+    taken = 0
+    if err == "" && json.json_type(b) == json.JSON_ARRAY {
+        for (i = 0; i < json.json_array_size(b); i++) {
+            one = json.json_array_get_raw(b, i)
+            base = text_of(one, "name")
+            if !name_ok(base) || json.json_object_has(one, "versions") != 1 { continue }
+            words = "${base}\n"
+            if json.json_object_has(one, "altnames") == 1 { words = "${words}${lines_of(json.json_object_get_raw(one, "altnames"))}" }
+            if json.json_object_has(one, "tags") == 1 { words = "${words}${lines_of(json.json_object_get_raw(one, "tags"))}" }
+            versions = json.json_object_get_raw(one, "versions")
+            if json.json_type(versions) != json.JSON_OBJECT || json.json_object_has(versions, "svg") != 1 { continue }
+            all = json.json_object_get_raw(versions, "svg")
+            for (k = 0; k < json.json_array_size(all); k++) {
+                v, verr = json.get_string(json.json_array_get_raw(all, k))
+                if verr == "" && name_ok(v) {
+                    c = add(icons, "devicon", "${base}-${v}", "${base} ${string.replace_all(v, "-", " ")}")
+                    c.words = words
+                    c.source = base
+                    taken = taken + 1
+                }
+            }
+        }
+    }
+    if b != null { json.json_free(b) }
+    return taken
+}
+slug(slugs: string, title: string) -> string {
+    row = "| `${title}` | `"
+    at_ = string.index_of(slugs, row)
+    if at_ >= 0 {
+        from = at_ + string.length(row)
+        end = string.index_of_from(slugs, "`", from)
+        if end > from { return string.substring(slugs, from, end) }
+    }
+    out = ""
+    for (i = 0; i < string.length(title); i++) {
+        c = string.char_at(string.to_lower(title), i)
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) { out = "${out}${string.from_char(c)}" }
+        if c == 46 { out = "${out}dot" }
+        if c == 43 { out = "${out}plus" }
+        if c == 38 { out = "${out}and" }
+    }
+    return out
+}
+
+// ---- finding -------------------------------------------------------------------------
+
+// How well a word fits an icon: 0 is its name, higher is less, -1 not at all.
+fit(c: *Icon, word: string) -> int {
+    title = string.to_lower(c.title)
+    if c.name == word || title == word { return 0 }
+    if string.starts_with(c.name, word) == 1 || string.starts_with(title, word) == 1 { return 1 }
+    if string.contains(c.name, "-${word}") == 1 || string.contains(title, " ${word}") == 1 { return 2 }
+    if string.contains(c.name, word) == 1 { return 3 }
+    all = "\n${c.words}"
+    if string.contains(all, "\n${word}\n") == 1 { return 4 }
+    if string.contains(all, "\n${word}") == 1 { return 5 }
+    if string.contains(all, word) == 1 { return 6 }
+    return -1
+}
+
+// The icons every word fits, best first, as "set:name set:name ...": from one
+// set, or all with "", and at most `most` of them. Returns (them, how many
+// there are).
+find(icons: ptr, set: string, wanted: string, most: int) -> (string, int) {
+    words = string.split(string.to_lower(string.trim(wanted)), " ")
+    n = string.string_array_size(words)
+    out = ""
+    found = 0
+    shown = 0
+    if string.trim(wanted) == "" {
+        string.string_array_free(words)
+        return "", 0
+    }
+    // Each icon's fit, once; then those that fit best, in the sources' order.
+    scores = list.list_new()
+    worst = 0
+    for (i = 0; i < list.list_size(icons); i++) {
+        c = at(icons, i)
+        total = 0
+        if set != "" && c.set != set { total = -1 }
+        for (k = 0; k < n && total >= 0; k++) {
+            if string.string_array_get(words, k) != "" {
+                one = fit(c, string.string_array_get(words, k))
+                if one < 0 { total = -1 } else { total = total + one }
+            }
+        }
+        if total >= 0 { found = found + 1 }
+        if total > worst { worst = total }
+        s = heap.new(Score)
+        s.is = total
+        list.list_add(scores, s)
+    }
+    for (good = 0; good <= worst && shown < most; good++) {
+        for (i = 0; i < list.list_size(scores) && shown < most; i++) {
+            if (list.list_get_raw(scores, i) as *Score).is == good {
+                if out != "" { out = "${out} " }
+                out = "${out}${at(icons, i).set}:${at(icons, i).name}"
+                shown = shown + 1
+            }
+        }
+    }
+    for (i = 0; i < list.list_size(scores); i++) { heap.free(list.list_get_raw(scores, i) as *Score) }
+    list.list_free(scores)
+    string.string_array_free(words)
+    return out, found
+}
+struct Score { is: int }
+
+// The icon called NAME, from the first source that has it, or SET:NAME; null
+// when there is none.
+by_name(icons: ptr, given: string) -> *Icon {
+    set = ""
+    name = string.to_lower(given)
+    colon = string.index_of(name, ":")
+    if colon > 0 {
+        set = string.substring(name, 0, colon)
+        name = string.substring(name, colon + 1, string.length(name))
+    }
+    for (i = 0; i < list.list_size(icons); i++) {
+        c = at(icons, i)
+        if c.name == name && (set == "" || c.set == set) { return c }
+    }
+    return null
+}
+
+// ---- one icon --------------------------------------------------------------------------
+
+// Where its shapes are to be fetched from; "" when they are here.
+wants(c: *Icon) -> string {
+    if c.body != "" { return "" }
+    if c.set == "simple" { return "https://cdn.simpleicons.org/${c.name}" }
+    if c.set == "devicon" { return "https://raw.githubusercontent.com/devicons/devicon/master/icons/${c.source}/${c.name}.svg" }
+    if c.set == "tiny" { return "https://edent.github.io/SuperTinyIcons/images/svg/${c.name}.svg" }
+    return ""
+}
+// Give it the SVG that was there. Whether it was one.
+take(c: *Icon, svg: string) -> bool {
+    from = string.index_of(svg, "<svg")
+    if from < 0 { return false }
+    open = string.index_of_from(svg, ">", from)
+    end = string.index_of(svg, "</svg>")
+    if open < 0 || end < open { return false }
+    own = ""
+    if c.set == "tiny" || c.set == "devicon" {
+        own = "${c.name}-"
+        root = string.substring(svg, from + 4, open)
+        // How big it is there is not how big it is here.
+        its, may = said(unsized(root), SAYS_MORE, own)
+        box = string.index_of(root, "viewBox=\"")
+        if !may || box < 0 { return false }
+        view = string.substring(root, box + 9, string.index_of_from(root, "\"", box + 9))
+        if !value_ok(view) { return false }
+        c.view = string.copy(view)
+        c.look = string.trim(its)
+    }
+    body = plain_markup(string.substring(svg, open + 1, end), own)
+    if body == "" { return false }
+    c.body = body
+    return true
+}
+
+// What an <svg> says of itself, but for its width and height.
+unsized(root: string) -> string {
+    out = string.copy(root)
+    for (k = 0; k < 2; k++) {
+        name = " width=\""
+        if k == 1 { name = " height=\"" }
+        at_ = string.index_of(out, name)
+        if at_ >= 0 {
+            end = string.index_of_from(out, "\"", at_ + string.length(name))
+            if end > 0 { out = "${string.substring(out, 0, at_)}${string.substring(out, end + 1, string.length(out))}" }
+        }
+    }
+    return out
+}
+
+escape(raw: string) -> string {
+    out = string.replace_all(raw, "&", "&amp;")
+    return string.replace_all(string.replace_all(out, "<", "&lt;"), ">", "&gt;")
+}
+
+// Where it is from and on what terms, in words, fetched on `day`.
+credit(c: *Icon, day: string) -> string {
+    if c.set == "simple" {
+        out = "${c.title} logo from Simple Icons, https://simpleicons.org/?q=${c.name}, fetched ${day}."
+        if c.source != "" { out = "${out} Drawn from ${c.source}." }
+        out = "${out} Simple Icons is CC0 1.0; the logo is its owner's and may be a trademark."
+        if c.licence != "" { out = "${out} Its licence: ${c.licence}." }
+        if c.rules != "" { out = "${out} Its owner's guidelines: ${c.rules}" }
+        return out
+    }
+    if c.set == "devicon" { return "${c.title} logo from Devicon, https://devicon.dev/?q=${c.source} (${c.name}), fetched ${day}. MIT licence, the notice is in this file; the logo is its owner's and may be a trademark." }
+    if c.set == "tiny" { return "${c.title} logo from Super Tiny Icons, https://edent.github.io/SuperTinyIcons/ (${c.name}), fetched ${day}. MIT licence, the notice is in this file; the logo is its owner's and may be a trademark." }
+    if c.set == "feather" { return "Icon ${c.name} from Feather, https://feathericons.com/?query=${c.name}, fetched ${day}. MIT licence; the notice is in this file." }
+    return "Icon ${c.name} from Lucide, https://lucide.dev/icons/${c.name}, fetched ${day}. ISC licence, parts of Lucide MIT; the notice is in this file."
+}
+
+// The icon as SVG, `size` on a side, with its credit in it and the notice
+// that goes with it: "" when its shapes are not here. One drawn in lines is
+// in `ink`, its lines as thick as its makers have them at that size.
+svg(c: *Icon, size: float, ink: string, day: string) -> string {
+    if c.body == "" { return "" }
+    notice = ""
+    if c.set == "lucide" { notice = "<metadata id=\"licence-lucide\">${escape(licences.lucide())}</metadata>" }
+    if c.set == "feather" { notice = "<metadata id=\"licence-feather\">${escape(licences.feather())}</metadata>" }
+    if c.set == "devicon" { notice = "<metadata id=\"licence-devicon\">${escape(licences.devicon())}</metadata>" }
+    if c.set == "tiny" { notice = "<metadata id=\"licence-supertinyicons\">${escape(licences.tiny())}</metadata>" }
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${size}\" height=\"${size}\" viewBox=\"${c.view}\">${notice}<g id=\"${c.name}\" ${painted(c, ink)}><desc>${escape(credit(c, day))}</desc>${c.body}</g></svg>"
+}
+
+// What all its shapes are painted with.
+painted(c: *Icon, ink: string) -> string {
+    if c.set == "simple" { return "fill=\"${c.colour}\" stroke=\"none\"" }
+    if c.set == "tiny" || c.set == "devicon" { return string.copy(c.look) }
+    return "fill=\"none\" stroke=\"${ink}\" color=\"${ink}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
+}
+
+// The same without its credit, to be looked at and not kept.
+preview(c: *Icon, ink: string) -> string {
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"${c.view}\"><g ${painted(c, ink)}>${c.body}</g></svg>"
+}

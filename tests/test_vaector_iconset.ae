@@ -1,0 +1,109 @@
+// Icons that others publish (examples/vaector/iconset.ae): what each serves is
+// read, matched, and written with its credit. What is served is stood in for
+// here: no network, and no aether-ui.
+import std.spec
+import std.string
+import examples.vaector.doc
+import examples.vaector.command
+import examples.vaector.iconset
+
+// A few icons from each source, as they serve them.
+some() -> ptr {
+    s = iconset.new()
+    iconset.read_lucide(s, "{\"ambulance\":[\"emergency\",\"first aid\"],\"person-walking\":[\"ambulate\"],\"truck\":[\"van\"]}", "{\"ambulance\":[[\"path\",{\"d\":\"M10 10H6\"}],[\"circle\",{\"cx\":\"7\",\"cy\":\"18\",\"r\":\"2\"}]],\"person-walking\":[[\"path\",{\"d\":\"M1 1\"}]],\"truck\":[[\"path\",{\"d\":\"M2 2\"}]]}")
+    iconset.read_feather(s, "{\"truck\":[\"lorry\"]}", "{\"truck\":\"<rect x=\\\"1\\\" y=\\\"3\\\" width=\\\"15\\\" height=\\\"13\\\"></rect>\"}")
+    iconset.read_devicon(s, "[{\"name\":\"react\",\"altnames\":[\"reactjs\"],\"tags\":[\"framework\"],\"versions\":{\"svg\":[\"original\",\"plain-wordmark\"]}}]")
+    iconset.read_simple(s, "[{\"title\":\"F#\",\"hex\":\"378BBA\",\"source\":\"https://f.example\",\"guidelines\":\"https://f.example/use\",\"license\":{\"type\":\"MIT\"}},{\"title\":\"Citroën\",\"hex\":\"6E6E6E\",\"source\":\"https://c.example\"}]", "| `Citroën` | `citroen` |\n| `F#` | `fsharp` |\n")
+    iconset.read_tiny(s, "<div class=\"thumb\" data-name=\"github\" data-size=\"5\">\n<strong>GitHub</strong></div><div data-name=\"../x\"><strong>No</strong></div>")
+    return s
+}
+found(s: ptr, set: string, words: string) -> string {
+    names, many = iconset.find(s, set, words, 3)
+    return "${many}|${names}"
+}
+
+let_in(markup: string, own: string) -> bool { return iconset.plain_markup(markup, own) != "" }
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "what the sources serve") {
+        spec.it("is read: names, words, shapes, and a logo in each of its versions") callback {
+            s = some()
+            spec.assert_eq(iconset.count(s), 9, "nine, and not one with a name that is a path")
+            c = iconset.by_name(s, "truck")
+            spec.assert_str_eq("${c.set} ${c.body}", "lucide <path d=\"M2 2\"/>", "the first source that has it")
+            f = iconset.by_name(s, "feather:truck")
+            spec.assert_str_eq(f.body, "<rect x=\"1\" y=\"3\" width=\"15\" height=\"13\"/>", "or the one that is said")
+            v = iconset.by_name(s, "devicon:react-plain-wordmark")
+            spec.assert_str_eq("${v.title} ${iconset.wants(v)}", "react plain wordmark https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-plain-wordmark.svg", "its shapes to be fetched")
+            b = iconset.by_name(s, "simple:fsharp")
+            spec.assert_str_eq("${b.title} ${b.colour} ${iconset.by_name(s, "citroen").title}", "F# #378bba Citroën", "a brand by the name its address has")
+            spec.assert_true(iconset.by_name(s, "nobody") == null, "and none that is not there")
+            iconset.free(s)
+        }
+        spec.it("is no worse than nothing when it is not what it should be") callback {
+            s = iconset.new()
+            spec.assert_eq(iconset.read_lucide(s, "{", "[1]") + iconset.read_feather(s, "", "<html>") + iconset.read_simple(s, "{}", "") + iconset.read_devicon(s, "[{}]") + iconset.read_tiny(s, "<p>"), 0, "none")
+            spec.assert_eq(iconset.read_lucide(s, "{}", "{\"bad\":[[\"script\",{}]],\"worse\":[[\"path\",{\"onload\":\"x()\"}]],\"good\":[[\"path\",{\"d\":\"M1 1\"}]]}"), 1, "only the one that draws")
+            iconset.free(s)
+        }
+    }
+    spec.describe(fw, "finding one") {
+        spec.it("by its name, or by a word it is known by, best first") callback {
+            s = some()
+            spec.assert_str_eq("${found(s, "", "ambul")} ${found(s, "", "AID")} ${found(s, "", "truck")}", "2|lucide:ambulance lucide:person-walking 1|lucide:ambulance 2|lucide:truck feather:truck", "its name before its words")
+            spec.assert_str_eq("${found(s, "feather", "truck")} ${found(s, "", "react framework")} ${found(s, "", "react zebra")} ${found(s, "", " ")}", "1|feather:truck 2|devicon:react-original devicon:react-plain-wordmark 0| 0|", "in one source; every word; none")
+            iconset.free(s)
+        }
+    }
+    spec.describe(fw, "markup from elsewhere") {
+        spec.it("is let in when it only draws") callback {
+            spec.assert_str_eq(iconset.plain_markup("<title>A</title>\n<path d=\"M1 1\"/>", ""), "<path d=\"M1 1\"/>", "a title passed over")
+            spec.assert_false(let_in("<script>x</script>", "") || let_in("<path d=\"M1 1\" onclick=\"x\"/>", "") || let_in("<path d=\"M1 1\" fill=\"url(http://x)\"/>", ""), "no script, no handler, no address")
+            spec.assert_false(let_in("<g><path d=\"M1 1\"/></g>", "") || let_in("words", "") || let_in("<path d=\"M1 1\"", ""), "and nothing else")
+            spec.assert_str_eq(iconset.plain_markup("<path d=\"a9 9 0 0162 2\"/>", ""), "<path d=\"a9 9 0 0 1 62 2\"/>", "an arc's flags apart")
+        }
+        spec.it("of a picture in itself may say more, and names in it are its own") callback {
+            spec.assert_str_eq(iconset.plain_markup("<linearGradient id='a'><stop offset='0'/></linearGradient><use xlink:href='#a' class='x'/><path fill='url(#a)' d='M1 1'/>", "git-"), "<linearGradient id=\"git-a\"><stop offset=\"0\"/></linearGradient><use href=\"#git-a\"/><path fill=\"url(#git-a)\" d=\"M1 1\"/>", "a gradient, used and filled with")
+            spec.assert_false(let_in("<use href='http://x/#a'/>", "g-") || let_in("<path style='fill:url(//x)' d='M1 1'/>", "g-") || let_in("<image href='#a'/>", "g-"), "nothing from outside it")
+            spec.assert_false(let_in("<g><script>x</script></g>", "g-") || let_in("<g><path d='M1 1'/>", "g-") || let_in("<path onload='x()' d='M1 1'/>", "g-"), "no script, and nothing left open")
+        }
+        spec.it("gives an icon its shapes when they come") callback {
+            s = some()
+            c = iconset.by_name(s, "tiny:github")
+            spec.assert_false(iconset.take(c, "<html>no</html>") || iconset.take(c, "<svg viewBox=\"0 0 9 9\"><script/></svg>"), "not from what is no such thing")
+            spec.assert_true(iconset.take(c, "<svg xmlns=\"http://www.w3.org/2000/svg\" aria-label=\"GitHub\" role=\"img\" viewBox=\"0 0 512 512\" fill=\"#fff\" width=\"9\"><path d=\"M1 1\"/></svg>"), "from what is")
+            spec.assert_str_eq("${c.view}|${c.look}|${c.body}|${iconset.wants(c)}", "0 0 512 512|fill=\"#fff\"|<path d=\"M1 1\"/>|", "its box, what is said of all of it, and its shapes; not its size there")
+            iconset.free(s)
+        }
+    }
+    spec.describe(fw, "an icon as SVG") {
+        spec.it("says where it is from and on what terms, and has the notice with it") callback {
+            s = some()
+            a = iconset.svg(iconset.by_name(s, "ambulance"), 72.0, "#1e293b", "2027-01-01")
+            spec.assert_true(string.contains(a, "<metadata id=\"licence-lucide\">ISC License") == 1 && string.contains(a, "<desc>Icon ambulance from Lucide, https://lucide.dev/icons/ambulance, fetched 2027-01-01. ISC licence") == 1, "Lucide's")
+            spec.assert_true(string.contains(a, "width=\"72\" height=\"72\" viewBox=\"0 0 24 24\"") == 1 && string.contains(a, "<g id=\"ambulance\" fill=\"none\" stroke=\"#1e293b\"") == 1, "as big as is asked, in the ink that is")
+            f = iconset.by_name(s, "fsharp")
+            spec.assert_str_eq(iconset.svg(f, 72.0, "#000000", "2027-01-01"), "", "nothing before its shapes are here")
+            spec.assert_str_eq(iconset.credit(f, "2027-01-01"), "F# logo from Simple Icons, https://simpleicons.org/?q=fsharp, fetched 2027-01-01. Drawn from https://f.example. Simple Icons is CC0 1.0; the logo is its owner's and may be a trademark. Its licence: MIT. Its owner's guidelines: https://f.example/use", "a logo's, with its owner's terms")
+            iconset.free(s)
+        }
+    }
+    spec.describe(fw, "a script's icons") {
+        spec.it("are asked of whoever lent them, and refused when nobody did") callback {
+            d = doc.new()
+            rc, _r, why = command.run(d, "icons truck")
+            spec.assert_str_eq("${rc} ${why}", "4 there are no icons here", "nobody did")
+            doc.set_icons(d, |w: string| { return "lucide:${w}" }, |n: string, z: float| {
+                doc.set_fault(d, "there is no icon ${n} ${z}")
+                return ""
+            })
+            a, names, _n = command.run(d, "icons truck")
+            b, _s, no = command.run(d, "icon bus 100 200 48")
+            e, _t, use_ = command.run(d, "icon bus 100")
+            spec.assert_str_eq("${a} ${names} ${b} ${no} ${e} ${use_}", "0 lucide:truck 4 there is no icon bus 48 8 icon takes NAME, or NAME X Y, or NAME X Y SIZE", "asked, with its size; and what it takes")
+            doc.free(d)
+        }
+    }
+    return spec.run_summary(fw)
+}

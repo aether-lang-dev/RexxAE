@@ -44,15 +44,20 @@ import std.floatarr
 import std.fs
 import std.intarr
 import std.list
+import std.map
 import std.io
 import std.json
 import std.os
 import std.string
+import std.time
 import examples.vaector.ask
 import examples.vaector.doc
 import examples.vaector.edit
+import examples.vaector.fetch
 import examples.vaector.geom
 import examples.vaector.icons
+import examples.vaector.iconset
+import examples.vaector.iconview
 import examples.vaector.jot
 import examples.vaector.letters
 import examples.vaector.menus
@@ -104,6 +109,7 @@ struct App {
     script_view: ui.Widget // the side panel's Script tab: each script as it arrives
     trace_view: ui.Widget  // and its Trace tab: each script as it runs (TRACE R)
     tabs: ui.Widget        // the two tabs, to know which is showing
+    rexx_tabs: ui.Widget // and, in the last of them, Script and Trace
     painted: int    // the drawing's version last painted
     saved: int      // the drawing's edit count last saved
     said: string    // the last thing a script, or the drawing, said
@@ -168,6 +174,20 @@ struct App {
     prefs: int      // the settings overlay, 0 when it is not up
     prefs_on: bool  // whether it is wanted
     pref_toggles: ptr // its switches, in PREF_KEYS's order
+    icons: ptr        // the icons there are to place (iconset.ae); null until they are wanted
+    icon_busy: bool   // their lists are being fetched or read
+    icon_why: string  // why they could not be
+    icon_words: string // what is looked for,
+    icon_set: string  // in which source, "" for all,
+    icon_found: string // what fits, a page of which is shown,
+    icon_many: int
+    icon_first: int
+    icon_asked: ptr   // the logos asked for, so that each is once
+    icon_cache: ptr   // and their pictures
+    icon_scene: ptr   // the Icons tab's canvas,
+    icon_canvas: int
+    icon_field: ui.Widget // the field,
+    icon_note: ui.Widget  // and the line under it
     prefs_style: string // the menus' style it was built showing
     menu_row: ui.Widget // the row of menu buttons, shown while it does not
     popup: int      // the open rectangle of buttons, 0 for none
@@ -221,7 +241,7 @@ open(app: *App) -> (string, string) {
 }
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
-const PREF_KEYS = "snap grid centred ids touch" // the settings overlay's switches
+const PREF_KEYS = "snap grid centred ids touch fetch" // the settings overlay's switches
 const SCRIPT_TYPES = "Rexx: rexx, rex, cmd | All files: *"
 const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
@@ -590,9 +610,10 @@ paste_svg(app: *App, text: string) -> string {
 // nothing is selected. (aether-ui's macOS menu bar has no Edit menu, so
 // Command-C does not reach a text box.)
 copy_panel(app: *App) {
-    // The Objects tab is a picture, not text: Copy then takes the script.
+    // The Objects and Icons tabs are pictures, not text: Copy then takes
+    // the script, or the trace when that is the one in front of the two.
     shown = app.script_view
-    if ui.tab_selected(app.tabs) == 2 { shown = app.trace_view }
+    if ui.tab_selected(app.rexx_tabs) == 1 { shown = app.trace_view }
     text = ui.textarea_get_text(shown)
     from, to = ui.textarea_selection(shown)
     if from >= 0 && to > from && to <= string.length(text) { text = string.substring(text, from, to) }
@@ -679,6 +700,293 @@ keep_source(app: *App, name: string, source: string) -> string {
     if app.failed { return said }
     watch.start(app.watch, app.drawing, name, source)
     return "${name} runs on every change now. Scripts has what stops it."
+}
+
+// ---- icons that others publish --------------------------------------------------
+
+const ICONS_TAB = 1
+const ICON_INK = "#1e293b"
+const ICON_SIDE: float = 72.0
+const ICON_MOST = 600     // as many as are kept of what fits
+
+icon_folder() -> string { return courier.within(courier.data_dir("Vaector"), "icons") }
+
+today() -> string { return string.substring(time.to_iso8601(time.now()), 0, 10) }
+
+// What a worker brings back to the window.
+struct Brought {
+    icons: ptr
+    svg: string
+    why: string
+}
+brought(icons: @keep ptr, svg: string, why: string) -> ptr {
+    b = heap.new(Brought)
+    b.icons = icons
+    b.svg = string.copy(svg)
+    b.why = string.copy(why)
+    return b
+}
+
+// Have the icons: those in the folder first, and the lists again when a day
+// has gone by. This, and what is shown of the logos, is when Vaector uses the
+// network, and not before the tab is opened.
+icon_ready(app: *App) {
+    if app.icon_busy { return }
+    folder = icon_folder()
+    here = app.icons != null
+    if here && !fetch.stale(folder) { return }
+    app.icon_busy = true
+    _ok = ui.background(|| {
+        why = ""
+        // What is there is shown at once; what is old is asked for after.
+        if here || !fetch.folder_has(folder) { why = fetch.lists(folder) }
+        return brought(fetch.read_lists(folder), "", why)
+    }, |r: ptr| {
+        b = r as *Brought
+        app.icon_busy = false
+        app.icon_why = string.copy(b.why)
+        if iconset.count(b.icons) > 0 {
+            if app.icons != null { iconset.free(app.icons) }
+            app.icons = b.icons
+        } else { iconset.free(b.icons) }
+        heap.free(b)
+        icon_look(app)
+        if app.icon_why == "" && fetch.stale(folder) { icon_ready(app) }
+    })
+    icon_say(app)
+}
+
+icon_scale(app: *App) -> float { return touch_scale(app) }
+
+// What is under the field: how many fit, or why none are here.
+icon_say(app: *App) {
+    if app.icon_note == ui.NO_WIDGET { return }
+    say_ = "Type a word"
+    if app.icons == null && app.icon_busy { say_ = "Fetching the lists of icons..." }
+    else if app.icons == null && app.icon_why != "" { say_ = "No icons: ${app.icon_why}" }
+    else if app.icon_words != "" {
+        room = iconview.fits(icon_wide(app), icon_high(app), icon_scale(app))
+        last = app.icon_first + room
+        if last > app.icon_many { last = app.icon_many }
+        say_ = "${app.icon_many} icons"
+        if app.icon_many == 1 { say_ = "1 icon" }
+        if app.icon_many > room { say_ = "${app.icon_first + 1} to ${last} of ${app.icon_many}" }
+        if app.icon_many == 0 { say_ = "None fits" }
+    }
+    ui.set_text(app.icon_note, say_)
+}
+icon_wide(app: *App) -> float {
+    w = ui.canvas_width(app.icon_canvas)
+    if w < 1 { w = CONSOLE_WIDTH }
+    return w * 1.0
+}
+icon_high(app: *App) -> float {
+    h = ui.canvas_height(app.icon_canvas)
+    if h < 1 { h = TREE_H }
+    return h * 1.0
+}
+
+// Look again: the words, the source or the icons have changed.
+icon_look(app: *App) {
+    app.icon_first = 0
+    app.icon_found = ""
+    app.icon_many = 0
+    if app.icons != null {
+        found, many = iconset.find(app.icons, app.icon_set, app.icon_words, ICON_MOST)
+        app.icon_found = string.copy(found)
+        app.icon_many = many
+    }
+    icon_show(app)
+}
+icon_page(app: *App, by: int) {
+    room = iconview.fits(icon_wide(app), icon_high(app), icon_scale(app))
+    at = app.icon_first + by * room
+    if at >= app.icon_many || at >= ICON_MOST { return }
+    if at < 0 { at = 0 }
+    app.icon_first = at
+    icon_show(app)
+}
+// Paint them, and ask for the shapes of those shown that are not here.
+icon_show(app: *App) {
+    icon_say(app)
+    if app.icon_scene != null { vg.scene_refresh(app.icon_scene) }
+    if app.icons == null || app.icon_found == "" { return }
+    names = string.split(app.icon_found, " ")
+    room = iconview.fits(icon_wide(app), icon_high(app), icon_scale(app))
+    for (i = app.icon_first; i < app.icon_first + room && i < string.string_array_size(names); i++) {
+        icon_want(app, string.copy(string.string_array_get(names, i)))
+    }
+    string.string_array_free(names)
+}
+icon_want(app: *App, name: string) {
+    c = iconset.by_name(app.icons, name)
+    if c == null { return }
+    url = iconset.wants(c)
+    if url == "" || map.map_has(app.icon_asked, name) == 1 { return }
+    map.map_put_string_owned(app.icon_asked, name, "asked")
+    folder = icon_folder()
+    file = "${c.set}-${c.name}"
+    _ok = ui.background(|| { return brought(null, fetch.logo(folder, file, url, true, 15), "") }, |r: ptr| {
+        b = r as *Brought
+        // The icons may be others by now.
+        if app.icons != null {
+            mine = iconset.by_name(app.icons, name)
+            if mine != null && b.svg != "" { _t = iconset.take(mine, b.svg) }
+        }
+        map.map_remove(app.icon_asked, name)
+        if b.svg != "" && app.icon_scene != null { vg.scene_refresh(app.icon_scene) }
+        // One that is not to be had is not asked for again.
+        if b.svg == "" { map.map_put_string_owned(app.icon_asked, name, "none") }
+        heap.free(b)
+    })
+}
+
+// Put one on the page: in the middle of what is seen of it, and the next a
+// little further on. What is said of it is where it came from.
+icon_place(app: *App, name: string) -> string {
+    c = iconset.by_name(app.icons, name)
+    if c == null { return "there is no icon ${name}" }
+    if c.body == "" { return "${c.title} is not here yet, or not to be had" }
+    svg = iconset.svg(c, ICON_SIDE, ICON_INK, today())
+    d = app.drawing
+    from, no = doc.read_svg(d, svg)
+    why = no
+    if why == "" {
+        // One beside another, four to a row.
+        n = steps_for(app, "an icon", 0)
+        across = (n % 4) * (ICON_SIDE + 12.0)
+        down = (n / 4 % 4) * (ICON_SIDE + 12.0)
+        x, y = viewport.to_page(app.view, doc.page_w(d), doc.page_h(d), wide(app), high(app), wide(app) / 2.0, high(app) / 2.0)
+        dx, dy = edit.landing(d, 0.0, 0.0, ICON_SIDE, ICON_SIDE, x - ICON_SIDE / 2.0 + across, y - ICON_SIDE / 2.0 + down)
+        why = edit.paste(d, from, dx, dy)
+    }
+    doc.free(from)
+    if why != "" { return why }
+    terms = "MIT licence"
+    if c.set == "lucide" { terms = "ISC licence" }
+    if c.set == "simple" { terms = "CC0" }
+    short = "${c.title}: ${terms}"
+    if c.set == "simple" || c.set == "tiny" || c.set == "devicon" {
+        short = "${short}, and may be a trademark"
+        terms = "${terms}; the logo may be a trademark"
+    }
+    ui.set_text(app.icon_note, short)
+    return "Placed ${c.title}, from ${iconset.set_name(c.set)} (${terms}). Its credit is in the drawing."
+}
+
+icon_tab(_ctx: ptr, app: *App) {
+    ui.hstack(6) {
+        app.icon_field = ui.textfield("Find an icon") callback |t: string| {
+            app.icon_words = string.trim(t)
+            icon_ready(app)
+            icon_look(app)
+        }
+        ui.style_width(app.icon_field, 180)
+        from = ui.picker() callback |i: int| {
+            sets = string.split(iconset.SETS, " ")
+            app.icon_set = ""
+            if i > 0 { app.icon_set = string.copy(string.string_array_get(sets, i - 1)) }
+            string.string_array_free(sets)
+            icon_look(app)
+        }
+        ui.picker_add(from, "All")
+        sets = string.split(iconset.SETS, " ")
+        for (i = 0; i < string.string_array_size(sets); i++) { ui.picker_add(from, iconset.set_name(string.string_array_get(sets, i))) }
+        string.string_array_free(sets)
+        ui.picker_set_selected(from, 0)
+        ui.a11y_label(from, "Which icons")
+    }
+    live.vg_px(CONSOLE_WIDTH, TREE_H - 80) {
+        anchor = vg.rect(0.0, 0.0, 0.0, 0.0)
+        root = vg.vg_root(vg.node_scene(anchor))
+        app.icon_scene = vg.node_scene(root)
+        app.icon_canvas = vg.scene_canvas(app.icon_scene)
+        ui.style_weight(ui.canvas_widget(app.icon_canvas), 1)
+        cells = live.canvas_region(root, 0.0, 0.0, CONSOLE_WIDTH * 1.0, TREE_H * 1.0)
+            callback |node: ptr, _t: float| { iconview.paint(node, app.icons, app.icon_found, app.icon_first, icon_wide(app), icon_high(app), icon_scale(app), app.icon_cache) }
+        live.region_set_animated(cells, 0)
+        ui.a11y_label(ui.canvas_widget(app.icon_canvas), "Icons found")
+        ui.on_drag(ui.canvas_widget(app.icon_canvas)) callback |phase: int, ox: float, oy: float| {
+            if phase == 0 {
+                app.press_x = ox
+                app.press_y = oy
+            }
+            // A tap, and not the end of a push.
+            if phase == 2 && ui.drag_cancelled() != 1 && ox * ox + oy * oy < 64.0 { icon_tap(app, app.press_x, app.press_y) }
+        }
+        ui.canvas_on_scroll(app.icon_canvas) callback |_dx: float, dy: float| {
+            by = 1
+            if dy < 0.0 { by = -1 }
+            icon_page(app, by)
+        }
+    }
+    ui.hstack(6) {
+        ui.btn("Back") callback { icon_page(app, -1) }
+        ui.btn("More") callback { icon_page(app, 1) }
+        app.icon_note = ui.text("")
+        ui.text_truncate(app.icon_note, "tail")
+    }
+}
+icon_tap(app: *App, ox: float, oy: float) {
+    k = iconview.at(vg.scene_px_to_vb_x(app.icon_scene, ox), vg.scene_px_to_vb_y(app.icon_scene, oy), icon_wide(app), icon_scale(app))
+    names = string.split(app.icon_found, " ")
+    at = app.icon_first + k
+    if k >= 0 && app.icon_found != "" && at < string.string_array_size(names) { acted(app, icon_place(app, string.string_array_get(names, at))) }
+    string.string_array_free(names)
+}
+
+// The same for a script (doc.set_icons). It is given what is here; what is not
+// is fetched only when the settings let a script have it fetched.
+icons_here(app: *App, headless: bool) -> string {
+    if app.icons != null { return "" }
+    folder = icon_folder()
+    if !fetch.folder_has(folder) {
+        if !settings.get(app.settings, "fetch") { return "there are no icons here yet: open Vaector's Icons tab once, or let scripts fetch them in its Settings" }
+        if headless {
+            why = fetch.lists(folder)
+            if why != "" { return "cannot fetch the icons: ${why}" }
+        } else {
+            icon_ready(app)
+            if app.icon_why != "" { return "cannot fetch the icons: ${app.icon_why}" }
+            return "the icons are being fetched: ask again in a few seconds"
+        }
+    }
+    app.icons = fetch.read_lists(folder)
+    return ""
+}
+icons_for(app: *App, words: string, headless: bool) -> string {
+    why = icons_here(app, headless)
+    doc.set_fault(app.drawing, why)
+    if why != "" { return "" }
+    set = ""
+    rest = string.copy(words)
+    colon = string.index_of(words, ":")
+    if colon > 0 && iconset.set_name(string.to_lower(string.substring(words, 0, colon))) != "" {
+        set = string.to_lower(string.substring(words, 0, colon))
+        rest = string.substring(words, colon + 1, string.length(words))
+    }
+    found, _many = iconset.find(app.icons, set, rest, 100)
+    return string.copy(found)
+}
+icon_for(app: *App, name: string, size: float, headless: bool) -> string {
+    why = icons_here(app, headless)
+    out = ""
+    if why == "" {
+        c = iconset.by_name(app.icons, name)
+        if c == null { why = "there is no icon ${name}" }
+        else {
+            url = iconset.wants(c)
+            may = settings.get(app.settings, "fetch")
+            if url != "" { _t = iconset.take(c, fetch.logo(icon_folder(), "${c.set}-${c.name}", url, may, 2)) }
+            out = iconset.svg(c, size, ICON_INK, today())
+            if out == "" {
+                why = "${name} could not be fetched"
+                if !may { why = "${name} is not here: find it in Vaector's Icons tab once, or let scripts fetch icons in its Settings" }
+            }
+        }
+    }
+    doc.set_fault(app.drawing, why)
+    return out
 }
 
 // The script that runs on every change, when it is due.
@@ -1592,6 +1900,11 @@ perform(app: *App, cmd: string) {
     }
     else if cmd == "open" { why = open_other(app) }
     else if cmd == "place" { why = place_picture(app) }
+    else if cmd == "insert-icon" {
+        ui.tab_select(app.tabs, ICONS_TAB)
+        icon_ready(app)
+        ui.focus(app.icon_field)
+    }
     else if cmd == "save" { why = save(app) }
     else if cmd == "save-as" { why = save_as(app) }
     else if cmd == "export" { why = export_selection(app) }
@@ -2056,6 +2369,7 @@ main() {
         doc.set_fault(read, why)
         return read
     }
+    doc.set_icons(app.drawing, |words: string| { return icons_for(app, words, headless) }, |name: string, size: float| { return icon_for(app, name, size, headless) })
     app.pointer = pointer.new()
     app.file = file
     app.scene = null
@@ -2064,6 +2378,7 @@ main() {
     app.script_view = ui.NO_WIDGET
     app.trace_view = ui.NO_WIDGET
     app.tabs = ui.NO_WIDGET
+    app.rexx_tabs = ui.NO_WIDGET
     app.painted = -1
     app.said = ""
     app.remote = ""
@@ -2085,6 +2400,20 @@ main() {
     app.tree_over = -1
     app.tree_zone = 0
     app.tree_taps = pointer.new()
+    app.icons = null
+    app.icon_busy = false
+    app.icon_why = ""
+    app.icon_words = ""
+    app.icon_set = ""
+    app.icon_found = ""
+    app.icon_many = 0
+    app.icon_first = 0
+    app.icon_asked = map.map_new()
+    app.icon_cache = paint.cache_new()
+    app.icon_scene = null
+    app.icon_canvas = 0
+    app.icon_field = ui.NO_WIDGET
+    app.icon_note = ui.NO_WIDGET
     app.look = ""
     app.clip = ""
     app.clip_steps = 1
@@ -2321,23 +2650,31 @@ main() {
                                 }
                             }
                         }
-                        ui.tab("Script") {
-                            app.script_view = ui.text_editor("") {
-                                ui.weight(1)
-                                ui.read_only()
-                                ui.nowrap()
-                                ui.monospace(11.0)
-                            }
-                        }
-                        ui.tab("Trace") {
-                            app.trace_view = ui.text_editor("") {
-                                ui.weight(1)
-                                ui.read_only()
-                                ui.nowrap()
-                                ui.monospace(11.0)
+                        ui.tab("Icons") { icon_tab(app) }
+                        // GTK gives every tab some 130 across: three are what
+                        // the panel has room for.
+                        ui.tab("Rexx") {
+                            app.rexx_tabs = ui.tabs() {
+                                ui.tab("Script") {
+                                    app.script_view = ui.text_editor("") {
+                                        ui.weight(1)
+                                        ui.read_only()
+                                        ui.nowrap()
+                                        ui.monospace(11.0)
+                                    }
+                                }
+                                ui.tab("Trace") {
+                                    app.trace_view = ui.text_editor("") {
+                                        ui.weight(1)
+                                        ui.read_only()
+                                        ui.nowrap()
+                                        ui.monospace(11.0)
+                                    }
+                                }
                             }
                         }
                     }
+                    ui.on_tab_change(app.tabs) callback |i: int| { if i == ICONS_TAB { icon_ready(app) } }
                     ui.hstack(6) {
                         ui.btn("Copy") callback { copy_panel(app) }
                     }

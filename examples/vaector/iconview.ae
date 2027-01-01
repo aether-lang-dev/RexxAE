@@ -1,0 +1,78 @@
+// The icons found, painted with AeVG as a grid of cells, each with its name:
+// what the Icons tab shows, and which of them is where. It opens no window.
+import std.map
+import std.string
+import vg
+import examples.vaector.iconset
+
+exports(paint, at, fits, CELL_W, CELL_H)
+
+const CELL_W: float = 78.0
+const CELL_H: float = 80.0
+const INK = "#1e293b"
+
+across(width: float, k: float) -> int {
+    n = (width / (CELL_W * k)) as int
+    if n < 1 { n = 1 }
+    return n
+}
+// How many cells a canvas has room for, whole.
+fits(width: float, height: float, k: float) -> int {
+    down = (height / (CELL_H * k)) as int
+    if down < 1 { down = 1 }
+    return across(width, k) * down
+}
+
+// Which cell (x, y) is in, from 0; -1 beside them.
+at(x: float, y: float, width: float, k: float) -> int {
+    if x < 0.0 || y < 0.0 { return -1 }
+    n = across(width, k)
+    col = (x / (CELL_W * k)) as int
+    if col >= n { return -1 }
+    return (y / (CELL_H * k)) as int * n + col
+}
+
+line(node: ptr, words: string, most: int, x: float, y: float, size: float, colour: string) {
+    said = string.copy(words)
+    if string.length(said) > most { said = "${string.substring(said, 0, most - 1)}.." }
+    t = vg.text_anchored(node, x, y, size, "middle", said)
+    vg.fill(t, colour)
+}
+
+// Paint the icons `found` names (iconset.find's), from the one `first` on, `k`
+// times the usual size. One whose shapes are not here yet is an empty cell.
+// `cache` keeps the pictures opened.
+paint(node: ptr, icons: ptr, found: string, first: int, width: float, height: float, k: float, cache: ptr) {
+    back = vg.rect(node, 0.0, 0.0, width, height)
+    vg.fill(back, "#ffffff")
+    if icons == null || found == "" { return }
+    names = string.split(found, " ")
+    n = across(width, k)
+    room = fits(width, height, k)
+    for (i = 0; i < room && first + i < string.string_array_size(names); i++) {
+        name = string.string_array_get(names, first + i)
+        x = (i % n) * CELL_W * k
+        y = (i / n) * CELL_H * k
+        cell = vg.rect(node, x + 3.0 * k, y + 3.0 * k, (CELL_W - 6.0) * k, (CELL_H - 6.0) * k)
+        vg.fill(cell, "#f1f5f9")
+        c = iconset.by_name(icons, name)
+        if c == null { continue }
+        if c.body != "" {
+            if map.map_has(cache, name) != 1 {
+                read = vg.icon_open(iconset.preview(c, INK))
+                if read != null { map.map_put_raw(cache, name, read) }
+            }
+            if map.map_has(cache, name) == 1 { vg.icon(node, map.map_get_raw(cache, name), x + (CELL_W - 32.0) / 2.0 * k, y + 10.0 * k, 32.0 * k, 32.0 * k) }
+        }
+        // Its name, and which source or, of a logo in versions, which.
+        under = iconset.set_name(c.set)
+        over = string.copy(c.title)
+        if c.set == "devicon" {
+            over = string.copy(c.source)
+            under = string.substring(c.title, string.length(c.source) + 1, string.length(c.title))
+        }
+        line(node, over, 13, x + CELL_W / 2.0 * k, y + 56.0 * k, 9.5 * k, "#1e293b")
+        line(node, under, 17, x + CELL_W / 2.0 * k, y + 68.0 * k, 7.5 * k, "#64748b")
+    }
+    string.string_array_free(names)
+}

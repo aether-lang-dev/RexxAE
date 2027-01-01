@@ -50,10 +50,15 @@ case "$(uname -s)" in
     *) SETTINGS="$HOME/.local/share/Vaector/settings.txt" ;;
 esac
 export AETHER_UI_TEST_PORT="$PORT"
+# The sites icons come from, stood in for.
+ICONS_LOG="$WORK/icons.log"; : > "$ICONS_LOG"; export ICONS_LOG
+python3 "$HERE/tools/icons_stand_in.py" "$ICONS_LOG" > "$WORK/icons.port" & ICONS_PID=$!
+while [ ! -s "$WORK/icons.port" ]; do sleep 0.1; done
+VAECTOR_ICONS_AT="http://127.0.0.1:$(cat "$WORK/icons.port")"; export VAECTOR_ICONS_AT
 APP_PID=""
 # xvfb-run is what $! names; Vaector is its child, found by this run's port name.
 stop() { pkill -f "port:rexxae-window-test-$$" 2>/dev/null; [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null; [ -n "$APP_PID" ] && wait "$APP_PID" 2>/dev/null; }
-trap 'stop; rm -rf "$WORK"' EXIT
+trap 'stop; kill "$ICONS_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
 start() { on_display "$(basename "$APP")" --port:"rexxae-window-test-$$" --auth:vaector "$1" > "$WORK/app.log" 2>&1 & APP_PID=$!; }
 
 # What each part below uses to drive the window. A command (menus.ae names
@@ -329,7 +334,7 @@ def switch(label):
     return [w for w in widgets() if w["type"] == "toggle" and w["text"] == label][0]
 check("Settings opens an overlay with a switch for each setting and the three styles",
       ([w["text"] for w in widgets() if w["type"] == "toggle" and w["shown"]], [b for b in buttons() if "Menu bar" in b or "Popup menus" in b or "Buttons" in b]),
-      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
+      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch", "Scripts may fetch icons"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
 post("/widget/%d/toggle" % switch("Draw shapes from their centre")["id"])
 check("a switch turns its setting over and keeps it", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
@@ -1039,6 +1044,36 @@ check("it is saved inside the drawing, at its own size, its bytes whole",
       (kept is not None, kept is not None and base64.b64decode(kept.group(3)) == data), (True, True))
 answer("open", os.path.join(work, "bad.svg")); do("place", "Place an image...")
 check("a file that is no picture is refused", ("not a picture Vaector can place" in status(), "%d shapes" % (count + 1) in status()), (True, True))
+# Icons that others publish: found by a word, and put on the page with their credit.
+asked = lambda: open(os.environ["ICONS_LOG"]).read().split()
+check("no site is asked for anything until icons are wanted", asked(), [])
+do("insert-icon", "Insert an icon...")
+look = [w for w in widgets() if w.get("placeholder") == "Find an icon"][0]
+def find(word):
+    post("/widget/%d/set_text?v=%s" % (look["id"], word))
+def note():
+    return [w["text"] for w in widgets() if w["type"] == "text" and w["visible"] and (" icon" in w["text"] or "licence" in w["text"] or "None fits" in w["text"] or "trademark" in w["text"])]
+find("ambul"); until(lambda: "2 icons" in note(), 8)
+check("icons are found as a word is typed", note(), ["2 icons"])
+check("the word is not sent to anyone", [p for p in asked() if "ambul" in p], [])
+grid = [w for w in widgets() if w["type"] == "canvas" and w["visible"] and w["x"] >= 600 and w["w"] > 300][-1]
+def put(n):
+    post("/widget/%d/drag?x=%d&y=40&dx=0&dy=0" % (grid["id"], 39 + 78 * n)); time.sleep(0.3)
+before = int(re.search(r"(\d+) shapes", status()).group(1))
+put(0)
+check("one that is tapped is on the page, selected, as one object", ("%d shapes" % (before + 4) in status(), "1 selected" in status(), "Placed ambulance, from Lucide (ISC licence)" in status()), (True, True, True), seen=status())
+find("github"); until(lambda: len([p for p in asked() if "github.svg" in p or "original" in p or p.endswith("org/github")]) == 3, 8); time.sleep(0.5)
+shot("icons")
+put(0)
+check("a logo is, when its shapes have come, and may be a trademark", ("GitHub, from Simple Icons" in status(), "trademark" in status()), (True, True), seen=status())
+find("gone"); time.sleep(0.8); put(0)
+check("and one that is not to be had says so", "not here yet, or not to be had" in status(), True, seen=status())
+iconed = os.path.join(work, "iconed.svg")
+answer("save", iconed); do("save-as", "Save as...")
+out = read("iconed.svg") or ""
+check("the file has each one's credit, and Lucide's notice once",
+      ("https://lucide.dev/icons/ambulance" in out, "https://simpleicons.org/?q=github" in out, out.count('<metadata id="licence-lucide">ISC License'), '<g id="ambulance"' in out), (True, True, 1, True))
+do("undo"); do("undo"); answer("save", with_pic); do("save-as", "Save as...")
 do("place", "Place an image...")
 check("a cancelled Place changes nothing", "%d shapes" % (count + 1) in status(), True)
 

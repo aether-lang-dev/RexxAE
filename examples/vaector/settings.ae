@@ -14,6 +14,7 @@
 //              the Objects table, bigger handles that are easier to catch
 //   snap       what is dragged lines up with other objects and the page
 //   grid       a grid is shown, and what is dragged lands on it
+//   fetch      a script's asking for icons may fetch them from the network
 import std.string
 
 exports(new, free, get, set, known, parse, text, keys, style, set_style, styles, style_label)
@@ -26,6 +27,7 @@ struct Settings {
     touch: bool
     snap: bool
     grid: bool
+    fetch: bool
 }
 
 new() -> ptr {
@@ -37,14 +39,15 @@ new() -> ptr {
     s.touch = false
     s.snap = true
     s.grid = false
+    s.fetch = false
     return s
 }
 
 free(settings: ptr) { heap.free(settings as *Settings) }
 
-keys() -> string { return "menu-bar popups centred ids touch snap grid" }
+keys() -> string { return "menu-bar popups centred ids touch snap grid fetch" }
 
-known(key: string) -> bool { return key == "menu-bar" || key == "popups" || key == "centred" || key == "ids" || key == "touch" || key == "snap" || key == "grid" }
+known(key: string) -> bool { return key == "menu-bar" || key == "popups" || key == "centred" || key == "ids" || key == "touch" || key == "snap" || key == "grid" || key == "fetch" }
 
 // A setting, false for a key there is not.
 get(settings: ptr, key: string) -> bool {
@@ -56,6 +59,7 @@ get(settings: ptr, key: string) -> bool {
     if key == "touch" { return s.touch }
     if key == "snap" { return s.snap }
     if key == "grid" { return s.grid }
+    if key == "fetch" { return s.fetch }
     return false
 }
 
@@ -69,6 +73,7 @@ set(settings: ptr, key: string, on: bool) -> bool {
     else if key == "touch" { s.touch = on }
     else if key == "snap" { s.snap = on }
     else if key == "grid" { s.grid = on }
+    else if key == "fetch" { s.fetch = on }
     else { return false }
     return true
 }
@@ -142,5 +147,5 @@ word(on: bool) -> string {
 // The settings as the text parse reads.
 text(settings: ptr) -> string {
     s = settings as *Settings
-    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\npopups=${word(s.popups)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\nsnap=${word(s.snap)}\ngrid=${word(s.grid)}\n"
+    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\npopups=${word(s.popups)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\nsnap=${word(s.snap)}\ngrid=${word(s.grid)}\nfetch=${word(s.fetch)}\n"
 }

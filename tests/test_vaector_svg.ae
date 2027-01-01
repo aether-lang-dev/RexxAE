@@ -207,6 +207,17 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "an arc's flags") {
+        spec.it("may be run into the next number, as a small file has them") callback {
+            spec.assert_str_eq(geom.arcs_apart("M1 1a192 192 90 00162 295l82-142A5 5 0 1 1 9 9a1 1 0 01.5-.5z"), "M1 1a192 192 90 0 0 162 295l82-142A5 5 0 1  1  9 9a1 1 0 0 1 .5-.5z", "told apart, and the rest as it was")
+            spec.assert_str_eq("${geom.arcs_apart("M1 1e-3L0 01")}", "M1 1e-3L0 01", "only an arc's")
+            d = read("<svg width='200' height='200'><path d='m94 53a50 50 0 0140 40z'/></svg>")
+            e = read("<svg width='200' height='200'><path d='m94 53a50 50 0 0 1 40 40z'/></svg>")
+            spec.assert_str_eq(said(d, "get 1 d"), said(e, "get 1 d"), "the same path")
+            doc.free(d)
+            doc.free(e)
+        }
+    }
     spec.describe(fw, "what is hidden or locked") {
         spec.it("is in the file, not drawn by others, and so again when it is opened") callback {
             d = doc.new()

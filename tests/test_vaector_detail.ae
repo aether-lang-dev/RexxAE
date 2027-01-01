@@ -87,5 +87,26 @@ main() {
             doc.free(d)
         }
     }
+    spec.describe(fw, "a group's line, and a notice") {
+        spec.it("a width set on a group is each one's in it") callback {
+            d = doc.new()
+            said(d, "add rect 100 100 80 40")
+            said(d, "add line 10 10 50 50")
+            said(d, "group 1 2")
+            spec.assert_str_eq("${said(d, "set 3 width 5")} ${said(d, "get 1 width")} ${said(d, "get 2 width")}", "0|| 0|5| 0|5|", "both")
+            doc.free(d)
+        }
+        spec.it("a licence's notice goes where its icon is pasted, once") callback {
+            d = doc.new()
+            from = doc.new()
+            said(from, "add rect 100 100 80 40")
+            doc.keep_page(from, "", "<title>Mine</title><metadata id=\"licence-x\">Free</metadata>", "")
+            doc.absorb(d, from, 0.0, 0.0)
+            doc.absorb(d, from, 9.0, 9.0)
+            spec.assert_str_eq(doc.page_head(d), "<metadata id=\"licence-x\">Free</metadata>", "and not what else its page said")
+            doc.free(from)
+            doc.free(d)
+        }
+    }
     return spec.run_summary(fw)
 }

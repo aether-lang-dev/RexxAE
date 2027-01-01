@@ -576,6 +576,16 @@ say(node: ptr, name: string, value: string) {
     map.map_put_string_owned(parser.node_attrs(node), name, mine)
 }
 
+// Every path's arcs as AeVG's reader has to have them (geom.arcs_apart).
+paths_apart(node: ptr) {
+    if parser.node_tag(node) == "path" {
+        was = parser.node_attr(node, "d")
+        apart = geom.arcs_apart(was)
+        if apart != was { say(node, "d", apart) }
+    }
+    for (i = 0; i < parser.node_child_count(node); i++) { paths_apart(parser.node_child_at(node, i)) }
+}
+
 // Put what the file's style sheets say of each element into its own
 // style="", under what that says already, so that everything after reads one
 // place. Selectors are a tag, a class or an id; others are counted.
@@ -1646,6 +1656,7 @@ load(d: @keep ptr, svg: string) -> (string, string) {
         L.raw = null
     }
     style_all(L, root)
+    paths_apart(root)
     L.root = root
     L.defs = definitions(root)
     top = heap.new(Ctx)

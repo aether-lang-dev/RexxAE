@@ -5,7 +5,7 @@ import std.math
 import std.string
 
 exports(num, parse_num, rot, seg_dist, in_poly, box_edge, arrow_head, end_mark, pts_new, pts_copy, simplify,
-    pts_text, colour_ok, norm_angle, bearing, rgb, step, light, ink_over, DARK_INK, LIGHT_INK)
+    pts_text, colour_ok, norm_angle, bearing, rgb, step, light, ink_over, DARK_INK, LIGHT_INK, arcs_apart)
 
 // A #rrggbb colour (or #rgb, or #rrggbbaa without its last two) as its red,
 // green and blue, each 0..1; black for anything else.
@@ -363,4 +363,55 @@ colour_ok(text: string) -> bool {
         if !(c >= 97 && c <= 122) { return false }
     }
     return true
+}
+
+// ---- path text ------------------------------------------------------------------
+
+digit(c: int) -> bool { return c >= 48 && c <= 57 }
+
+// Path data with a blank after each of an arc's two flags. SVG lets them run
+// into what is next (a192 192 0 00162 295 is 0, 0, 162, 295), and not every
+// reader knows.
+arcs_apart(d: string) -> string {
+    if string.contains(d, "a") != 1 && string.contains(d, "A") != 1 { return string.copy(d) }
+    out = ""
+    kept = 0       // how far of it is in `out`
+    arc = false
+    at = 0         // which of an arc's seven numbers is next
+    i = 0
+    n = string.length(d)
+    while i < n {
+        c = string.char_at(d, i)
+        letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+        if letter {
+            arc = c == 65 || c == 97
+            at = 0
+            i = i + 1
+            continue
+        }
+        if !(digit(c) || c == 43 || c == 45 || c == 46) {
+            i = i + 1
+            continue
+        }
+        if arc && (at % 7 == 3 || at % 7 == 4) && (c == 48 || c == 49) {
+            i = i + 1
+            out = "${out}${string.substring(d, kept, i)} "
+            kept = i
+        } else {
+            // A number: its sign, digits, one point, and an exponent.
+            if c == 43 || c == 45 { i = i + 1 }
+            point = false
+            while i < n {
+                e = string.char_at(d, i)
+                if e == 46 && !point { point = true }
+                else if e == 101 || e == 69 {
+                    if i + 1 < n && (string.char_at(d, i + 1) == 45 || string.char_at(d, i + 1) == 43) { i = i + 1 }
+                }
+                else if !digit(e) { break }
+                i = i + 1
+            }
+        }
+        at = at + 1
+    }
+    return "${out}${string.substring(d, kept, n)}"
 }

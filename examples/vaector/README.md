@@ -68,6 +68,7 @@ in use marked. Either changes them at once.
 | `snap` | What is dragged lines up with other objects and the page. On as it starts. |
 | `grid` | A grid is shown, a line each 10 of the page's units and a stronger one each 50, and what is dragged lands on it. It is no part of the drawing, and is not saved or exported. |
 | `centred` | A shape is drawn from its centre: the press is its middle and the release a corner. Off, the press and the release are opposite corners. |
+| `even` | A handle dragged keeps the proportions of what it sizes. |
 | `ids` | Each object's number is shown on the canvas. |
 | `touch` | Bigger targets, for a finger: the icon strip and the Objects table's rows are a quarter bigger, and handles are 22 pixels across and caught from as far. The table keeps its box, showing fewer rows, and the window its size. |
 
@@ -88,7 +89,8 @@ is selected has eight handles about it, on the corners and the sides: drag
 one to size it, the corner or side across staying where it is. The round
 one above (below, when above is off the page) turns it about its middle, by
 whole degrees. Shift held during the drag keeps the proportions, or turns
-by steps of 15. Several objects have one set about them all, which sizes
+by steps of 15; the strip's **Keep proportions**, or the View menu's, does
+the first with no key held, until it is turned off. Several objects have one set about them all, which sizes
 the space between them too; a turned object has its handles turned with
 it. A square, a circle and a text always keep their proportions, a line is
 sized by its ends, and a side too short for a handle has none. The middle
@@ -230,7 +232,10 @@ one too. Scripts take it wherever they take `shape-N`.
 icon.... Type a word, and those whose name or tags have it are shown as it is
 typed; press one, and it is on the page as one object, 72 across, to be sized
 and coloured like any group; or drag it from the tab to where it is to go,
-where it lines up as anything dragged does. Back, More and the wheel turn the page.
+where it lines up as anything dragged does. Under each is its source, and
+pointed at, the status line has that and its terms. **Who makes them** lists the
+sources, each with its site and, for the four whose own pages ask for money,
+where to give it; both open in your browser. Back, More and the wheel turn the page.
 
 | Source | What | Terms |
 |---|---|---|
@@ -642,8 +647,8 @@ What Vaector does not do yet, and what of it has not been checked where,
 is in [GAPS.md](GAPS.md). How what is here behaves at its
 edges:
 
-Open with changes not saved asks by being asked twice, not with a
-dialog. The icon strip is one picture, so its cells are not buttons a
+A window closed with changes not saved, or Open then, asks: Save, Don't save
+or Cancel. Ended by a signal it does not. The icon strip is one picture, so its cells are not buttons a
 keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table cuts a
 long id or label to its column, by estimated widths. Connectors take
 the box of a turned object, not its outline. Moving one point of a turned
@@ -685,7 +690,7 @@ no backend files or flags.
 - `make vaector-window-test`: the window itself through aether-ui's test
   driver, on a virtual display on Linux (`xvfb-run`) and the real one on
   macOS and Windows ([tools/test_vaector_window.sh](../../tools/test_vaector_window.sh)).
-  Three starts: the icon strip, popups, pointer, shift-click, centred
+  Seven starts: the icon strip, popups, pointer, shift-click, centred
   drawing, line ends, the properties overlay and the Objects table; then
   Open, Save as and Export, their file dialogs answered by the driver
   (`AETHER_UI_HEADLESS=1`, `POST /prompts/answer`); then the menu bar. It

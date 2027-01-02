@@ -18,12 +18,12 @@ menus() -> string { return "File Edit Arrange View Scripts" }
 
 // A menu's commands, in order; `-` is a separator.
 items(menu: string) -> string {
-    if menu == "File" { return "open place insert-icon save save-as export export-png" }
+    if menu == "File" { return "open place insert-icon icon-makers save save-as export export-png" }
     if menu == "Edit" { return "undo redo - cut copy copy-picture paste - delete duplicate - label bold italic - copy-look give-look - select-all" }
     if menu == "Arrange" {
         return "front forward backward back - group ungroup - align:left align:center align:right align:top align:middle align:bottom - spread:horizontal spread:vertical - layout:down layout:across - fit-words turn flip:across flip:down - lock unlock-all"
     }
-    if menu == "View" { return "properties ids - hide show-all - zoom-out zoom-in fit - set:snap set:grid set:centred set:touch set:menu-bar - settings" }
+    if menu == "View" { return "properties ids - hide show-all - zoom-out zoom-in fit - set:snap set:grid set:centred set:even set:touch set:menu-bar - settings" }
     // The samples that neither clear the drawing nor save it.
     if menu == "Scripts" { return "script:cycle script:ring script:star script:bars script:month script:around - script:row script:recolour script:scarlet script:report - run-script run-again - keep:tree keep:total keep-script keep-stop" }
     return ""
@@ -114,7 +114,7 @@ label(cmd: string) -> string {
     if cmd == "copy-look" { return "Copy its look" }
     if cmd == "give-look" { return "Give that look" }
     if cmd == "select-all" { return "Select all" }
-    if cmd == "several" { return "Select several, one at a time; keep proportions" }
+    if cmd == "several" { return "Select several, one at a time" }
     if cmd == "select-none" { return "Select nothing" }
     if string.starts_with(cmd, "nudge:") == 1 { return "Nudge" }
     if cmd == "front" { return "Bring to front" }
@@ -148,9 +148,11 @@ label(cmd: string) -> string {
     if cmd == "fit" { return "Fit the page" }
     if cmd == "set:snap" { return "Line up with other objects" }
     if cmd == "insert-icon" { return "Insert an icon..." }
+    if cmd == "icon-makers" { return "Who makes the icons..." }
     if cmd == "set:fetch" { return "Scripts may fetch icons" }
     if cmd == "set:grid" { return "Show a grid, and keep to it" }
     if cmd == "set:centred" { return "Draw shapes from their centre" }
+    if cmd == "set:even" { return "Keep proportions when sizing" }
     if cmd == "set:menu-bar" { return "Use a menu bar" }
     if cmd == "set:touch" { return "Bigger targets, for touch" }
     if cmd == "settings" { return "Settings..." }
@@ -201,7 +203,7 @@ setting_of(cmd: string) -> string {
 // The icon strip's cells, a row at a time: commands, `|` for a gap.
 strip(row: int) -> string {
     if row == 0 {
-        return "tool:select tool:pan tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:pen tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties"
+        return "tool:select tool:pan tool:square tool:circle tool:triangle tool:diamond tool:rect tool:ellipse tool:line tool:pen tool:text tool:connect | undo redo | delete duplicate | front forward backward back | group ungroup | properties set:even"
     }
     if row == 1 {
         return "target:fill target:stroke | fill:#3b82f6 fill:#f07333 fill:#2ea666 fill:#a855f7 fill:#ef4444 fill:#facc15 fill:#ffffff fill:#1e293b fill:none | thinner thicker | arrow:none arrow:end arrow:start arrow:both | dash:solid dash:dashed dash:dotted | route:straight route:elbow | several"

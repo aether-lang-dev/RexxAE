@@ -87,7 +87,7 @@ const CONSOLE_WIDTH = 300 // the Objects table before it is laid out
 const CANVAS_W = 640      // the canvas as the window opens; it grows with the window
 const CANVAS_H = 420
 const CANVAS_LEAST = 200  // and gives way to the panel beside it down to this
-const STRIP_W = 750      // the icon strip's own width; its cells fill it
+const STRIP_W = 770      // the icon strip's own width; its cells fill it
 const TOUCH: float = 1.25 // how much bigger the strip and the table are for a finger
 const SNAP_REACH: float = 0.75 // how near something a drag lines up with it, in handles' sides
 const GRIP_TOUCH: float = 22.0 // a handle a finger can catch, where a mouse's is paint.HANDLE
@@ -118,7 +118,8 @@ struct App {
     remote: string  // where scripts in other processes reach it, or why not
     view: ptr       // viewport.ae's: how far the page is zoomed and pushed
     target: string  // what a colour button sets: fill or stroke
-    discard: bool   // Open was pressed once with changes not saved
+    asking: int     // the question about changes not saved, 0 when it is not up
+    asked_for: string // and what waits on the answer: "close" or "open"
     cache: ptr      // paint.ae's, of the SVG that svg objects hold
     settings: ptr   // settings.ae's, kept in settings_file
     settings_file: string
@@ -174,6 +175,8 @@ struct App {
     pop_menus: ptr  // the same menus again, for the labels that pop them up
     label_row: ui.Widget // those labels, shown for the popups style
     prefs: int      // the settings overlay, 0 when it is not up
+    makers: int     // the overlay of who makes the icons, 0 for none
+    makers_on: bool
     prefs_on: bool  // whether it is wanted
     pref_toggles: ptr // its switches, in PREF_KEYS's order
     icons: ptr        // the icons there are to place (iconset.ae); null until they are wanted
@@ -247,7 +250,7 @@ open(app: *App) -> (string, string) {
 }
 
 const FILE_TYPES = "SVG: svg | Plain text: txt | All files: *"
-const PREF_KEYS = "snap grid centred ids touch fetch" // the settings overlay's switches
+const PREF_KEYS = "snap grid centred even ids touch fetch" // the settings overlay's switches
 const SCRIPT_TYPES = "Rexx: rexx, rex, cmd | All files: *"
 const PICTURE_TYPES = "Pictures: png, jpg, jpeg, gif | All files: *"
 
@@ -292,12 +295,61 @@ place_data(app: *App, data: byte[], what: string, off: float) -> string {
     return no
 }
 
-open_other(app: *App) -> string {
-    if doc.edits(app.drawing) != app.saved && !app.discard {
-        app.discard = true
-        return "Not saved. Save, or press Open again to discard the changes."
+// Whether there is anything a person would lose.
+unsaved(app: *App) -> bool { return doc.edits(app.drawing) != app.saved }
+
+// The drawing has changes not saved, and something is about to lose them:
+// `next` ("close" or "open") waits until a person has said what is to become of
+// them. A press outside the question, or Escape, is Cancel.
+ask_unsaved(app: *App, next: string) {
+    app.asked_for = string.copy(next)
+    if app.asking != 0 { return }
+    card = ui.root_vstack(0) {
+        ui.bg_color(0.96, 0.97, 0.99, 1.0)
+        ui.corner_radius(8.0)
+        ui.vstack(10) {
+            ui.margin(14, 16, 14, 16)
+            ui.text("You've not saved your changes to")
+            ui.text(app.file)
+            ui.hstack(8) {
+                ui.btn("Save") callback { perform(app, "unsaved:save") }
+                ui.btn("Don't save") callback { perform(app, "unsaved:lose") }
+                ui.btn("Cancel") callback { perform(app, "unsaved:cancel") }
+            }
+        }
     }
-    app.discard = false
+    app.asking = ui.overlay_modal(0, card, "center", 0, 0) callback { perform(app, "unsaved:cancel") }
+}
+// The answer. One that could not be saved is neither closed nor left.
+answer_unsaved(app: *App, answer: string) -> string {
+    if app.asking == 0 { return "" }
+    was = app.asking
+    app.asking = 0
+    if ui.overlay_is_live(was) == 1 { ui.dismiss_overlay(was) }
+    if answer == "cancel" { return "" }
+    if answer == "save" {
+        why = save(app)
+        if why != "" { return why }
+    }
+    if app.asked_for == "close" {
+        ui.app_quit()
+        return ""
+    }
+    return open_other(app)
+}
+// A person is closing the window: 1 to let it, 0 to ask first. What is still
+// being typed counts.
+may_close(app: *App) -> int {
+    _w = keep_writing(app)
+    if app.sheet_on { _t = keep_typed(app) }
+    if !unsaved(app) { return 1 }
+    acted(app, "")
+    ask_unsaved(app, "close")
+    return 0
+}
+
+// Open another drawing in place of this one.
+open_other(app: *App) -> string {
     path = ui.open_file_types("Open a drawing", "", FILE_TYPES)
     if path == "" { return "" }
     trial = doc.new()
@@ -477,6 +529,7 @@ paint_all(app: *App, node: ptr) {
 lit(app: *App) -> string {
     several = ""
     if app.several { several = "several" }
+    if settings.get(app.settings, "even") { several = "${several} set:even" }
     return " tool:${pointer.tool(app.pointer)} target:${app.target} route:${pointer.route(app.pointer)} ${several} "
 }
 
@@ -499,6 +552,7 @@ refresh(app: *App) {
     if app.writing != 0 && !doc.has(app.drawing, app.writing_id) { stop_writing(app) }
     show_sheet(app)
     show_prefs(app)
+    show_makers(app)
     if app.trace_view != ui.NO_WIDGET {
         append_lines(app.script_view, doc.take_scripts(app.drawing))
         append_lines(app.trace_view, doc.take_journal(app.drawing))
@@ -507,11 +561,17 @@ refresh(app: *App) {
 
 // A button's action is done: show why not, if it was not, and repaint.
 acted(app: *App, why: string) {
-    // Only Open pressed again, straight after, discards changes.
-    if string.starts_with(why, "Not saved.") != 1 { app.discard = false }
     app.said = why
     app.painted = -1
     refresh(app)
+}
+
+// What the pointer is over, a cell of the strip or an icon, said on the status
+// line; "" for nothing.
+hinted(app: *App, over: string) {
+    if over == app.hint { return }
+    app.hint = string.copy(over)
+    if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
 }
 
 const CONSOLE_LINES = 500
@@ -883,9 +943,7 @@ icon_place(app: *App, name: string, carried: bool, x: float, y: float) -> string
     }
     doc.free(from)
     if why != "" { return why }
-    terms = "MIT licence"
-    if c.set == "lucide" { terms = "ISC licence" }
-    if c.set == "simple" { terms = "CC0" }
+    terms = string.copy(iconset.terms(c.set))
     short = "${c.title}: ${terms}"
     if c.set == "simple" || c.set == "tiny" || c.set == "devicon" {
         short = "${short}, and may be a trademark"
@@ -928,6 +986,19 @@ icon_tab(_ctx: ptr, app: *App) {
         live.region_set_animated(cells, 0)
         ui.a11y_label(ui.canvas_widget(app.icon_canvas), "Icons found")
         ui.on_drag(ui.canvas_widget(app.icon_canvas)) callback |phase: int, ox: float, oy: float| { icon_drag(app, phase, ox, oy) }
+        // Which source an icon is from, and on what terms, as it is pointed at:
+        // several have one of the same name.
+        ui.canvas_on_move(app.icon_canvas) callback |px: float, py: float| {
+            over = ""
+            if app.icons != null {
+                c = iconset.by_name(app.icons, icon_under(app, px, py))
+                if c != null { over = "${c.title}, from ${iconset.set_name(c.set)} (${iconset.terms(c.set)})" }
+            }
+            hinted(app, over)
+        }
+        ui.on_hover(ui.canvas_widget(app.icon_canvas)) callback |inside: int| {
+            if inside == 0 { hinted(app, "") }
+        }
         ui.canvas_semantics(app.icon_canvas) callback |all: ptr| {
             ox, oy, k = scene_at(app.icon_scene)
             names.found(all, app.icons, app.icon_found, app.icon_many, app.icon_first, icon_wide(app), icon_high(app), icon_scale(app), ox, oy, k)
@@ -945,6 +1016,7 @@ icon_tab(_ctx: ptr, app: *App) {
     ui.hstack(6) {
         ui.btn("Back") callback { icon_page(app, -1) }
         ui.btn("More") callback { icon_page(app, 1) }
+        ui.btn("Who makes them") callback { perform(app, "icon-makers") }
         app.icon_note = ui.text("")
         ui.text_truncate(app.icon_note, "tail")
     }
@@ -1171,6 +1243,7 @@ read_settings(app: *App) {
     text, err = fs.read(app.settings_file)
     if err == "" { settings.parse(app.settings, text) }
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
+    pointer.set_kept(app.pointer, settings.get(app.settings, "even"))
 }
 
 // A check mark on the menu bar's item for each setting that is on.
@@ -1262,6 +1335,46 @@ show_prefs(app: *App) {
     mark_prefs(app)
 }
 
+// Who makes the icons: each source with its terms, its own site, and where
+// those who make it ask for money, if they do. Both open in the browser.
+show_makers(app: *App) {
+    if !app.makers_on {
+        if app.makers != 0 && ui.overlay_is_live(app.makers) == 1 { ui.dismiss_overlay(app.makers) }
+        app.makers = 0
+        return
+    }
+    if app.makers != 0 { return }
+    card = ui.root_vstack(0) {
+        ui.bg_color(0.96, 0.97, 0.99, 1.0)
+        ui.corner_radius(8.0)
+        ui.vstack(6) {
+            ui.margin(8, 10, 8, 10)
+            ui.hstack(8) {
+                ui.text("The icons are made, and given away, by")
+                ui.spacer()
+                ui.btn("Close") callback { perform(app, "icon-makers") }
+            }
+            sets = string.split(iconset.SETS, " ")
+            for (i = 0; i < string.string_array_size(sets); i++) { maker_row(app, string.copy(string.string_array_get(sets, i))) }
+            string.string_array_free(sets)
+        }
+    }
+    app.makers = ui.overlay(0, card, "top-start", 40, OVER_TOP)
+}
+maker_row(app: *App, set: string) {
+    name = iconset.set_name(set)
+    ui.hstack(8) {
+        ui.text("${name}, ${iconset.terms(set)}")
+        ui.spacer()
+        if iconset.support(set) != "" {
+            give = ui.btn("Support it") callback { perform(app, "support:${set}") }
+            ui.a11y_label(give, "Support ${name}")
+        }
+        see = ui.btn("Its site") callback { perform(app, "visit:${set}") }
+        ui.a11y_label(see, "The site of ${name}")
+    }
+}
+
 // One switch of the settings overlay. Turning it does what the View
 // menu's item does; being set to what the setting already is does nothing.
 pref_switch(app: *App, at: int, key: string) {
@@ -1281,6 +1394,7 @@ pref_style(app: *App, name: string) {
 flip_setting(app: *App, key: string) -> string {
     settings.set(app.settings, key, !settings.get(app.settings, key))
     pointer.set_centred(app.pointer, settings.get(app.settings, "centred"))
+    pointer.set_kept(app.pointer, settings.get(app.settings, "even"))
     mark_settings(app)
     return keep_settings(app)
 }
@@ -1987,8 +2101,21 @@ perform(app: *App, cmd: string) {
         dy, _b = geom.parse_num(rest_of(both))
         why = edit.nudge(d, dx, dy)
     }
-    else if cmd == "open" { why = open_other(app) }
+    else if cmd == "open" {
+        if unsaved(app) { ask_unsaved(app, "open") } else { why = open_other(app) }
+    }
+    else if string.starts_with(cmd, "unsaved:") == 1 { why = answer_unsaved(app, string.substring(cmd, 8, string.length(cmd))) }
     else if cmd == "place" { why = place_picture(app) }
+    else if cmd == "icon-makers" { app.makers_on = !app.makers_on }
+    else if string.starts_with(cmd, "support:") == 1 || string.starts_with(cmd, "visit:") == 1 {
+        set = string.substring(cmd, string.index_of(cmd, ":") + 1, string.length(cmd))
+        to = iconset.home(set)
+        if string.starts_with(cmd, "support:") == 1 { to = iconset.support(set) }
+        if to != "" {
+            ui.open_url(to)
+            why = "Opened ${to} in your browser."
+        }
+    }
     else if cmd == "insert-icon" {
         ui.tab_select(app.tabs, ICONS_TAB)
         icon_ready(app)
@@ -2022,6 +2149,11 @@ perform(app: *App, cmd: string) {
         why = flip_setting(app, "centred")
         if why == "" && settings.get(app.settings, "centred") { why = "Shapes are drawn from their centre." }
         else if why == "" { why = "Shapes are drawn corner to corner." }
+    }
+    else if cmd == "set:even" {
+        why = flip_setting(app, "even")
+        if why == "" && settings.get(app.settings, "even") { why = "A handle keeps the proportions of what it sizes." }
+        else if why == "" { why = "A corner sizes each way by itself; with shift, both alike." }
     }
     else if cmd == "set:touch" {
         why = flip_setting(app, "touch")
@@ -2515,7 +2647,8 @@ main() {
     app.remote = ""
     app.view = viewport.new()
     app.target = "fill"
-    app.discard = false
+    app.asking = 0
+    app.asked_for = ""
     app.cache = paint.cache_new()
     app.settings = settings.new()
     app.settings_file = courier.within(courier.data_dir("Vaector"), "settings.txt")
@@ -2589,6 +2722,8 @@ main() {
     app.pop_menus = intarr.intarr_new_raw(8)
     app.label_row = ui.NO_WIDGET
     app.prefs = 0
+    app.makers = 0
+    app.makers_on = false
     app.prefs_on = false
     app.pref_toggles = intarr.intarr_new_raw(8)
     app.prefs_style = ""
@@ -2650,6 +2785,7 @@ main() {
     d = app.drawing
     split = ui.NO_WIDGET
     ui.window("Vaector", CANVAS_W + PANEL_W + 1, CANVAS_H + 205) {
+        ui.window_may_close(0, || { return may_close(app) })
         ui.vstack(4) {
             // What a menu classically holds: a menu bar while the setting
             // says so (made below; show_menus switches at once), otherwise
@@ -2696,19 +2832,13 @@ main() {
                 ui.canvas_on_semantics(app.strip_canvas) callback |id: string, _do: string, _v: string| { perform(app, id) }
                 // Off the strip, the status line stops naming a cell.
                 ui.on_hover(ui.canvas_widget(app.strip_canvas)) callback |inside: int| {
-                    if inside == 0 && app.hint != "" {
-                        app.hint = ""
-                        if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
-                    }
+                    if inside == 0 { hinted(app, "") }
                 }
                 ui.canvas_on_move(app.strip_canvas) callback |px: float, py: float| {
                     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, px), vg.scene_px_to_vb_y(app.strip, py))
                     over = ""
                     if cmd != "" { over = menus.hint(cmd) }
-                    if over != app.hint {
-                        app.hint = over
-                        if app.status != ui.NO_WIDGET { ui.set_text(app.status, status_text(app)) }
-                    }
+                    hinted(app, over)
                 }
             }
             split = ui.splitview("h") {

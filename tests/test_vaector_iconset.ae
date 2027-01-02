@@ -41,6 +41,23 @@ main() {
             spec.assert_true(iconset.by_name(s, "nobody") == null, "and none that is not there")
             iconset.free(s)
         }
+        spec.it("each source has a name, terms and a site of its own, and some ask for support") callback {
+            sets = string.split(iconset.SETS, " ")
+            wrong = ""
+            asks = ""
+            for (i = 0; i < string.string_array_size(sets); i++) {
+                set = string.string_array_get(sets, i)
+                if iconset.set_name(set) == set || iconset.terms(set) == "" { wrong = "${wrong} ${set}" }
+                if string.starts_with(iconset.home(set), "https://") != 1 { wrong = "${wrong} ${set}:home" }
+                to = iconset.support(set)
+                if to != "" { asks = "${asks} ${set}" }
+                if to != "" && string.starts_with(to, "https://") != 1 { wrong = "${wrong} ${set}:support" }
+            }
+            string.string_array_free(sets)
+            spec.assert_str_eq(wrong, "", "all of them")
+            spec.assert_str_eq(asks, " lucide cssgg simple tiny", "those whose own pages ask")
+            spec.assert_str_eq("${iconset.home("nobody")}${iconset.support("nobody")}", "", "and no address for one that is none")
+        }
         spec.it("is no worse than nothing when it is not what it should be") callback {
             s = iconset.new()
             spec.assert_eq(iconset.read_lucide(s, "{", "[1]") + iconset.read_feather(s, "", "<html>") + iconset.read_simple(s, "{}", "") + iconset.read_devicon(s, "[{}]") + iconset.read_tiny(s, "<p>"), 0, "none")

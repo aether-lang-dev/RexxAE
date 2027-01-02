@@ -29,8 +29,11 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
   the Script and Trace tabs; a trackpad's pan and pinch; a Retina display;
   VoiceOver reading and pressing the icon strip, the Objects table and the icons.
 - **Touch** (the Chromebook): an on-screen keyboard comes up with a field and
-  does not cover it; a pinch gives up the first finger's drag; an icon dragged
-  is seen past the finger.
+  does not cover it. A second finger in the middle of a drag did nothing there
+  (2027-01-02); with GTK's browser display and two emulated fingers it gives
+  up the drag and zooms, so what differs is not known.
+- **Closing with changes not saved**, by the window's own button, on a Mac (Quit
+  too), Windows and a Chromebook.
 - **`rexx mcp` with an agent's own program**, Claude Desktop or the like. The
   official Python SDK's client works it on Linux.
 - **The engine:** `make parity` on Windows and Ubuntu 22.04 (no node),
@@ -68,7 +71,6 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 - The icon strip, the Objects table and the icons by keyboard and screen reader.
   What is in them is said (`names.ae`), and aether-ui tells a screen reader on
   macOS only. What is on the page is not said.
-- A dialog about unsaved changes on Open, which asks by being asked twice.
 - Zoom to the selection.
 - The buttons beside a field held down to go on stepping, as one step for undo;
   a picker for a colour.

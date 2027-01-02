@@ -12,7 +12,7 @@ import std.string
 import examples.vaector.detail
 import examples.vaector.licences
 
-exports(Icon, new, free, read_lucide, read_feather, read_cssgg, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, SETS, plain_markup)
+exports(Icon, new, free, read_lucide, read_feather, read_cssgg, read_simple, read_tiny, read_devicon, find, by_name, count, svg, preview, credit, wants, take, set_name, terms, home, support, SETS, plain_markup)
 
 // The sources, first the one looked in first.
 const SETS = "lucide feather cssgg devicon simple tiny"
@@ -49,6 +49,31 @@ set_name(set: string) -> string {
     return ""
 }
 
+// What its icons may be used under, in a word or two.
+terms(set: string) -> string {
+    if set == "lucide" { return "ISC licence" }
+    if set == "simple" { return "CC0" }
+    return "MIT licence"
+}
+// Its own site.
+home(set: string) -> string {
+    if set == "lucide" { return "https://lucide.dev/" }
+    if set == "feather" { return "https://feathericons.com/" }
+    if set == "cssgg" { return "https://css.gg/" }
+    if set == "simple" { return "https://simpleicons.org/" }
+    if set == "devicon" { return "https://devicon.dev/" }
+    if set == "tiny" { return "https://edent.github.io/SuperTinyIcons/" }
+    return ""
+}
+// Where those who make it ask for money, as their own pages had it on
+// 2027-01-02; "" where none was found to ask.
+support(set: string) -> string {
+    if set == "lucide" { return "https://opencollective.com/lucide-icons" }
+    if set == "cssgg" { return "https://github.com/sponsors/astrit" }
+    if set == "simple" { return "https://opencollective.com/simple-icons" }
+    if set == "tiny" { return "https://opencollective.com/SuperTinyIcons" }
+    return ""
+}
 add(icons: ptr, set: string, name: string, title: string) -> *Icon {
     c = heap.new(Icon)
     c.set = string.copy(set)

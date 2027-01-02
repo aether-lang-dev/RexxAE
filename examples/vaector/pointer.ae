@@ -37,7 +37,7 @@ import examples.vaector.geom
 import examples.vaector.handles
 import examples.vaector.snap
 
-exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, mode, set_even, set_snap, guide, press, move, release, busy, double, words_at,
+exports(new, free, tool, set_tool, tool_known, route, set_route, centred, set_centred, mode, set_even, set_kept, set_snap, guide, press, move, release, busy, double, words_at,
     cancel, tapped, trail, TAP_MS, TAP_REACH, INKING,
     ghost, DEFAULT_SIZE, IDLE, MOVING, RESIZING, BANDING, DRAWING, CONNECTING, POINTING, ENDING, TURNING)
 
@@ -76,6 +76,7 @@ struct Pointer {
     angle: float    // and the angle it was turned
     turned: float   // how far this drag has turned it so far
     even: bool      // keep a resize's proportions, and turn by steps
+    kept: bool      // the same for every resize, and for no turn
     snapper: ptr    // where a drag lands (snap.ae)
     held_x: float   // where the press was, when x0, y0 is where a drawing starts
     held_y: float
@@ -107,6 +108,7 @@ new() -> ptr {
     p.angle = 0.0
     p.turned = 0.0
     p.even = false
+    p.kept = false
     p.snapper = snap.new()
     p.held_x = 0.0
     p.held_y = 0.0
@@ -155,6 +157,8 @@ set_centred(pointer: ptr, on: bool) { (pointer as *Pointer).centred = on }
 // While set (shift held), a resize keeps its proportions and a turn goes by
 // steps of EVEN_TURN.
 set_even(pointer: ptr, on: bool) { (pointer as *Pointer).even = on }
+// While set (the setting for it), every resize keeps its proportions.
+set_kept(pointer: ptr, on: bool) { (pointer as *Pointer).kept = on }
 
 // Whether a drag lines up with other objects within `reach` page units, and
 // lands on the grid.
@@ -490,7 +494,7 @@ keep_if(yes: bool, v: float) -> float {
 // from the handle staying where it was.
 resize(p: *Pointer, d: ptr, x: float, y: float) {
     dx, dy = geom.rot(x - p.x0, y - p.y0, 0.0, 0.0, 0.0 - p.angle)
-    even = p.even || evenly(d)
+    even = p.even || p.kept || evenly(d)
     w, h = handles.resized(p.which, even, p.wide, p.high, dx, dy)
     snap.clear(p.snapper)
     if p.angle == 0.0 && snap.on(p.snapper) {

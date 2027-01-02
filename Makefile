@@ -49,7 +49,8 @@
 # 0.1055.0 (2026-12-31) is a tracking move too: no new primitive needed, no source change.
 # 0.1059.0 (2027-01-01) is a tracking move too: no new primitive needed, no source change.
 # 0.1061.0 (2027-01-02) is a tracking move too: no new primitive needed, no source change.
-AETHER_RELEASE := 0.1061.0
+# 0.1062.0 (2027-01-02) is a tracking move too: no new primitive needed, no source change.
+AETHER_RELEASE := 0.1062.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.
@@ -281,7 +282,7 @@ clean:
 # in-app and from other processes over the remote wire. It needs an
 # aether-ui checkout (UI_DIR, a sibling by default); nothing else in this
 # Makefile does. `import ui` brings aether-ui's native backend for this OS
-# with it (aether-ui c82fb61 or later, Aether 0.1007.0), so the build names no backend
+# with it (aether-ui 0a8574c or later, Aether 0.1007.0), so the build names no backend
 # files or flags. AETHER_UI_WITH_DRIVER=1 compiles in aether-ui's test driver
 # (an HTTP control server on AETHER_UI_TEST_PORT) instead of none; ae build
 # takes it as -DAETHER_UI_WITH_DRIVER, not from the environment.

@@ -181,8 +181,20 @@ main() {
             d = doc.new()
             why, note = svgin.load(d, "<svg width='200' height='200'><style>/* c { */ rect { fill: red; stroke-linejoin: round } .cool { fill: blue } #one { stroke: green } g rect { fill: pink } rect:hover { fill: gold }</style><rect id='one' width='9' height='9'/><rect class='cool' x='20' width='9' height='9'/><rect class='cool' x='40' width='9' height='9' style='fill: black'/></svg>")
             spec.assert_str_eq("${said(d, "get 1 fill")} ${said(d, "get 1 stroke")} ${said(d, "get 2 fill")} ${said(d, "get 3 fill")} ${said(d, "get 1 stroke-linejoin")}", "0|red| 0|green| 0|blue| 0|black| 0|round|", "by its tag, its class and its id, under its own style")
-            spec.assert_str_eq("${why}|${note}", "|style rules it could not apply: 2", "and the others are said")
+            spec.assert_str_eq("${why}|${note}", "|", "and nothing is left out of it to say")
             spec.assert_true(string.contains(svgout.text(d), "<style") != 1, "it is not written, to change what is changed here")
+            doc.free(d)
+        }
+        spec.it("a style sheet goes by where things are, and over an attribute") callback {
+            d = read("<svg width='200' height='200'><style>g.k > rect { fill: pink } rect[data-a='1'] { fill: teal } rect:first-child { stroke: red } .x { fill: navy !important } svg rect.x { fill: gold }</style><g class='k'><rect width='9' height='9' fill='green'/><rect x='20' width='9' height='9'/></g><rect data-a='1' x='40' width='9' height='9'/><rect class='x' x='60' width='9' height='9'/></svg>")
+            spec.assert_str_eq("${said(d, "get 1 fill")} ${said(d, "get 1 stroke")} ${said(d, "get 2 fill")} ${said(d, "get 2 stroke")}", "0|pink| 0|red| 0|pink| 0|none|", "a child of its group, and the first of them")
+            spec.assert_str_eq("${said(d, "get 4 fill")} ${said(d, "get 5 fill")}", "0|teal| 0|navy|", "by an attribute; and one that is important over one that is nearer")
+            spec.assert_true(string.contains(svgout.text(d), "-css") != 1, "with nothing of AeVG's own written")
+            doc.free(d)
+        }
+        spec.it("words set as it sets none are kept whole, to look as they do") callback {
+            d = read("<svg width='200' height='200'><text x='9' y='30' textLength='90'>stretched</text><text x='9' y='60' writing-mode='vertical-rl'>down</text><text x='60' y='60' fill='yellow' stroke='black' paint-order='stroke'>Po</text><text x='90' y='60' paint-order='stroke'>plain</text></svg>")
+            spec.assert_str_eq("${said(d, "get 1 kind")} ${said(d, "get 2 kind")} ${said(d, "get 3 kind")} ${said(d, "get 4 kind")}", "0|svg| 0|svg| 0|svg| 0|text|", "but one with no outline to put under it")
             doc.free(d)
         }
         spec.it("a colour that is see-through is a colour and an opacity") callback {

@@ -35,6 +35,8 @@ import std.string
 import examples.vaector.detail
 import examples.vaector.doc
 import examples.vaector.geom
+import vg.grammar.css
+import vg.svg.select
 import vg.svg.parser
 import vg.svg.normalizer
 import vg.geom.transform
@@ -54,7 +56,6 @@ struct Load {
     kept: int       // elements kept whole, as svg objects
     defs: string    // the file's definitions and style sheets, as markup
     unseen: string  // details kept that nothing here paints, a word each
-    missed: int     // rules of a style sheet that could not be applied
     spill: float    // how far a text along a path may be from it
     head: string    // a <title> and such, of nothing drawn
     deep: int       // how far into what refers to what
@@ -594,25 +595,18 @@ say(node: ptr, name: string, value: string) {
 
 // Put what the file's style sheets say of each element into its own
 // style="", under what that says already, so that everything after reads one
-// place. Selectors are a tag, a class or an id; others are counted.
-style_all(L: *Load, root: ptr) {
-    sheet = sheets(root)
-    if string.trim(sheet) == "" { return }
-    rules = string.split(uncommented(sheet), "}")
-    for (i = 0; i < string.string_array_size(rules); i++) { L.missed = L.missed + hard(string.string_array_get(rules, i)) }
-    style_one(rules, root)
-    string.string_array_free(rules)
-}
-uncommented(sheet: string) -> string {
-    out = string.copy(sheet)
-    at = string.index_of(out, "/*")
-    while at >= 0 {
-        end = string.index_of_from(out, "*/", at)
-        if end < 0 { end = string.length(out) - 2 }
-        out = "${string.substring(out, 0, at)} ${string.substring(out, end + 2, string.length(out))}"
-        at = string.index_of(out, "/*")
-    }
-    return out
+// place. Which rules are of which element is AeVG's to say (vg/svg/select.ae).
+style_all(root: @keep ptr) {
+    said = sheets(root)
+    if string.trim(said) == "" { return }
+    sheet = select.sheet_new()
+    // A sheet of plain selectors alone AeVG leaves to its own painting, and
+    // takes what it found off the elements again: this one, of nothing, is not.
+    select.sheet_add(sheet, "none > none { fill: none }")
+    select.sheet_add(sheet, said)
+    select.sheet_apply(sheet, root)
+    select.sheet_free(sheet)
+    style_one(root)
 }
 sheets(node: ptr) -> string {
     if parser.node_tag(node) == "style" { return "${parser.node_text(node)}\n" }
@@ -622,61 +616,13 @@ sheets(node: ptr) -> string {
     for (i = 0; i < parser.node_child_count(node); i++) { out = "${out}${sheets(parser.node_child_at(node, i))}" }
     return out
 }
-// How many of a rule's selectors are more than a tag, a class or an id.
-hard(rule: string) -> int {
-    at = string.index_of(rule, "{")
-    if at < 0 { return 0 }
-    n = 0
-    alone = string.split(string.substring(rule, 0, at), ",")
-    for (k = 0; k < string.string_array_size(alone); k++) {
-        one = string.trim(string.string_array_get(alone, k))
-        for (j = 0; j < string.length(one); j++) {
-            c = string.char_at(one, j)
-            if c <= 32 || c == 62 || c == 58 || c == 91 || c == 64 || c == 43 || c == 126 || (c == 46 && j > 0) || (c == 35 && j > 0) {
-                n = n + 1
-                break
-            }
-        }
+style_one(node: ptr) {
+    said = parser.node_attr(node, css.CSS_SAID)
+    if said != "" {
+        say(node, "style", "${said}${parser.node_attr(node, "style")}")
+        map.remove(parser.node_attrs(node), css.CSS_SAID)
     }
-    string.string_array_free(alone)
-    return n
-}
-
-// What the rules whose selector is `wanted` say, in their order.
-ruled(rules: ptr, wanted: string) -> string {
-    out = ""
-    for (i = 0; i < string.string_array_size(rules); i++) {
-        rule = string.string_array_get(rules, i)
-        at = string.index_of(rule, "{")
-        if at >= 0 {
-            alone = string.split(string.substring(rule, 0, at), ",")
-            for (k = 0; k < string.string_array_size(alone); k++) {
-                if string.trim(string.string_array_get(alone, k)) == wanted {
-                    said = string.replace_all(string.trim(string.substring(rule, at + 1, string.length(rule))), "!important", "")
-                    out = "${out}${said};"
-                }
-            }
-            string.string_array_free(alone)
-        }
-    }
-    return out
-}
-
-// An id tells over a class, a class over a tag, and its own style over all.
-style_one(rules: ptr, node: ptr) {
-    if parser.node_attr(node, "data-kind") == "svg" { return }
-    tag = parser.node_tag(node)
-    if tag != "" && tag != "svg" && !defines(tag) {
-        out = "${ruled(rules, "*")}${ruled(rules, tag)}"
-        given = string.split(parser.node_attr(node, "class"), " ")
-        for (i = 0; i < string.string_array_size(given); i++) {
-            if string.string_array_get(given, i) != "" { out = "${out}${ruled(rules, ".${string.string_array_get(given, i)}")}" }
-        }
-        string.string_array_free(given)
-        if parser.node_attr(node, "id") != "" { out = "${out}${ruled(rules, "#${parser.node_attr(node, "id")}")}" }
-        if out != "" { say(node, "style", "${out}${parser.node_attr(node, "style")}") }
-    }
-    for (i = 0; i < parser.node_child_count(node); i++) { style_one(rules, parser.node_child_at(node, i)) }
+    for (i = 0; i < parser.node_child_count(node); i++) { style_one(parser.node_child_at(node, i)) }
 }
 
 // ---- SVG kept whole ---------------------------------------------------------
@@ -867,8 +813,11 @@ stand_in(L: *Load, node: ptr) -> string {
 // ---- words of several looks -----------------------------------------------------
 
 // Whether a text is more than one run of words: a <tspan> that says
-// anything of itself, or words along a path.
+// anything of itself, or words along a path. Or one set as Vaector sets none:
+// stretched, down the page, or its outline under its fill.
 several(node: ptr) -> bool {
+    if attr(node, "textLength") != "" || string.starts_with(attr(node, "writing-mode"), "v") == 1 || string.starts_with(attr(node, "writing-mode"), "tb") == 1 { return true }
+    if string.starts_with(attr(node, "paint-order"), "stroke") == 1 && attr(node, "stroke") != "" { return true }
     for (i = 0; i < parser.node_child_count(node); i++) {
         child = parser.node_child_at(node, i)
         tag = parser.node_tag(child)
@@ -1585,9 +1534,8 @@ load(d: @keep ptr, svg: string) -> (string, string) {
     L.deep = 0
     L.unseen = ""
     L.spill = 0.0
-    L.missed = 0
     L.head = ""
-    style_all(L, root)
+    style_all(root)
     L.root = root
     hand_down(root, "")
     L.defs = definitions(root)
@@ -1650,7 +1598,6 @@ load(d: @keep ptr, svg: string) -> (string, string) {
         if note != "" { note = "${note}; " }
         note = "${note}${L.grey} paints it could not read shown grey"
     }
-    if L.missed > 0 { note = also(note, "style rules it could not apply: ${L.missed}") }
     said = string.split(svg, "<!--")
     if string.string_array_size(said) > 1 { note = also(note, "comments left out: ${string.string_array_size(said) - 1}") }
     string.string_array_free(said)

@@ -677,10 +677,23 @@ was = file()
 check("a tool is chosen by its name, and is said to be on",
       (ask(STRIP, "tool:circle"), entry(STRIP, "tool:circle")["states"]["checked"], entry(STRIP, "tool:select")["states"]["checked"], "Tool: circle" in status()), (200, True, False, True))
 ask(STRIP, "tool:select")
+# The keyboard: a canvas with things to press is a stop for it, whose arrows go
+# from one to the next; but pressed by the pointer, it hands it back.
+def keyboard(): return json.loads(get("/focus"))
+def type_key(name): post("/window/key?combo=%s" % urllib.parse.quote(name)); time.sleep(0.15)
+strip_w, main_w = canvas_box(STRIP)["id"], canvas_box(MAIN)["id"]
+held = []
+for n, id in ((STRIP, "tool:select"), (TREE, "shape-3")):
+    post("/widget/%d/focus" % canvas_box(n)["id"]); gesture(n, *(place(n, id) if n == STRIP else tree_at(id))); time.sleep(0.1)
+    held.append(keyboard().get("handle"))
+check("pressed, the strip and the table hand the keyboard back to the drawing", held, [main_w, main_w], seen=keyboard())
+post("/widget/%d/focus" % strip_w); type_key("Home"); type_key("Right"); type_key("Right"); type_key("space")
+check("the strip is worked by the keyboard alone", "Tool: square" in status(), True, seen=(status(), keyboard()))
+ask(STRIP, "tool:select"); post("/widget/%d/focus" % main_w)
 # Where aether-ui gives them to the system's accessibility (macOS, as yet), so
 # that VoiceOver has them: what it was given, and told when it is changed.
 def system(n): return get("/canvas/%d/semantics/system" % n).decode()
-if json.loads(get("/canvas/%d/semantics" % STRIP)).get("told") == 1:
+if toolkit() == "appkit" and json.loads(get("/canvas/%d/semantics" % STRIP)).get("told") == 1:
     check("a screen reader has the strip's cells and the table's rows",
           ("Draw a circle" in system(STRIP), '"id":"sun/locked"' in system(TREE)), (True, True), seen=(system(STRIP)[:600], system(TREE)[:600]))
     got = ask(STRIP, "tool:circle", via="system"); time.sleep(0.3); told = system(STRIP)

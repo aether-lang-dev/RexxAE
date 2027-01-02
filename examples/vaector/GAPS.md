@@ -6,7 +6,7 @@ that closes it. [README.md](README.md) says what Vaector does, and git what was
 closed. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2027-01-02, Aether 0.1061.0 and aether-ui 243b42a.
+Last gone through: 2027-01-02, Aether 0.1062.0 and aether-ui 0a8574c.
 
 ## Not verified
 
@@ -28,6 +28,7 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
   Command for cut, copy, paste and for letting go of snapping, and Command-C in
   the Script and Trace tabs; a trackpad's pan and pinch; a Retina display;
   VoiceOver reading and pressing the icon strip, the Objects table and the icons.
+- **Linux:** the same with Orca.
 - **Touch** (the Chromebook): an on-screen keyboard comes up with a field and
   does not cover it. A second finger in the middle of a drag did nothing there
   (2027-01-02); with GTK's browser display and two emulated fingers it gives
@@ -48,9 +49,8 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 - Faces by name: there are three families. Words of several looks in one
   object, but those kept whole from an SVG.
 - Kept from an SVG and not painted: miter limits and `marker-mid`, which AeVG
-  has; `vector-effect`, `paint-order`, a marker in its line's colour, stretched
-  and vertical words, a `<foreignObject>` and motion, which it has not. Not kept: comments. Not applied:
-  style rules but for a tag, a class or an id.
+  has, and so `vector-effect` and a marker in its line's colour;
+  a `<foreignObject>` and motion, which it has not. Not kept: comments.
 - Connectors to a turned object's outline, not its box; connectors that keep
   off each other; a different mark at each end, and hollow ones.
 
@@ -68,9 +68,8 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 
 ## The window
 
-- The icon strip, the Objects table and the icons by keyboard and screen reader.
-  What is in them is said (`names.ae`), and aether-ui tells a screen reader on
-  macOS only. What is on the page is not said.
+- What is on the page, to a screen reader or by keyboard. The icon strip, the
+  Objects table and the icons are (on Windows, by keyboard alone).
 - Zoom to the selection.
 - The buttons beside a field held down to go on stepping, as one step for undo;
   a picker for a colour.

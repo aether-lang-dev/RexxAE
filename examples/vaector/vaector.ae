@@ -1042,6 +1042,7 @@ icon_drag(app: *App, phase: int, ox: float, oy: float) {
         app.icon_at = icon_under(app, ox, oy)
         return
     }
+    if phase == 2 { keys_back(app) }
     if app.icon_at == "" { return }
     if phase == 1 && !carry.on(app.icon_held) && ox * ox + oy * oy >= 64.0 { icon_take(app, app.icon_at) }
     if carry.on(app.icon_held) { icon_carried(app, ox, oy) }
@@ -2371,6 +2372,11 @@ scene_at(scene: ptr) -> (float, float, float) {
     return 0.0 - x * k, 0.0 - y * k, k
 }
 
+// What is painted to be pressed can be worked by key too, so its canvas takes the
+// keyboard when it is pressed. Once let go, the keyboard is the drawing's again:
+// Delete and the arrows are about what is selected.
+keys_back(app: *App) { ui.focus(ui.canvas_widget(app.canvas)) }
+
 // A press and release on the icon strip, without much of a drag between:
 // the command of the cell under the press.
 strip_drag(app: *App, phase: int, ox: float, oy: float) {
@@ -2379,6 +2385,7 @@ strip_drag(app: *App, phase: int, ox: float, oy: float) {
         app.press_y = oy
         return
     }
+    if phase == 2 { keys_back(app) }
     if phase != 2 || ui.drag_cancelled() == 1 || ox > 10.0 || ox < -10.0 || oy > 10.0 || oy < -10.0 { return }
     cmd = menus.cell_at(vg.scene_px_to_vb_x(app.strip, app.press_x), vg.scene_px_to_vb_y(app.strip, app.press_y))
     if cmd != "" { perform(app, cmd) }
@@ -2402,11 +2409,10 @@ tree_drag(app: *App, phase: int, ox: float, oy: float) {
                 app.writes_key = string.copy(key)
             } else { app.sheet_on = true }
         }
-        // The keys that act on the selection are the canvas's.
-        ui.focus(ui.canvas_widget(app.canvas))
         acted(app, unkept)
         return
     }
+    if phase == 2 { keys_back(app) }
     y = vg.scene_px_to_vb_y(app.tree, app.press_y + oy) / touch_scale(app)
     if phase == 1 {
         if app.tree_drag != 0 {

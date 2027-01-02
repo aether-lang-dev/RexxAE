@@ -2,7 +2,7 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2027-01-02: Aether 0.1061.0, aether-ui 243b42a. Told to
+Last gone through on 2027-01-02: Aether 0.1062.0, aether-ui 0a8574c. Told to
 the two projects' own sessions; nothing here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
@@ -16,22 +16,21 @@ error: error writing to -: Invalid argument` and once with `GCC not found.
 Downloading MinGW-w64 GCC`, with gcc on PATH. The same build passes in the
 foreground. Not reproduced here, where there is no Windows.
 
-**Aether: `string_array_get` on what `map.keys_raw` gives reads four bytes
-never set.** `MapKeys` counts in an `int` and `AetherStringArray` in a
-`size_t`, so the bound an index is held to has rubbish in its upper half.
-An index inside the array is read rightly; one outside may not be refused.
-Valgrind says so of AeVG's `flatpath._generation_free`, at each picture
-Vaector takes (0.1055.0, ae2d b4a3c05).
+**Aether: a cross-build leaves an imported library off the link.** With
+`ae build --target=aarch64-linux app.ae --lib DIR`, where `DIR/librexxae.so` is
+the engine: one built for the target is not read at all ("unresolved import");
+with this machine's own there, its interface is read, "unresolved import" is
+printed all the same, and every function of it is undefined at the link.
+`AETHER_LDFLAGS_EXTRA` is not passed on, so there is no way to name the right
+one but a stand-in for `zig`. And a library made for a target has its `-o` path
+for a soname, so a program linked to it looks for it there (0.1061.0, in
+[Vaector on ARM](vaector-on-arm.md)).
 
-**AeVG: what its SVG loader draws otherwise than Chromium** (ae2d 1f3ae22):
-`vector-effect`, `paint-order` on words, a marker's `context-stroke`,
-`textLength`, `writing-mode`, a `<foreignObject>`, and style rules by child,
-attribute or place.
+**AeVG: `!important` in a style sheet does not tell over an element's own
+`style`** (ae2d 76e75fe).
 
-**aether-ui: what Vaector would use and did not find** (243b42a): what is
-painted told to a screen reader on GTK4 and Windows, and reached by keyboard;
-a colour picker; a button that goes on while held; a scene written as a PDF;
-tabs narrower than some 130 on GTK4.
+**aether-ui: what Vaector would use and did not find** (0a8574c): a colour
+picker; a button that goes on while held; a scene written as a PDF.
 
 ## Resolved
 
@@ -54,6 +53,8 @@ tabs narrower than some 130 on GTK4.
 | aether-ui: an offscreen surface could not be given back; no picture could be read from the clipboard or put on it | aether-ui 1d6408d and 4995cd7. Vaector frees each picture it makes, and pastes and copies pictures; its memory stays level over 30 of them. |
 | AeVG: text upright under a rotation; no scene as SVG; a `<tspan>`'s look, `<textPath>` and markers not painted; a parser that lost the order of mixed words; an arc's flags run together; two strings lost a style rule; masks over groups | aether-ui 181f7a7 (ae2d 9281d16), which Vaector needs. `runs.ae`, `geom.arcs_apart` and the reading of raw text are gone from Vaector, with no change in 477 logos drawn beside Chromium. |
 | AeVG: gradients under a turn or in a box not square, blends, a path after `Z`, an italic with no face upright, a wide blur slow, a gradient that has more than its stops from another; no Edit menu on macOS | aether-ui c82fb61 (ae2d e2c1d91), which Vaector needs. |
+| `string_array_get` on `map.keys_raw`'s keys read four bytes never set | Aether 0.1062.0. |
+| What is painted told to no screen reader on GTK4, nor reached by keyboard; tabs some 130 wide; style rules by child, attribute or place, `vector-effect`, `context-stroke`, `paint-order`, `textLength`, `writing-mode` | aether-ui 0a8574c (ae2d 76e75fe), which Vaector needs: its own reading of style sheets is gone. |
 
 The full text of the aether-ui issues and replies is
 [archived](archive/2026-12-26-aether-ui-issues.md), with aether-ui's own

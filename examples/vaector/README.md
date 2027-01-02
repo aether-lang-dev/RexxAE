@@ -603,19 +603,16 @@ begin `aria-`, and notes of its own that begin `data-x-`; it may change any
 that came in a file. A name that draws takes only what SVG has for it. On a
 group, one that SVG hands down is given to each in it.
 
-A text of several looks (a `<tspan>` with a colour of its own), or along a
-path, is kept whole, and painted in its colours. The file's definitions, its
+A text of several looks (a `<tspan>` with a colour of its own), along a path,
+stretched, down the page, or with its outline under its fill, is kept whole,
+and painted as it is. The file's definitions, its
 `<title>`, `<desc>` and `<metadata>` and what its `<svg>` says are written
-back. A style sheet is put into the shapes it is about, and not written: tags,
-classes and ids, one at a time. What is not drawn (`display: none`) is hidden.
+back. A style sheet is put into the shapes it is about, and not written. What is not drawn (`display: none`) is hidden.
 
 Opening says, on stderr and the status line:
 
 - `kept, not shown here:` with the names: miter limits, `vector-effect`,
-  `paint-order`, `marker-mid`, stretched and vertical words, and what is in a
-  `<foreignObject>`;
-- `style rules it could not apply:` of a selector that is more than a tag, a
-  class or an id;
+  `marker-mid`, and what is in a `<foreignObject>`;
 - `comments left out:`, which its parser does not read;
 - `left out:` what cannot be placed (an `<image>` with no size, a `<use>` of
   nothing, a group with nothing in it), and a paint it cannot read (`lab()`),
@@ -648,14 +645,19 @@ is in [GAPS.md](GAPS.md). How what is here behaves at its
 edges:
 
 A window closed with changes not saved, or Open then, asks: Save, Don't save
-or Cancel. Ended by a signal it does not. The icon strip is one picture, so its cells are not buttons a
-keyboard or a screen reader reaches: the menus and shortcuts are. The Objects table cuts a
+or Cancel. Ended by a signal it does not. The icon strip, the Objects table and the icons are each one
+stop for Tab, whose arrows go from one thing in it to the next, with Return or
+Space to press it; a screen reader has what is in them on Linux and macOS, and not
+on Windows yet. What is on the page neither reaches. The Objects table cuts a
 long id or label to its column, by estimated widths. Connectors take
 the box of a turned object, not its outline. Moving one point of a turned
 shape puts the turn into its points: it looks the same, and its angle
 reads 0.
 
 ## Building and testing
+
+For 64-bit ARM Linux, with all it needs in one folder:
+[Vaector on ARM](../../docs/vaector-on-arm.md).
 
 `make vaector` needs an aether-ui checkout, beside this one by default
 (`UI_DIR=/path/to/aether-ui` for another), with its submodule there:
@@ -665,7 +667,7 @@ git -C ../aether-ui submodule update --init   # ae2d, aether-ui's 2D core
 ```
 
 It is the only part of RexxAE that needs one. `import ui` brings
-aether-ui's native backend for this OS with it (aether-ui c82fb61 or
+aether-ui's native backend for this OS with it (aether-ui 0a8574c or
 later, on Aether 0.1007.0 or later), so the build is one
 `ae build vaector.ae --lib <aether-ui> --lib <aether-ui>/deps/ae2d`, with
 no backend files or flags.

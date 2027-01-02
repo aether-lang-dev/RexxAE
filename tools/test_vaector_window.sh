@@ -200,10 +200,11 @@ def place(n, id):
     x, y, w, h = e["bounds"]
     return x + w / 2, y + h / 2
 
-def ask(n, id, action="press", value=""):
+def ask(n, id, action="press", value="", via=""):
     # Ask it of the thing itself, with no press: what the driver answers.
+    # With via="system", as a screen reader would have it done.
     try:
-        post("/canvas/%d/semantics/action?id=%s&do=%s&value=%s" % (n, urllib.parse.quote(id, safe=""), action, urllib.parse.quote(value, safe="")))
+        post("/canvas/%d/semantics/action?id=%s&do=%s&value=%s%s" % (n, urllib.parse.quote(id, safe=""), action, urllib.parse.quote(value, safe=""), "&via=" + via if via else ""))
         return 200
     except urllib.error.HTTPError as e:
         return e.code
@@ -666,6 +667,15 @@ was = file()
 check("a tool is chosen by its name, and is said to be on",
       (ask(STRIP, "tool:circle"), entry(STRIP, "tool:circle")["states"]["checked"], entry(STRIP, "tool:select")["states"]["checked"], "Tool: circle" in status()), (200, True, False, True))
 ask(STRIP, "tool:select")
+# Where aether-ui gives them to the system's accessibility (macOS, as yet), so
+# that VoiceOver has them: what it was given, and told when it is changed.
+def system(n): return get("/canvas/%d/semantics/system" % n).decode()
+if json.loads(get("/canvas/%d/semantics" % STRIP)).get("told") == 1:
+    check("a screen reader has the strip's cells and the table's rows",
+          ("Draw a circle" in system(STRIP), '"id":"sun/locked"' in system(TREE)), (True, True), seen=(system(STRIP)[:600], system(TREE)[:600]))
+    got = ask(STRIP, "tool:circle", via="system"); time.sleep(0.3); told = system(STRIP)
+    check("works one of them, and is told that it changed", (got, "Tool: circle" in status(), "AXValueChanged tool:circle" in told), (200, True, True), seen=told[-600:])
+    ask(STRIP, "tool:select")
 check("a row is selected", (ask(TREE, "shape-3"), [r for r in rows() if entry(TREE, r)["states"]["selected"]]), (200, ["shape-3"]))
 check("a group is shut and opened", (ask(TREE, "shape-5", "collapse"), rows(), ask(TREE, "shape-5", "collapse"), ask(TREE, "shape-5", "expand"), len(rows())), (200, ["shape-4", "shape-5"], 200, 200, 5))
 check("an eye is shut", (ask(TREE, "sun/hidden"), entry(TREE, "sun/hidden")["states"]["checked"], 'data-hidden="yes"' in file()), (200, True, True))

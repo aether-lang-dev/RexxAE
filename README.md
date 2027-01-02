@@ -89,7 +89,7 @@ main() {
 
 ## Build and test
 
-Targets Aether **0.1059.0**, which is also the floor (the current release;
+Targets Aether **0.1061.0**, which is also the floor (the current release;
 nothing older is supported). Requires a C compiler and make. Tests require
 Python 3; differential tests and inventory generation also need Node.js and a
 RexxJS checkout. No npm install is required.
@@ -112,10 +112,10 @@ make inventory check-inventory  # function/dependency analysis
 The library is `build/librexxae.dylib` on macOS and `build/librexxae.so` on
 Linux; below, `librexxae.<ext>` means whichever your platform builds.
 
-Install and select the release with `ae version install 0.1059.0` and
-`ae version use 0.1059.0`, then confirm both `ae` and `aetherc` in `ae version`.
+Install and select the release with `ae version install 0.1061.0` and
+`ae version use 0.1061.0`, then confirm both `ae` and `aetherc` in `ae version`.
 Alternatively, an official release extracted to
-`build/toolchains/aether-0.1059.0` is selected automatically by Make; it sets
+`build/toolchains/aether-0.1061.0` is selected automatically by Make; it sets
 `AETHER_HOME` to keep that compiler and stdlib together. `AE=/path/to/ae`
 overrides the executable; an extracted installation also needs its matching
 `AETHER_HOME=/path/to/release`. Installed and development executables can
@@ -482,7 +482,7 @@ executables. Twelve compiler rejection probes and the pinned guest/import
 surfaces protect the containment contract. `make asan` runs fifteen of the native spec
 executables under AddressSanitizer and LeakSanitizer, an extra lane for a
 host where Valgrind cannot start; it instruments the generated C, not the
-prebuilt runtime. On 0.1059.0, `make test`,
+prebuilt runtime. On 0.1061.0, `make test`,
 `make parity`, `make containment`, `make memcheck` and `make asan` pass on Linux x86_64
 (Ubuntu 24.04, with Valgrind); `make test`, `make parity` and
 `make containment` last passed on macOS arm64 on 0.1055.0 (cdc0bf6).
@@ -500,13 +500,13 @@ run on every change, 9 for SVG's own details,
 12 for what is painted said by name), 22 remote
 session and protocol specs, 9 for MCP, and 84 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 272 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 272 checks over three starts (one more on Windows, a real right click; two on macOS, VoiceOver's side) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
-0.1059.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui c82fb61 (2027-01-01, with its `deps/ae2d` submodule; Vaector
+0.1061.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
+aether-ui 243b42a (2027-01-02, with its `deps/ae2d` submodule; Vaector
 needs c82fb61 or later), and have run nowhere else.
 
 The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui

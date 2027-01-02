@@ -715,7 +715,7 @@ no backend files or flags.
 | [iconset.ae](iconset.ae), [licences.ae](licences.ae) | Icons that others publish: reading what each serves, finding one, writing it with its credit; and the notices. |
 | [fetch.ae](fetch.ae) | Getting them: all of Vaector that uses a network. |
 | [iconview.ae](iconview.ae) | Those found, as a grid. |
-| [names.ae](names.ae) | What is in those three pictures, said by name, role, state and place: for the window test, and a screen reader when aether-ui has a way to one. |
+| [names.ae](names.ae) | What is in those three pictures, said by name, role, state and place: for the window test, and for a screen reader, on macOS as yet. |
 | [carry.ae](carry.ae) | One dragged from there to the page: where it lands. |
 | [detail.ae](detail.ae) | What SVG says of a shape beside its properties: the names, and what they take. |
 | [paint.ae](paint.ae) | The drawing painted as AeVG shapes. |

@@ -500,13 +500,13 @@ run on every change, 9 for SVG's own details,
 12 for what is painted said by name), 22 remote
 session and protocol specs, 9 for MCP, and 84 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 272 checks over three starts (one more on Windows, a real right click) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 272 checks over three starts (one more on Windows, a real right click; two on macOS, VoiceOver's side) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar
 switched on; the menu bar, and switched off again). These pass on
 0.1059.0, Linux x86_64 (Ubuntu 24.04, GTK 4.14, under Xvfb), against
-aether-ui c82fb61 (2027-01-01, with its `deps/ae2d` submodule; Vaector
+aether-ui 672f4c4 (2027-01-02, with its `deps/ae2d` submodule; Vaector
 needs c82fb61 or later), and have run nowhere else.
 
 The version before (main `ec9776c`: 147 specs, 130 window checks, on aether-ui

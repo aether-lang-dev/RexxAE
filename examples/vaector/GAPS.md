@@ -6,7 +6,7 @@ that closes it. [README.md](README.md) says what Vaector does, and git what was
 closed. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2027-01-01, Aether 0.1059.0 and aether-ui c82fb61.
+Last gone through: 2027-01-01, Aether 0.1059.0 and aether-ui 672f4c4.
 
 ## Not verified
 
@@ -26,7 +26,8 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
   the Edit menu. On Windows, the settings overlay.
 - **macOS, by hand:** the window test whole; popup menus; a script's form;
   Command for cut, copy, paste and for letting go of snapping, and Command-C in
-  the Script and Trace tabs; a trackpad's pan and pinch; a Retina display.
+  the Script and Trace tabs; a trackpad's pan and pinch; a Retina display;
+  VoiceOver reading and pressing the icon strip, the Objects table and the icons.
 - **Touch** (the Chromebook): an on-screen keyboard comes up with a field and
   does not cover it; a pinch gives up the first finger's drag; an icon dragged
   is seen past the finger.
@@ -65,8 +66,8 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 ## The window
 
 - The icon strip, the Objects table and the icons by keyboard and screen reader.
-  What is in them is said (`names.ae`), and aether-ui tells only its test
-  driver of it yet. What is on the page is not said.
+  What is in them is said (`names.ae`), and aether-ui tells a screen reader on
+  macOS only. What is on the page is not said.
 - A dialog about unsaved changes on Open, which asks by being asked twice.
 - Zoom to the selection.
 - The buttons beside a field held down to go on stepping, as one step for undo;

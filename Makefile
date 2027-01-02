@@ -321,7 +321,7 @@ VAECTOR_PURE := examples/vaector/doc.ae examples/vaector/detail.ae examples/vaec
 REMOTE_SRC := $(wildcard examples/remote/*.ae) $(VAECTOR_PURE)
 # The window's own modules, and the specs that need aether-ui's AeVG on the
 # module path (never a display): the SVG reader and the painter.
-VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_detail build/remote/test_vaector_iconset build/remote/test_vaector_carry build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_jot build/remote/test_vaector_wayround build/remote/test_vaector_watch build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons
+VAECTOR_SPECS := build/remote/test_vaector_doc build/remote/test_vaector_detail build/remote/test_vaector_iconset build/remote/test_vaector_carry build/remote/test_vaector_ask build/remote/test_vaector_layout build/remote/test_vaector_jot build/remote/test_vaector_wayround build/remote/test_vaector_watch build/remote/test_vaector_pointer build/remote/test_vaector_panels build/remote/test_vaector_svg build/remote/test_vaector_paint build/remote/test_vaector_icons build/remote/test_vaector_names
 remote: build/remote/test_mcp build/vaector/vaector build/rexx build/remote/test_remote $(VAECTOR_SPECS)
 
 build/remote:
@@ -382,6 +382,10 @@ build/remote/test_vaector_icons: tests/test_vaector_icons.ae $(VAECTOR_PURE) exa
 	@$(UI_CHECK)
 	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
 
+build/remote/test_vaector_names: tests/test_vaector_names.ae $(VAECTOR_PURE) examples/vaector/names.ae examples/vaector/menus.ae examples/vaector/outline.ae examples/vaector/treeview.ae examples/vaector/iconview.ae | build/remote
+	@$(UI_CHECK)
+	$(AE) build $< --lib $(abspath .) $(UI_LIBS) --extra $(UI_ROOT)/vg/test/text_metrics_stub.c -o $@
+
 remote-test: remote
 	./build/remote/test_vaector_doc
 	./build/remote/test_vaector_detail
@@ -397,6 +401,7 @@ remote-test: remote
 	./build/remote/test_vaector_svg
 	./build/remote/test_vaector_paint
 	./build/remote/test_vaector_icons
+	./build/remote/test_vaector_names
 	./build/remote/test_mcp
 	./build/remote/test_remote
 	sh tools/test_remote.sh build/rexx build/vaector/vaector

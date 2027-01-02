@@ -64,8 +64,9 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 
 ## The window
 
-- The icon strip and the icons' cells by keyboard and screen reader. They are
-  pictures; `ui.canvas_semantics` could name what is in them.
+- The icon strip, the Objects table and the icons by keyboard and screen reader.
+  What is in them is said (`names.ae`), and aether-ui tells only its test
+  driver of it yet. What is on the page is not said.
 - A dialog about unsaved changes on Open, which asks by being asked twice.
 - Zoom to the selection.
 - The buttons beside a field held down to go on stepping, as one step for undo;

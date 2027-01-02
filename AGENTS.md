@@ -27,7 +27,7 @@ language and builtins in `.ae` files.
   `command.ae`, `guide.ae`, `layout.ae`, `jot.ae`, `wayround.ae` and `svgout.ae` import no aether-ui (the remote session and
   `build/rexx` use them), nor do `pointer.ae`, `handles.ae`, `snap.ae`, `ask.ae`, `edit.ae`, `menus.ae`,
   `settings.ae`, `props.ae`, `outline.ae`, `watch.ae`, `viewport.ae`, `carry.ae` and `picture.ae`; `svgin.ae`, `paint.ae`, `markers.ae`, `photo.ae`,
-  `letters.ae`, `icons.ae` and `treeview.ae` use AeVG's pure modules and are specified
+  `letters.ae`, `icons.ae`, `iconview.ae`, `treeview.ae` and `names.ae` use aether-ui's pure modules and are specified
   without a display; only `vaector.ae` opens a window, and only `fetch.ae`
   uses a network: its addresses are written there, what it brings is
   `iconset.ae`'s to check, and tests stand in for them
@@ -37,7 +37,8 @@ language and builtins in `.ae` files.
   which a spec holds it to: agents read it. `examples/remote/mcp.ae` stays a front
   to `rexx send`, knowing no application. Check
   the window through aether-ui's test driver (`make vaector-window-test`), not
-  by compiling alone. What Vaector lacks, and what of it is unverified where,
+  by compiling alone. What is painted to be pressed is said in `names.ae`, and the
+  window test finds it there by name, then presses where it says. What Vaector lacks, and what of it is unverified where,
   is the checklist `examples/vaector/GAPS.md`: take an item out in the
   change that closes it, and add one when a gap is found; keep
   `docs/aether-issues.md` and `docs/aether-stdlib-wishes.md` current the

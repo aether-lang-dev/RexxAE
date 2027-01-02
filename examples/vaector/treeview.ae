@@ -11,7 +11,7 @@ import examples.vaector.doc
 import examples.vaector.icons
 import examples.vaector.outline
 
-exports(paint, INDENT, column_at, column, KEEP, cut, twisty_hit)
+exports(paint, INDENT, column_at, column, KEEP, cut, twisty, twisty_hit)
 
 const INDENT: float = 14.0    // a level of nesting
 const NAME_AT: float = 150.0  // where the names start,
@@ -30,8 +30,11 @@ column_at(x: float, width: float, k: float) -> string {
     return ""
 }
 
-// Where a column is in a table `width` across: (start, width).
+// Where a column is in a table `width` across, the eye's and the padlock's
+// too: (start, width).
 column(key: string, width: float, k: float) -> (float, float) {
+    if key == "locked" { return width - KEEP * k, KEEP * k }
+    if key == "hidden" { return width - KEEP * 2.0 * k, KEEP * k }
     if key == "text" { return LABEL_AT, width - KEEP * 2.0 * k - LABEL_AT }
     return NAME_AT, LABEL_AT - NAME_AT
 }
@@ -52,10 +55,12 @@ cut(text: string, most: int) -> string {
     return "${string.substring(text, 0, end)}\u2026"
 }
 
-// Whether x is on the twisty of a row `depth` levels in.
+// Where the twisty of a row `depth` levels in is: (start, width).
+twisty(depth: int) -> (float, float) { return 2.0 + (depth * 1.0) * INDENT, 14.0 }
+// Whether x is on it.
 twisty_hit(x: float, depth: int) -> bool {
-    left = 2.0 + (depth * 1.0) * INDENT
-    return x >= left && x < left + 14.0
+    left, w = twisty(depth)
+    return x >= left && x < left + w
 }
 
 // One of a row's words, in its column and cut to it, with a line before it.

@@ -5,7 +5,7 @@ import std.string
 import vg
 import examples.vaector.iconset
 
-exports(paint, ghost, at, fits, CELL_W, CELL_H)
+exports(paint, ghost, at, cell, fits, CELL_W, CELL_H)
 
 const CELL_W: float = 78.0
 const CELL_H: float = 80.0
@@ -30,6 +30,12 @@ at(x: float, y: float, width: float, k: float) -> int {
     col = (x / (CELL_W * k)) as int
     if col >= n { return -1 }
     return (y / (CELL_H * k)) as int * n + col
+}
+
+// Where the i-th cell is, from 0: its left, top, width and height.
+cell(i: int, width: float, k: float) -> (float, float, float, float) {
+    n = across(width, k)
+    return (i % n) * CELL_W * k, (i / n) * CELL_H * k, CELL_W * k, CELL_H * k
 }
 
 // An icon's picture, opened once.
@@ -68,14 +74,12 @@ paint(node: ptr, icons: ptr, found: string, first: int, width: float, height: fl
     vg.fill(back, "#ffffff")
     if icons == null || found == "" { return }
     names = string.split(found, " ")
-    n = across(width, k)
     room = fits(width, height, k)
     for (i = 0; i < room && first + i < string.string_array_size(names); i++) {
         name = string.string_array_get(names, first + i)
-        x = (i % n) * CELL_W * k
-        y = (i / n) * CELL_H * k
-        cell = vg.rect(node, x + 3.0 * k, y + 3.0 * k, (CELL_W - 6.0) * k, (CELL_H - 6.0) * k)
-        vg.fill(cell, "#f1f5f9")
+        x, y, _w, _h = cell(i, width, k)
+        ground = vg.rect(node, x + 3.0 * k, y + 3.0 * k, (CELL_W - 6.0) * k, (CELL_H - 6.0) * k)
+        vg.fill(ground, "#f1f5f9")
         c = iconset.by_name(icons, name)
         if c == null { continue }
         if c.body != "" {

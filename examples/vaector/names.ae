@@ -1,0 +1,155 @@
+// What is painted in the window's three drawn panels, said by name: each cell
+// of the icon strip, each row of the Objects table with its cells, each icon
+// found. A test finds them by it (aether-ui's ui.canvas_semantics, which
+// carries it), and one day a screen reader. What is here only says what is
+// there; the window (vaector.ae) carries out what is asked of one.
+//
+// Where each is comes from who paints it: menus.ae, treeview.ae and
+// iconview.ae. A panel's own units are `k` of the canvas's points each, from
+// (ox, oy). It opens no window.
+import std.intarr
+import std.string
+import ui.semantics (*)
+import examples.vaector.doc
+import examples.vaector.iconset
+import examples.vaector.iconview
+import examples.vaector.menus
+import examples.vaector.outline
+import examples.vaector.treeview
+
+exports(strip, table, found, row_id, object, part_of)
+
+flag(yes: bool) -> int {
+    if yes { return 1 }
+    return 0
+}
+// One of a few of which one is on.
+one_of(cmd: string) -> bool {
+    return string.starts_with(cmd, "tool:") == 1 || string.starts_with(cmd, "target:") == 1 || string.starts_with(cmd, "route:") == 1
+}
+
+// The icon strip. A cell's id is its command; `on` is as icons.strip has it.
+strip(all: ptr, on: string, ox: float, oy: float, k: float) {
+    side = menus.CELL * k
+    for (row = 0; row < menus.strip_rows(); row++) {
+        cells = string.split(menus.strip(row), " ")
+        for (i = 0; i < string.string_array_size(cells); i++) {
+            cmd = string.string_array_get(cells, i)
+            if cmd == "|" || cmd == "" { continue }
+            // "Draw a square: click, or drag" is a name, and how it is done.
+            name = menus.label(cmd)
+            how = ""
+            colon = string.index_of(name, ": ")
+            if colon >= 0 {
+                how = string.substring(name, colon + 2, string.length(name))
+                name = string.substring(name, 0, colon)
+            }
+            role = "button"
+            if one_of(cmd) { role = "radio" }
+            if cmd == "several" { role = "switch" }
+            it = semantics(all, cmd, role, name)
+            if how != "" { semantics_description(it, how) }
+            if role != "button" { semantics_state(it, "checked", flag(string.index_of(on, " ${cmd} ") >= 0)) }
+            x, y, _has = menus.cell_of(cmd)
+            semantics_bounds(it, ox + x * k, oy + y * k, side, side)
+            semantics_takes(it, "press")
+        }
+        string.string_array_free(cells)
+    }
+}
+
+// An object's own id, as the saved file has it.
+row_id(d: ptr, id: int) -> string {
+    name = doc.s_name(doc.shape(d, id))
+    if name != "" { return string.copy(name) }
+    return doc.id_text(id)
+}
+// The object a row's or a cell's id is of, 0 when it is none's.
+object(d: ptr, id: string) -> int {
+    slash = string.index_of(id, "/")
+    name = string.copy(id)
+    if slash >= 0 { name = string.substring(id, 0, slash) }
+    n = doc.named(d, name)
+    if n != 0 { return n }
+    n, ok = doc.parse_id(name)
+    if ok && doc.has(d, n) { return n }
+    return 0
+}
+// Which cell it is: "id", "text", "hidden", "locked", or "" for the row.
+part_of(id: string) -> string {
+    slash = string.index_of(id, "/")
+    if slash < 0 { return "" }
+    return string.substring(id, slash + 1, string.length(id))
+}
+
+// The Objects table, `width` across, scrolled so that the row `first` is at the
+// top, its rows `size` times the usual (treeview.paint's own arguments). Every
+// row is said, those scrolled away too.
+table(all: ptr, d: ptr, o: ptr, width: float, height: float, first: int, size: float, ox: float, oy: float, k: float) {
+    grid = semantics(all, "objects", "grid", "Objects")
+    semantics_bounds(grid, ox, oy, width * k, height * k)
+    rows = outline.rows(o, d)
+    n = intarr.intarr_size(rows)
+    high = outline.ROW * size * k
+    for (i = 0; i < n; i++) {
+        id = intarr.intarr_get_raw(rows, i)
+        s = doc.shape(d, id)
+        key = row_id(d, id)
+        top = oy + ((i - first) * 1.0) * high
+        row = semantics(grid, key, "row", outline.what(d, id))
+        semantics_bounds(row, ox, top, width * k, high)
+        semantics_place(row, i, n)
+        semantics_state(row, "selected", flag(doc.s_selected(s)))
+        if doc.s_kind(s) == "group" {
+            semantics_state(row, "expanded", flag(!outline.collapsed(o, id)))
+            semantics_takes(row, "press show expand collapse")
+            tx, tw = treeview.twisty(outline.depth(d, id))
+            open = semantics(row, "${key}/members", "button", "Members")
+            semantics_bounds(open, ox + tx * size * k, top, tw * size * k, high)
+            semantics_takes(open, "press")
+        } else { semantics_takes(row, "press show") }
+        words(row, d, id, key, "id", "Id", width, size, ox, top, high, k)
+        words(row, d, id, key, "text", "Label", width, size, ox, top, high, k)
+        keeper(row, key, "hidden", "Hidden", doc.s_hidden(s), width, size, ox, top, high, k)
+        keeper(row, key, "locked", "Locked", doc.s_locked(s), width, size, ox, top, high, k)
+    }
+    intarr.intarr_free(rows)
+}
+words(row: ptr, d: ptr, id: int, key: string, part: string, name: string, width: float, size: float, ox: float, top: float, high: float, k: float) {
+    if !outline.has_cell(d, id, part) { return }
+    it = semantics(row, "${key}/${part}", "gridcell", name)
+    semantics_value(it, outline.cell(d, id, part))
+    x, w = treeview.column(part, width, size)
+    semantics_bounds(it, ox + x * k, top, w * k, high)
+    semantics_takes(it, "press set_value")
+}
+keeper(row: ptr, key: string, part: string, name: string, on: bool, width: float, size: float, ox: float, top: float, high: float, k: float) {
+    it = semantics(row, "${key}/${part}", "switch", name)
+    semantics_state(it, "checked", flag(on))
+    x, w = treeview.column(part, width, size)
+    semantics_bounds(it, ox + x * k, top, w * k, high)
+    semantics_takes(it, "press")
+}
+
+// The icons that show: iconview.paint's arguments, and how many were found in
+// all. An icon's id is the one a script has for it, "lucide:house"; one whose
+// shapes are not here cannot be placed.
+found(all: ptr, icons: ptr, names: string, many: int, first: int, width: float, height: float, size: float, ox: float, oy: float, k: float) {
+    grid = semantics(all, "icons", "list", "Icons found")
+    semantics_bounds(grid, ox, oy, width * k, height * k)
+    if icons == null || names == "" { return }
+    each = string.split(names, " ")
+    room = iconview.fits(width, height, size)
+    for (i = 0; i < room && first + i < string.string_array_size(each); i++) {
+        name = string.string_array_get(each, first + i)
+        c = iconset.by_name(icons, name)
+        if c == null { continue }
+        it = semantics(grid, name, "button", "${c.title}, from ${iconset.set_name(c.set)}")
+        x, y, w, h = iconview.cell(i, width, size)
+        semantics_bounds(it, ox + x * k, oy + y * k, w * k, h * k)
+        semantics_place(it, first + i, many)
+        semantics_state(it, "disabled", flag(c.body == ""))
+        semantics_takes(it, "press")
+    }
+    string.string_array_free(each)
+}

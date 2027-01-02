@@ -1,0 +1,257 @@
+// What Vaector says is painted in its drawn panels (examples/vaector/names.ae):
+// the icon strip, the Objects table and the icons found, by name, role, state
+// and place. Above all that each is where a press on it is taken to be. No
+// window: aether-ui's ui.semantics makes the list and is asked what it holds.
+import std.json
+import std.spec
+import std.string
+import ui.semantics (*)
+import examples.vaector.command
+import examples.vaector.doc
+import examples.vaector.iconset
+import examples.vaector.iconview
+import examples.vaector.menus
+import examples.vaector.names
+import examples.vaector.outline
+import examples.vaector.treeview
+
+const TOUCH: float = 1.25
+
+// What a list says, read back as whoever asks for it has it.
+read(l: *SemList) -> ptr {
+    root, _bad = json.parse(sem_list_entries(l))
+    return root
+}
+text(e: ptr, key: string) -> string {
+    v = json.object_get_raw(e, key)
+    if v == null { return "" }
+    s, _bad = json.get_string(v)
+    return string.copy(s)
+}
+// The entry called `id`, null for none.
+by_id(root: ptr, id: string) -> ptr {
+    for (i = 0; i < json.array_size(root); i++) {
+        e = json.array_get_raw(root, i)
+        if text(e, "id") == id { return e }
+    }
+    return null
+}
+// The entry as it was sent, from its role on, "none" when there is none.
+said(l: *SemList, id: string) -> string {
+    all = sem_list_entries(l)
+    from = string.index_of(all, "{\"id\":\"${id}\"")
+    if from < 0 { return "none" }
+    rest = string.substring(all, from, string.length(all))
+    return string.substring(rest, string.index_of(rest, "\"role\""), string.index_of(rest, ",\"bounds\""))
+}
+middle(e: ptr) -> (float, float) {
+    b = json.object_get_raw(e, "bounds")
+    x = json.get_number(json.array_get_raw(b, 0))
+    y = json.get_number(json.array_get_raw(b, 1))
+    w = json.get_number(json.array_get_raw(b, 2))
+    h = json.get_number(json.array_get_raw(b, 3))
+    return x + w / 2.0, y + h / 2.0
+}
+
+strip_of(on: string, ox: float, oy: float, k: float) -> *SemList {
+    l = sem_list_new()
+    names.strip(sem_list_root(l), on, ox, oy, k)
+    return l
+}
+table_of(d: ptr, o: ptr, first: int, size: float) -> *SemList {
+    l = sem_list_new()
+    names.table(sem_list_root(l), d, o, 400.0, 200.0, first, size, 0.0, 0.0, 1.0)
+    return l
+}
+found_of(icons: ptr, which: string, many: int, first: int, size: float) -> *SemList {
+    l = sem_list_new()
+    names.found(sem_list_root(l), icons, which, many, first, 400.0, 160.0, size, 0.0, 0.0, 1.0)
+    return l
+}
+// A square and a circle grouped, and a line in front of them.
+drawing() -> ptr {
+    d = doc.new()
+    command.run(d, "add square 100 100 40")
+    command.run(d, "add circle 200 100 20")
+    command.run(d, "add line 10 10 90 90")
+    command.run(d, "set 1 id start")
+    command.run(d, "set 1 text Begin")
+    command.run(d, "group 1 2")
+    return d
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "the icon strip, said") {
+        spec.it("every cell is there by its command, with a name, and nothing is wrong") callback {
+            l = strip_of(" tool:square ", 0.0, 0.0, 1.0)
+            cells = string.split("${menus.strip(0)} ${menus.strip(1)}", " ")
+            many = 0
+            for (i = 0; i < string.string_array_size(cells); i++) { if string.string_array_get(cells, i) != "|" { many = many + 1 } }
+            string.string_array_free(cells)
+            spec.assert_eq(sem_list_size(l), many, "a cell a command")
+            spec.assert_str_eq(sem_list_errors(l), "[]", "each once, named and placed")
+            sem_list_free(l)
+        }
+        spec.it("one of a few says which is on, and a plain button says nothing of it") callback {
+            l = strip_of(" tool:square target:fill several ", 0.0, 0.0, 1.0)
+            spec.assert_str_eq(said(l, "tool:square"), "\"role\":\"radio\",\"name\":\"Draw a square\",\"description\":\"click, or drag\",\"states\":{\"checked\":true}", "the tool in hand")
+            spec.assert_str_eq(said(l, "tool:circle"), "\"role\":\"radio\",\"name\":\"Draw a circle\",\"description\":\"click, or drag\",\"states\":{\"checked\":false}", "another")
+            spec.assert_str_eq(said(l, "undo"), "\"role\":\"button\",\"name\":\"Undo\",\"states\":{}", "a button")
+            spec.assert_true(string.contains(said(l, "several"), "\"role\":\"switch\"") == 1 && string.contains(said(l, "several"), "\"checked\":true") == 1, "a switch that is on")
+            sem_list_free(l)
+        }
+        spec.it("each is where a press is taken for it, at a finger's size and off the corner too") callback {
+            l = strip_of("", 7.0, 3.0, TOUCH)
+            root = read(l)
+            wrong = ""
+            for (i = 0; i < json.array_size(root); i++) {
+                e = json.array_get_raw(root, i)
+                x, y = middle(e)
+                hit = menus.cell_at((x - 7.0) / TOUCH, (y - 3.0) / TOUCH)
+                if hit != text(e, "id") { wrong = "${wrong} ${text(e, "id")}=${hit}" }
+            }
+            spec.assert_true(json.array_size(root) > 40, "all of them")
+            spec.assert_str_eq(wrong, "", "the press finds the same cell")
+            json.free(root)
+            sem_list_free(l)
+        }
+    }
+    spec.describe(fw, "the Objects table, said") {
+        spec.it("a row an object, by its id, a group's members too, and what is in its cells") callback {
+            d = drawing()
+            command.run(d, "select 4")
+            o = outline.new()
+            l = table_of(d, o, 0, 1.0)
+            spec.assert_str_eq(sem_list_errors(l), "[]", "nothing is wrong")
+            spec.assert_str_eq(said(l, "shape-4"), "\"role\":\"row\",\"name\":\"group 4\",\"states\":{\"selected\":true,\"expanded\":true},\"index\":1,\"count\":4", "the group, selected, behind the line")
+            spec.assert_str_eq(said(l, "start/text"), "\"role\":\"gridcell\",\"name\":\"Label\",\"value\":\"Begin\",\"states\":{}", "a member's label")
+            spec.assert_str_eq(said(l, "start/locked"), "\"role\":\"switch\",\"name\":\"Locked\",\"states\":{\"checked\":false}", "its padlock")
+            spec.assert_str_eq("${said(l, "shape-3/text")} ${said(l, "shape-1")}", "none none", "a line has no label; one with an id of its own is told by it")
+            sem_list_free(l)
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("a group shut has no rows for its members, and says it is shut") callback {
+            d = drawing()
+            o = outline.new()
+            outline.toggle(o, 4)
+            l = table_of(d, o, 0, 1.0)
+            spec.assert_str_eq(said(l, "start"), "none", "not there")
+            spec.assert_true(string.contains(said(l, "shape-4"), "\"expanded\":false") == 1, "shut")
+            sem_list_free(l)
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("says what is locked and hidden") callback {
+            d = drawing()
+            command.run(d, "set start locked yes")
+            command.run(d, "set 3 hidden yes")
+            o = outline.new()
+            l = table_of(d, o, 0, 1.0)
+            spec.assert_true(string.contains(said(l, "start/locked"), "\"checked\":true") == 1, "the padlock is shut")
+            spec.assert_true(string.contains(said(l, "shape-3/hidden"), "\"checked\":true") == 1, "the eye too")
+            sem_list_free(l)
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("each cell is where a press is taken for it, at either size and scrolled") callback {
+            d = drawing()
+            o = outline.new()
+            wrong = ""
+            seen = 0
+            for (way = 0; way < 4; way++) {
+                first = way % 2
+                size = 1.0
+                if way >= 2 { size = TOUCH }
+                l = table_of(d, o, first, size)
+                root = read(l)
+                for (i = 0; i < json.array_size(root); i++) {
+                    e = json.array_get_raw(root, i)
+                    id = text(e, "id")
+                    part = names.part_of(id)
+                    x, y = middle(e)
+                    if id == "objects" || part == "" || y < 0.0 { continue }
+                    seen = seen + 1
+                    // As the window has it: the row, then what of it.
+                    row = first + outline.row_at(y / size)
+                    if row != outline.row_of(o, d, names.object(d, id)) { wrong = "${wrong} ${id}:row${row}" }
+                    if part == "members" {
+                        if !treeview.twisty_hit(x / size, outline.depth(d, names.object(d, id))) { wrong = "${wrong} ${id}" }
+                    } else if treeview.column_at(x, 400.0, size) != part { wrong = "${wrong} ${id}" }
+                }
+                json.free(root)
+                sem_list_free(l)
+            }
+            spec.assert_true(seen > 40, "cells in all four")
+            spec.assert_str_eq(wrong, "", "the press finds the same cell")
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("a row scrolled away is said, and has to be shown before it is pressed") callback {
+            d = drawing()
+            o = outline.new()
+            l = table_of(d, o, 1, 1.0)
+            sem_list_clip(l, 0.0, 0.0, 400.0, 200.0)
+            no, why = sem_list_act(l, "shape-3", "press")
+            yes, _w = sem_list_act(l, "shape-3", "show")
+            spec.assert_str_eq("${no} ${why} ${yes}", "409 shape-3 is not in view 200", "it can be asked for")
+            sem_list_free(l)
+            outline.free(o)
+            doc.free(d)
+        }
+        spec.it("an id is its object's, whichever cell it is of") callback {
+            d = drawing()
+            spec.assert_str_eq("${names.object(d, "start")} ${names.object(d, "start/locked")} ${names.object(d, "shape-3/id")} ${names.object(d, "shape-9")} ${names.object(d, "nobody")}", "1 1 3 0 0", "by its own id, or its number")
+            spec.assert_str_eq("${names.row_id(d, 1)} ${names.row_id(d, 2)} ${names.part_of("start/id")} [${names.part_of("start")}]", "start shape-2 id []", "and back")
+            doc.free(d)
+        }
+    }
+    spec.describe(fw, "the icons found, said") {
+        spec.it("each by its name and where it is from, and which of how many") callback {
+            s = iconset.new()
+            iconset.read_lucide(s, "{}", "{\"bar\":[[\"rect\",{\"x\":\"2\",\"y\":\"2\",\"width\":\"20\",\"height\":\"20\"}]],\"bat\":[[\"path\",{\"d\":\"M2 12H22\"}]]}")
+            iconset.read_simple(s, "[{\"title\":\"GitHub\",\"hex\":\"181717\",\"source\":\"https://github.example\"}]", "")
+            l = found_of(s, "lucide:bar lucide:bat simple:github", 30, 1, 1.0)
+            spec.assert_str_eq(sem_list_errors(l), "[]", "nothing is wrong")
+            spec.assert_str_eq(said(l, "lucide:bar"), "none", "the one before the page")
+            spec.assert_str_eq(said(l, "lucide:bat"), "\"role\":\"button\",\"name\":\"bat, from Lucide\",\"states\":{\"disabled\":false},\"index\":1,\"count\":30", "the page's first")
+            spec.assert_str_eq(said(l, "simple:github"), "\"role\":\"button\",\"name\":\"GitHub, from Simple Icons\",\"states\":{\"disabled\":true},\"index\":2,\"count\":30", "one whose shapes have not come")
+            sem_list_free(l)
+            iconset.free(s)
+        }
+        spec.it("each is where a press is taken for it, at either size") callback {
+            s = iconset.new()
+            which = ""
+            shapes = ""
+            for (i = 0; i < 9; i++) {
+                which = string.trim("${which} lucide:i${i}")
+                shapes = "${shapes},\"i${i}\":[[\"path\",{\"d\":\"M1 1H9\"}]]"
+            }
+            iconset.read_lucide(s, "{}", "{${string.substring(shapes, 1, string.length(shapes))}}")
+            wrong = ""
+            for (way = 0; way < 2; way++) {
+                size = 1.0
+                if way == 1 { size = TOUCH }
+                l = found_of(s, which, 9, 0, size)
+                root = read(l)
+                // The first is the list they are in.
+                for (i = 1; i < json.array_size(root); i++) {
+                    x, y = middle(json.array_get_raw(root, i))
+                    if iconview.at(x, y, 400.0, size) != i - 1 { wrong = "${wrong} ${i - 1}" }
+                }
+                spec.assert_true(json.array_size(root) > 4, "a page of them")
+                json.free(root)
+                sem_list_free(l)
+            }
+            spec.assert_str_eq(wrong, "", "the press finds the same icon")
+            iconset.free(s)
+        }
+        spec.it("before any are here there is only the empty list") callback {
+            l = found_of(null, "", 0, 0, 1.0)
+            spec.assert_eq(sem_list_size(l), 1, "the list")
+            sem_list_free(l)
+        }
+    }
+    return spec.run_summary(fw)
+}

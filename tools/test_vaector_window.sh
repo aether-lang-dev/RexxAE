@@ -63,10 +63,12 @@ start() { on_display "$(basename "$APP")" --port:"rexxae-window-test-$$" --auth:
 
 # What each part below uses to drive the window. A command (menus.ae names
 # them) is done as a person would: by its cell on the icon strip, or by
-# its button in the rectangle its menu's button opens. Where the cells
-# are is read from menus.ae, not written out again here.
+# its button in the rectangle its menu's button opens. What is painted on
+# the strip, in the Objects table and among the icons is found by its name,
+# as Vaector says it (names.ae), and then pressed where it says it is: so the
+# press is a real one, and a thing said to be where it is not fails here.
 cat > "$WORK/drive.py" <<'PY'
-import json, os, re, sys, time, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 base = "http://127.0.0.1:%s" % os.environ["AETHER_UI_TEST_PORT"]
 STRIP, MAIN, TREE = 1, 2, 3     # the three canvases, in the order they are made
 
@@ -181,46 +183,61 @@ def drag(x0, y0, x1, y1):
     gesture(MAIN, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
 source = open(os.path.join(os.environ["VAECTOR_SRC"], "menus.ae")).read()
-CELL = float(re.search(r"const CELL: float = ([0-9.]+)", source).group(1))
-GAP = float(re.search(r"const GAP: float = ([0-9.]+)", source).group(1))
-STRIP_W = float(re.search(r"const STRIP_W = (\d+)", open(os.path.join(os.environ["VAECTOR_SRC"], "vaector.ae")).read()).group(1))
-ROWS = re.findall(r'if row == \d \{\s*return "([^"]+)"', source)
 MENUS = dict(re.findall(r'if menu == "(\w+)" \{\s*return "([^"]+)"', source))
 
-def cell(cmd):
-    for row, cells in enumerate(ROWS):
-        x = 0.0
-        for c in cells.split():
-            if c == "|":
-                x += GAP
-                continue
-            if c == cmd:
-                return (x + CELL / 2, row * CELL + CELL / 2)
-            x += CELL
-    return None
+def painted(n):
+    # What Vaector says is painted on canvas n, in order.
+    return json.loads(get("/canvas/%d/semantics" % n))["entries"]
+
+def entry(n, id):
+    return ([e for e in painted(n) if e["id"] == id] or [None])[0]
+
+def place(n, id):
+    # The middle of a thing painted on canvas n, in the pixels the driver takes.
+    e = entry(n, id)
+    if e is None:
+        raise SystemExit("FAIL: nothing called %r on canvas %d" % (id, n))
+    x, y, w, h = e["bounds"]
+    return x + w / 2, y + h / 2
+
+def ask(n, id, action="press", value=""):
+    # Ask it of the thing itself, with no press: what the driver answers.
+    try:
+        post("/canvas/%d/semantics/action?id=%s&do=%s&value=%s" % (n, urllib.parse.quote(id, safe=""), action, urllib.parse.quote(value, safe="")))
+        return 200
+    except urllib.error.HTTPError as e:
+        return e.code
 
 def do(cmd, label=None):
     """Carry a command out: by its cell on the strip, or its menu's button."""
-    where = cell(cmd)
-    if where:
-        px, py = scaled(STRIP, STRIP_W, CELL * len(ROWS), *where)
-        return gesture(STRIP, px, py)
+    if entry(STRIP, cmd):
+        return gesture(STRIP, *place(STRIP, cmd))
     for menu, items in MENUS.items():
         if cmd in items.split():
             return choose(menu, label)
     raise SystemExit("FAIL: no command %r" % cmd)
 
-def tree_at(row, part=0.5, x=100.0):
-    # The Objects table: `part` of the way down row `row` (20 units a row).
-    return (x, row * 20.0 + part * 20.0)    # it is painted a pixel to a unit
+def wrongs(n):
+    # What is wrong with what is said: a name missing, an id used twice.
+    return json.loads(get("/canvas/%d/semantics" % n))["errors"]
 
-def tree_tap(row, x=100.0, mods=0):
-    px, py = tree_at(row, 0.5, x)
-    return gesture(TREE, px, py, mods=mods)
+def rows():
+    # The Objects table's rows, top to bottom, by their objects' ids.
+    return [e["id"] for e in painted(TREE) if e["role"] == "row"]
 
-def tree_drop(row, onto, part):
+def tree_at(id, part=0.5):
+    # A row's first column, where a press takes hold of the object, `part` of
+    # the way down; or, of a cell ("sun/locked"), its middle.
+    x, y = place(TREE, id)
+    high = entry(TREE, id)["bounds"][3]
+    return (x if "/" in id else 100.0, y + (part - 0.5) * high)
+
+def tree_tap(id, mods=0):
+    return gesture(TREE, *tree_at(id), mods=mods)
+
+def tree_drop(id, onto, part):
     # Drag a row from its middle onto `part` of the way down another.
-    a, b = tree_at(row), tree_at(onto, part)
+    a, b = tree_at(id), tree_at(onto, part)
     return gesture(TREE, a[0], a[1], b[0] - a[0], b[1] - a[1])
 
 def menus_shown():
@@ -363,7 +380,7 @@ check("a cell of the icon strip chooses a tool, and a click places that shape", 
 check("the status line counts them and says what is selected", ("2 shapes." in status(), "1 selected" in status(), "Tool: circle" in status()), (True, True, True))
 
 strip = canvas_box(STRIP)["id"]
-px, py = scaled(STRIP, STRIP_W, CELL * len(ROWS), *cell("tool:square"))
+px, py = place(STRIP, "tool:square")
 post("/widget/%d/hover" % strip); post("/canvas/%d/move?x=%s&y=%s" % (STRIP, px, py))
 named = "[" in status()
 post("/widget/0/hover")
@@ -406,7 +423,7 @@ check("the connector follows a shape that is moved", m1 != m2, True)
 
 # Line endings: the connector is selected through the Objects table, whose
 # first row is the front-most object.
-tree_tap(0)
+tree_tap(rows()[0])
 check("a click on a row of the Objects table selects its object", "1 selected" in status(), True)
 do("arrow:both")
 check("<--> puts a head at both ends", 'data-arrow="both"' in file(), True)
@@ -479,7 +496,7 @@ check("the Objects table and the canvas keep their width, and the window its siz
       (canvas_box(TREE)["w"], canvas_box(MAIN)["w"], [(w["w"], w["h"]) for w in widgets() if w["id"] == 1][0]), was,
       seen=inside()[1])
 check("with Copy and the status line still whole in it", inside()[0], True, seen=inside()[1])
-px, py = 100.0, 1.9 * 25.0    # near the foot of the second row, 25 high; of the third at 20
+px, py = tree_at(rows()[1], 0.9)    # near the foot of the second row, 25 high; of the third at 20
 gesture(TREE, px, py); do("properties"); by_finger = titled(); do("properties")
 do("properties")
 card = [w for w in widgets() if w["type"] == "button" and w["text"] == "Close properties"][0]
@@ -497,7 +514,7 @@ do("tool:select")
 check("turned off, they are their mouse size again", canvas_box(STRIP)["w"] == wide, True, seen=(canvas_box(STRIP)["w"], wide))
 time.sleep(0.6)
 gesture(TREE, px, py); do("properties"); third = titled(); time.sleep(0.6)
-tree_tap(1); second = titled(); do("properties")
+tree_tap(rows()[1]); second = titled(); do("properties")
 check("set for touch the table's rows were a quarter taller, and pressed where they were painted",
       (by_finger == second, len(second), by_finger == third), (True, 1, False), seen=(by_finger, second, third))
 click(300, 300)
@@ -606,72 +623,91 @@ check("closed, it is gone", (field("Centre X"), "Close properties" in buttons())
 # The Objects table: rows front-most first. Now: sun, connector, rect, square.
 # In the file, back to front: the square, the rect, the connector, the sun.
 check("the file is back to front; the table shows it the other way up", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
-tree_drop(0, 3, 0.9)
+tree_drop("sun", "shape-1", 0.9)
 check("a row dragged to the bottom of another goes behind that object", [n for n, _ in ids(file())], ["sun", "shape-1", "shape-3", "shape-4"])
 do("undo")
 check("as one step for undo", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
-tree_tap(1); tree_tap(0, mods=1)
+tree_tap("shape-4"); tree_tap("sun", mods=1)
 check("shift on a row adds it to the selection", "2 selected" in status(), True)
-tree_drop(1, 3, 0.9)
+tree_drop("shape-4", "shape-1", 0.9)
 check("dragging one of several selected rows takes them all, in their order", [n for n, _ in ids(file())], ["shape-4", "sun", "shape-1", "shape-3"])
 do("undo")
 check("as one step for undo", [n for n, _ in ids(file())], ["shape-1", "shape-3", "shape-4", "sun"])
-tree_tap(3); time.sleep(0.6); tree_tap(3); tree_tap(3)
+tree_tap("shape-1"); time.sleep(0.6); tree_tap("shape-1"); tree_tap("shape-1")
 check("a double tap on a row shows its object's properties", (field("Corner radius") is not None, "Close properties" in buttons()), (True, True))
 do("properties")
 time.sleep(0.6)
-tree_tap(3); tree_tap(2, mods=1)
+tree_tap("shape-1"); tree_tap("shape-3", mods=1)
 check("shift on another row", "2 selected" in status(), True)
 do("group")
 svg = file()
 check("group, from the strip, groups them", ('<g id="shape-5">' in svg, "1 selected" in status()), (True, True))
-tree_drop(0, 2, 0.5)
+tree_drop("sun", "shape-5", 0.5)
 svg = file()
 check("a row dropped on the middle of a group's row joins the group",
       svg.index('<g id="shape-5">') < svg.index('id="sun"') < svg.index("</g>"), True)
-# Rows now: the connector, the group, then its members sun, rect, square.
-tree_tap(2)
+check("the table has the group's members under it", rows(), ["shape-4", "shape-5", "sun", "shape-3", "shape-1"])
+tree_tap("sun")
 do("properties")
 check("a member's row, under its group's, selects the member", (field("Id") is not None, "sun" in [w["text"] for w in widgets() if w["type"] == "textfield"]), (True, True))
 do("properties")
-tree_tap(1, x=5.0)
-tree_tap(2)
-check("a group's twisty hides its members: where the first was, there is no row", "0 selected" in status(), True)
-tree_tap(1, x=5.0)
-tree_tap(2)
+where = tree_at("sun")
+tree_tap("shape-5/members")
+check("a group's twisty hides its members", (rows(), entry(TREE, "shape-5")["states"]["expanded"]), (["shape-4", "shape-5"], False))
+gesture(TREE, *where)
+check("where the first was, there is no row", "0 selected" in status(), True)
+tree_tap("shape-5/members")
+tree_tap("sun")
 check("and pressed again, shows them", "1 selected" in status(), True)
+
+# What is painted, asked by its name and not pressed: the same comes of it.
+check("nothing said of the strip or the table is wrong", (wrongs(STRIP), wrongs(TREE)), ([], []))
+was = file()
+check("a tool is chosen by its name, and is said to be on",
+      (ask(STRIP, "tool:circle"), entry(STRIP, "tool:circle")["states"]["checked"], entry(STRIP, "tool:select")["states"]["checked"], "Tool: circle" in status()), (200, True, False, True))
+ask(STRIP, "tool:select")
+check("a row is selected", (ask(TREE, "shape-3"), [r for r in rows() if entry(TREE, r)["states"]["selected"]]), (200, ["shape-3"]))
+check("a group is shut and opened", (ask(TREE, "shape-5", "collapse"), rows(), ask(TREE, "shape-5", "collapse"), ask(TREE, "shape-5", "expand"), len(rows())), (200, ["shape-4", "shape-5"], 200, 200, 5))
+check("an eye is shut", (ask(TREE, "sun/hidden"), entry(TREE, "sun/hidden")["states"]["checked"], 'data-hidden="yes"' in file()), (200, True, True))
+ask(TREE, "sun/hidden")
+check("a label is written", (ask(TREE, "shape-3/text", "set_value", "Plinth"), entry(TREE, "shape-3/text")["value"], ">Plinth</text>" in file()), (200, "Plinth", True))
+check("an id that is taken is not, and the status line says why", (ask(TREE, "shape-3/id", "set_value", "sun"), "sun is already the id of" in status(), rows()[3]), (200, True, "shape-3"), seen=status())
+check("and what is not there is not found", (ask(TREE, "nobody"), ask(STRIP, "undo", "expand")), (404, 409))
+do("undo"); do("undo"); do("undo")
+check("each was one step for undo", file() == was, True)
+time.sleep(0.6); tree_tap("sun")    # not a double tap with the one before
 
 # Names and labels written in the table: a double tap on the cell.
 def cell_writer():
     return ([(w["placeholder"], w["text"]) for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")] or [None])[0]
-def cell_tap2(row, x):
-    time.sleep(0.6); tree_tap(row, x=x); tree_tap(row, x=x); time.sleep(0.2)
+def cell_tap2(cell):
+    time.sleep(0.6); tree_tap(cell); tree_tap(cell); time.sleep(0.2)
 def cell_type(text):
     f = [w for w in widgets() if w["type"] == "textfield" and w.get("placeholder") in ("Its id", "Its label")][0]
     post("/widget/%d/set_text?v=%s" % (f["id"], urllib.parse.quote(text, safe="")))
     return f["id"]
 def cell_key(name):
     post("/window/key?combo=%s" % urllib.parse.quote(name)); time.sleep(0.2)
-# Rows: the connector, the group, then its members sun, rect, square.
 before_cells = file()
-cell_tap2(3, 180.0)
+cell_tap2("shape-3/id")
 check("a double tap on a row's name writes it, and not its properties", (cell_writer(), "Close properties" in buttons()), (("Its id", ""), False))
-f = [w for w in widgets() if w.get("placeholder") == "Its id"][0]; box = canvas_box(TREE)
-check("over its cell", (abs(f["y"] + f["h"] / 2 - box["y"] - 70) < 12, f["x"] >= box["x"] + 130), (True, True), seen=(f, box))
+f = [w for w in widgets() if w.get("placeholder") == "Its id"][0]; box = canvas_box(TREE); over = entry(TREE, "shape-3/id")["bounds"]
+check("over its cell", (abs(f["y"] + f["h"] / 2 - box["y"] - over[1] - over[3] / 2) < 12, abs(f["x"] - box["x"] - over[0]) < 20), (True, True), seen=(f, box, over))
 cell_type("plinth"); shot("cell"); cell_key("Down")
 check("Down keeps it and goes to the name below", (cell_writer(), 'id="plinth"' in file()), (("Its id", ""), True))
-cell_tap2(3, 180.0); cell_key("Tab")
+cell_tap2("plinth/id"); cell_key("Tab")
 check("Tab goes on to its label", cell_writer(), ("Its label", ""))
 cell_type("Base"); cell_key("Escape")
 check("Escape leaves that as it was", (cell_writer(), "Base" in file()), (None, False))
-cell_tap2(4, 180.0); post("/widget/%d/submit" % cell_type("sun")); time.sleep(0.2)
+cell_tap2("shape-1/id"); post("/widget/%d/submit" % cell_type("sun")); time.sleep(0.2)
 check("a name that is taken stays in the field, and the status line says why", (cell_writer(), "sun is already the id of" in status()), (("Its id", "sun"), True))
 cell_key("Escape")
-cell_tap2(1, 300.0)
+x, _y = place(TREE, "sun/text"); _x, y = place(TREE, "shape-5")
+time.sleep(0.6); gesture(TREE, x, y); gesture(TREE, x, y); time.sleep(0.2)
 check("a group has no label: its properties show", (cell_writer(), "Close properties" in buttons()), (None, True))
 do("properties"); do("undo")
 check("a name is one step for undo", file() == before_cells, True)
-tree_tap(2)
+tree_tap("sun")
 
 # Keys on the canvas, and a line's points.
 def key(name, mods=0):
@@ -752,10 +788,10 @@ drag(340, 360, 400, 300)
 check("a locked object is not dragged", ('data-locked="yes"' in file(), 'x="300" y="340"' in file()), (True, True))
 key("Escape"); click(340, 360)
 check("nor selected by a click on it", "0 selected" in status(), True)
-end = canvas_box(TREE)["w"]
-tree_tap(0, x=end - 11)
+boxed = rows()[0]
+tree_tap(boxed + "/locked")
 check("its padlock in the table unlocks it", 'data-locked' in file(), False)
-tree_tap(0, x=end - 33)
+tree_tap(boxed + "/hidden")
 shot("hidden")
 check("and its eye hides it", 'data-hidden="yes"' in file(), True)
 do("show-all", "Show what is hidden")
@@ -823,7 +859,7 @@ check("and pressed again, taken out", "2 selected" in status(), True, seen=statu
 drag(60, 355, 60, 385)
 check("a drag from one of them moves them all", [r[1] for r in rects()[-3:]], [370, 340, 370], seen=rects())
 shot("several-on")
-tree_tap(1)
+tree_tap(rows()[1])
 check("a row pressed is added too", "3 selected" in status(), True, seen=status())
 do("several"); click(600, 400); click(60, 385); click(140, 355)
 check("off again, a press selects one", "1 selected" in status(), True, seen=status())
@@ -1056,17 +1092,22 @@ def note():
 find("ambul"); until(lambda: "2 icons" in note(), 8)
 check("icons are found as a word is typed", note(), ["2 icons"])
 check("the word is not sent to anyone", [p for p in asked() if "ambul" in p], [])
-grid = [w for w in widgets() if w["type"] == "canvas" and w["visible"] and w["x"] >= 600 and w["w"] > 300][-1]
-def put(n):
-    post("/widget/%d/drag?x=%d&y=40&dx=0&dy=0" % (grid["id"], 39 + 78 * n)); time.sleep(0.3)
+ICONS = json.loads(get("/find?role=list&name=Icons%20found"))[0]["canvas"]
+def put(icon):
+    gesture(ICONS, *place(ICONS, icon)); time.sleep(0.3)
 before = int(re.search(r"(\d+) shapes", status()).group(1))
-put(0)
+check("each found is said by its name, and nothing said is wrong",
+      ([(e["id"], e["name"]) for e in painted(ICONS) if e["role"] == "button"], wrongs(ICONS)),
+      ([("lucide:ambulance", "ambulance, from Lucide"), ("lucide:siren", "siren, from Lucide")], []))
+put("lucide:ambulance")
 check("one that is tapped is on the page, selected, as one object", ("%d shapes" % (before + 4) in status(), "1 selected" in status(), "Placed ambulance, from Lucide (ISC licence)" in status()), (True, True, True), seen=status())
 find("github"); until(lambda: len([p for p in asked() if "github.svg" in p or "original" in p or p.endswith("org/github")]) == 3, 8); time.sleep(0.5)
 shot("icons")
-put(0)
+put("simple:github")
 check("a logo is, when its shapes have come, and may be a trademark", ("GitHub, from Simple Icons" in status(), "trademark" in status()), (True, True), seen=status())
-find("gone"); time.sleep(0.8); put(0)
+find("gone"); time.sleep(0.8)
+check("one whose shapes are not here is said to be disabled, and refuses to be asked", (entry(ICONS, "simple:gone")["states"]["disabled"], ask(ICONS, "simple:gone")), (True, 409))
+put("simple:gone")
 check("and one that is not to be had says so", "not here yet, or not to be had" in status(), True, seen=status())
 # Taken from the tab to the page, it is put where it is let go.
 find("ambul"); time.sleep(0.5); do("set:snap", "Line up with other objects")
@@ -1075,13 +1116,16 @@ pw, ph = [float(n) for n in re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', read
 held = int(re.search(r"(\d+) shapes", status()).group(1))
 def carry(x, y):
     px, py = scaled(MAIN, pw, ph, x, y)
-    post("/widget/%d/drag?x=39&y=40&dx=%s&dy=%s" % (grid["id"], page_box["x"] + px - grid["x"] - 39, page_box["y"] + py - grid["y"] - 40)); time.sleep(0.3)
+    fx, fy = place(ICONS, "lucide:ambulance"); grid = canvas_box(ICONS)
+    gesture(ICONS, fx, fy, page_box["x"] + px - grid["x"] - fx, page_box["y"] + py - grid["y"] - fy); time.sleep(0.3)
 carry(pw / 4, ph / 2); do("properties")
 middle = [float(field(k)["text"]) for k in ("Centre X", "Centre Y")]; do("properties")
 check("an icon dragged to the page is where it was let go", ("%d shapes" % (held + 4) in status(), abs(middle[0] - pw / 4) < 2, abs(middle[1] - ph / 2) < 2), (True, True, True), seen=(middle, pw, ph, status()))
 do("undo")
-post("/widget/%d/drag?x=39&y=40&dx=60&dy=60" % grid["id"]); time.sleep(0.3)
+gesture(ICONS, *place(ICONS, "lucide:ambulance"), 60, 60); time.sleep(0.3)
 check("and let go short of it, nowhere", ("%d shapes" % held in status(), "Not placed" in status()), (True, True), seen=status())
+check("asked for by name, one is placed as by a tap", (ask(ICONS, "lucide:siren"), "%d shapes" % held not in status(), "Placed siren" in status()), (200, True, True), seen=status())
+do("undo")
 do("set:snap", "Line up with other objects")
 iconed = os.path.join(work, "iconed.svg")
 answer("save", iconed); do("save-as", "Save as...")
@@ -1286,9 +1330,10 @@ up()
 shot("start-3")
 check("the settings file says a menu bar", "menu-bar=yes" in open(sys.argv[1]).read(), True)
 check("started with the setting, the window has the bar and neither row of menus", (bar_shown() != 0, menus_shown()), (True, ""))
-until(lambda: canvas_box(STRIP)["w"] > STRIP_W * 1.2 and inside()[0])
+cell_w = lambda: entry(STRIP, "tool:select")["bounds"][2]
+until(lambda: cell_w() > 36 and inside()[0])
 check("and started set for touch, the icon strip is bigger, with Copy and the status line whole in the window",
-      (canvas_box(STRIP)["w"] > STRIP_W * 1.2, inside()[0]), (True, True), seen=inside()[1])
+      (cell_w() > 36, inside()[0]), (True, True), seen=inside()[1])
 # Every menu is made twice: for the bar, and to pop up from its label. The
 # bar's are the ones the bar holds.
 held = json.loads(get("/menubar?window=1")).get("menus")

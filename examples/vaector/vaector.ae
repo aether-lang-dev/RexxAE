@@ -62,6 +62,7 @@ import examples.vaector.iconview
 import examples.vaector.jot
 import examples.vaector.letters
 import examples.vaector.menus
+import examples.vaector.names
 import examples.vaector.outline
 import examples.vaector.paint
 import examples.vaector.picture
@@ -927,6 +928,14 @@ icon_tab(_ctx: ptr, app: *App) {
         live.region_set_animated(cells, 0)
         ui.a11y_label(ui.canvas_widget(app.icon_canvas), "Icons found")
         ui.on_drag(ui.canvas_widget(app.icon_canvas)) callback |phase: int, ox: float, oy: float| { icon_drag(app, phase, ox, oy) }
+        ui.canvas_semantics(app.icon_canvas) callback |all: ptr| {
+            ox, oy, k = scene_at(app.icon_scene)
+            names.found(all, app.icons, app.icon_found, app.icon_many, app.icon_first, icon_wide(app), icon_high(app), icon_scale(app), ox, oy, k)
+        }
+        ui.canvas_on_semantics(app.icon_canvas) callback |id: string, _do: string, _v: string| {
+            close_aid(app)
+            acted(app, icon_place(app, id, false, 0.0, 0.0))
+        }
         ui.canvas_on_scroll(app.icon_canvas) callback |_dx: float, dy: float| {
             by = 1
             if dy < 0.0 { by = -1 }
@@ -2219,6 +2228,17 @@ canvas_hold(app: *App, px: float, py: float) {
     acted(app, unkept)
 }
 
+// Where a scene's own (0, 0) is on its canvas, and how many of the canvas's
+// points one of its units is.
+scene_at(scene: ptr) -> (float, float, float) {
+    x = vg.scene_px_to_vb_x(scene, 0.0)
+    y = vg.scene_px_to_vb_y(scene, 0.0)
+    across = vg.scene_px_to_vb_x(scene, 100.0) - x
+    if across <= 0.0 { return 0.0, 0.0, 1.0 }
+    k = 100.0 / across
+    return 0.0 - x * k, 0.0 - y * k, k
+}
+
 // A press and release on the icon strip, without much of a drag between:
 // the command of the cell under the press.
 strip_drag(app: *App, phase: int, ox: float, oy: float) {
@@ -2320,6 +2340,42 @@ tree_row(app: *App, y: float) -> (int, int) {
     return id, at
 }
 
+// Hide an object or show it, lock it or unlock it: `key` says which.
+turn_over(app: *App, id: int, key: string) {
+    now, _k = doc.get_prop(app.drawing, id, key)
+    to = "yes"
+    if now == "yes" { to = "no" }
+    doc.begin(app.drawing)
+    doc.set_prop(app.drawing, id, key, to)
+    doc.commit(app.drawing)
+}
+
+// What was asked of a row or a cell by its name (names.ae), and not by a press
+// on it. Each is done as the press does it.
+tree_asked(app: *App, name: string, action: string, value: string) {
+    d = app.drawing
+    why = keep_writing(app)
+    id = names.object(d, name)
+    if id == 0 { return }
+    part = names.part_of(name)
+    if part == "hidden" || part == "locked" { turn_over(app, id, part) }
+    else if part == "members" { outline.toggle(app.outline, id) }
+    else if action == "expand" || action == "collapse" {
+        if outline.collapsed(app.outline, id) == (action == "expand") { outline.toggle(app.outline, id) }
+    }
+    else if action == "show" {
+        fit = (ui.canvas_height(app.tree_canvas) * 1.0 / (outline.ROW * touch_scale(app))) as int
+        app.tree_first = outline.first_for(app.tree_first, outline.row_of(app.outline, d, id), fit)
+    }
+    else if action == "set_value" { why = edit.write(d, id, part, value) }
+    else if part != "" {
+        start_cell(app, id, part)
+        return
+    }
+    else { doc.select_only(d, id) }
+    acted(app, why)
+}
+
 // A press on the table: a group's twisty opens or closes it; a row is
 // selected (with shift, added or taken out) and may be dragged.
 tree_press(app: *App, x: float, y: float, shift: bool) {
@@ -2337,12 +2393,7 @@ tree_press(app: *App, x: float, y: float, shift: bool) {
     // Its eye or its padlock.
     keep = treeview.column_at(x * touch_scale(app), ui.canvas_width(app.tree_canvas) * 1.0, touch_scale(app))
     if keep == "hidden" || keep == "locked" {
-        now, _k = doc.get_prop(app.drawing, id, keep)
-        to = "yes"
-        if now == "yes" { to = "no" }
-        doc.begin(app.drawing)
-        doc.set_prop(app.drawing, id, keep, to)
-        doc.commit(app.drawing)
+        turn_over(app, id, keep)
         return
     }
     // A press on a row that is one of several selected keeps them all, so
@@ -2638,6 +2689,11 @@ main() {
                     }
                 live.region_set_animated(cells, 0)
                 ui.on_drag(ui.canvas_widget(app.strip_canvas)) callback |phase: int, ox: float, oy: float| { strip_drag(app, phase, ox, oy) }
+                ui.canvas_semantics(app.strip_canvas) callback |all: ptr| {
+                    ox, oy, k = scene_at(app.strip)
+                    names.strip(all, lit(app), ox, oy, k)
+                }
+                ui.canvas_on_semantics(app.strip_canvas) callback |id: string, _do: string, _v: string| { perform(app, id) }
                 // Off the strip, the status line stops naming a cell.
                 ui.on_hover(ui.canvas_widget(app.strip_canvas)) callback |inside: int| {
                     if inside == 0 && app.hint != "" {
@@ -2722,6 +2778,11 @@ main() {
                                     }
                                 live.region_set_animated(rows, 0)
                                 ui.on_drag(ui.canvas_widget(app.tree_canvas)) callback |phase: int, ox: float, oy: float| { tree_drag(app, phase, ox, oy) }
+                                ui.canvas_semantics(app.tree_canvas) callback |all: ptr| {
+                                    ox, oy, k = scene_at(app.tree)
+                                    names.table(all, d, app.outline, ui.canvas_width(app.tree_canvas) * 1.0, ui.canvas_height(app.tree_canvas) * 1.0, app.tree_first, touch_scale(app), ox, oy, k)
+                                }
+                                ui.canvas_on_semantics(app.tree_canvas) callback |id: string, what: string, v: string| { tree_asked(app, id, what, v) }
                                 ui.canvas_on_scroll(app.tree_canvas) callback |_dx: float, dy: float| {
                                     unkept = keep_writing(app)
                                     step = 1

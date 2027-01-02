@@ -489,18 +489,18 @@ prebuilt runtime. On 0.1061.0, `make test`,
 Neither has been run elsewhere,
 where 0.1034.0 passed (the table below).
 
-**Examples.** `make remote-test` runs Vaector's 322 specs (82 for the drawing
-and its commands, 45 for the pointer, 29 for pictures, settings, the view,
+**Examples.** `make remote-test` runs Vaector's 324 specs (82 for the drawing
+and its commands, 46 for the pointer, 29 for pictures, settings, the view,
 properties and the Objects table's rows, 52 for SVG, 29 for the painted
 pixels, 11 for the commands, icons and tree-table as painted, 6 for what a
 script asks for, 11 for setting out a tree, 11 for text made into
 shapes, 7 for ways round, 5 for a script
 run on every change, 9 for SVG's own details,
-9 for the icons others publish, 4 for one carried to the page,
+10 for the icons others publish, 4 for one carried to the page,
 12 for what is painted said by name), 22 remote
 session and protocol specs, 9 for MCP, and 84 process checks with Vaector headless;
 `make vaector-window-test` drives Vaector's window through aether-ui's test
-driver, 272 checks over three starts (one more on Windows, a real right click; two on macOS, VoiceOver's side) (the icon strip, the menus in their three styles and the settings overlay; presses,
+driver, 284 checks over seven starts (one more on Windows, a real right click; two on macOS, VoiceOver's side) (the icon strip, the menus in their three styles and the settings overlay; presses,
 drags, double taps, a long press and a right click; keys, wheel and
 pinch, the pen and the hand, the properties overlay and Objects table;
 Open, Place an image, cut, copy and paste, Save as, Export, SVG kept whole and the menu bar

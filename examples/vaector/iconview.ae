@@ -94,7 +94,7 @@ paint(node: ptr, icons: ptr, found: string, first: int, width: float, height: fl
             under = string.substring(c.title, string.length(c.source) + 1, string.length(c.title))
         }
         line(node, over, 13, x + CELL_W / 2.0 * k, y + 56.0 * k, 9.5 * k, "#1e293b")
-        line(node, under, 17, x + CELL_W / 2.0 * k, y + 68.0 * k, 7.5 * k, "#64748b")
+        line(node, under, 17, x + CELL_W / 2.0 * k, y + 69.0 * k, 9.0 * k, "#475569")
     }
     string.string_array_free(names)
 }

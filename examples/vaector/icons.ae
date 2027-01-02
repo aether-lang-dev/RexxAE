@@ -112,7 +112,7 @@ kind(node: ptr, a: *At, name: string) -> bool {
 // Whether there is an icon for a command, or for a kind of object.
 known(name: string) -> bool {
     if string.starts_with(name, "fill:") == 1 || string.starts_with(name, "tool:") == 1 { return true }
-    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select pan pen connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both dash:solid dash:dashed dash:dotted route:straight route:elbow several ", " ${name} ") >= 0
+    return string.index_of(" square rect circle ellipse triangle diamond line polyline polygon path text connector group svg select pan pen connect undo redo delete duplicate front forward backward back ungroup properties target:fill target:stroke thinner thicker arrow:none arrow:end arrow:start arrow:both dash:solid dash:dashed dash:dotted route:straight route:elbow several set:even ", " ${name} ") >= 0
 }
 
 // Draw one icon with its left and top at (x, y), `size` across. `name` is
@@ -162,6 +162,12 @@ draw(node: ptr, name: string, x: float, y: float, size: float) {
         shape(node, a, box(a, 2.5, 3.0, 8.0, 8.0), "#3b82f6")
         shape(node, a, oval(a, 7.0, 17.0, 4.5, 4.5), "#f07333")
         line(node, a, "M ${p(a, 18.0, 7.5)} L ${p(a, 18.0, 16.5)} M ${p(a, 13.5, 12.0)} L ${p(a, 22.5, 12.0)}", INK, 2.2)
+    }
+    else if what == "set:even" {
+        // A small box and the same one larger, from corner to corner.
+        line(node, a, box(a, 3.0, 5.0, 18.0, 14.0), "#64748b", 1.4)
+        shape(node, a, box(a, 3.0, 12.0, 9.0, 7.0), "#3b82f6")
+        line(node, a, "M ${p(a, 13.5, 10.8)} L ${p(a, 18.5, 7.0)} M ${p(a, 15.0, 7.0)} L ${p(a, 18.5, 7.0)} L ${p(a, 17.8, 10.2)}", INK, 1.5)
     }
     else if what == "ungroup" {
         shape(node, a, box(a, 3.0, 3.0, 8.0, 8.0), "#3b82f6")

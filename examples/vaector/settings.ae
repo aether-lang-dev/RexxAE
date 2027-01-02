@@ -12,6 +12,7 @@
 //   ids        each object's number is shown on the canvas
 //   touch      for a finger: bigger cells on the icon strip, taller rows in
 //              the Objects table, bigger handles that are easier to catch
+//   even       a handle dragged keeps the proportions of what it sizes
 //   snap       what is dragged lines up with other objects and the page
 //   grid       a grid is shown, and what is dragged lands on it
 //   fetch      a script's asking for icons may fetch them from the network
@@ -25,6 +26,7 @@ struct Settings {
     centred: bool
     ids: bool
     touch: bool
+    even: bool
     snap: bool
     grid: bool
     fetch: bool
@@ -37,6 +39,7 @@ new() -> ptr {
     s.centred = false
     s.ids = true
     s.touch = false
+    s.even = false
     s.snap = true
     s.grid = false
     s.fetch = false
@@ -45,9 +48,9 @@ new() -> ptr {
 
 free(settings: ptr) { heap.free(settings as *Settings) }
 
-keys() -> string { return "menu-bar popups centred ids touch snap grid fetch" }
+keys() -> string { return "menu-bar popups centred ids touch even snap grid fetch" }
 
-known(key: string) -> bool { return key == "menu-bar" || key == "popups" || key == "centred" || key == "ids" || key == "touch" || key == "snap" || key == "grid" || key == "fetch" }
+known(key: string) -> bool { return key == "menu-bar" || key == "popups" || key == "centred" || key == "ids" || key == "touch" || key == "even" || key == "snap" || key == "grid" || key == "fetch" }
 
 // A setting, false for a key there is not.
 get(settings: ptr, key: string) -> bool {
@@ -57,6 +60,7 @@ get(settings: ptr, key: string) -> bool {
     if key == "centred" { return s.centred }
     if key == "ids" { return s.ids }
     if key == "touch" { return s.touch }
+    if key == "even" { return s.even }
     if key == "snap" { return s.snap }
     if key == "grid" { return s.grid }
     if key == "fetch" { return s.fetch }
@@ -71,6 +75,7 @@ set(settings: ptr, key: string, on: bool) -> bool {
     else if key == "centred" { s.centred = on }
     else if key == "ids" { s.ids = on }
     else if key == "touch" { s.touch = on }
+    else if key == "even" { s.even = on }
     else if key == "snap" { s.snap = on }
     else if key == "grid" { s.grid = on }
     else if key == "fetch" { s.fetch = on }
@@ -147,5 +152,5 @@ word(on: bool) -> string {
 // The settings as the text parse reads.
 text(settings: ptr) -> string {
     s = settings as *Settings
-    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\npopups=${word(s.popups)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\nsnap=${word(s.snap)}\ngrid=${word(s.grid)}\nfetch=${word(s.fetch)}\n"
+    return "# Vaector's settings; see examples/vaector/README.md\nmenu-bar=${word(s.menu_bar)}\npopups=${word(s.popups)}\ncentred=${word(s.centred)}\nids=${word(s.ids)}\ntouch=${word(s.touch)}\neven=${word(s.even)}\nsnap=${word(s.snap)}\ngrid=${word(s.grid)}\nfetch=${word(s.fetch)}\n"
 }

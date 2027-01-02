@@ -46,7 +46,7 @@ strip(all: ptr, on: string, ox: float, oy: float, k: float) {
             }
             role = "button"
             if one_of(cmd) { role = "radio" }
-            if cmd == "several" { role = "switch" }
+            if cmd == "several" || menus.setting_of(cmd) != "" { role = "switch" }
             it = semantics(all, cmd, role, name)
             if how != "" { semantics_description(it, how) }
             if role != "button" { semantics_state(it, "checked", flag(string.index_of(on, " ${cmd} ") >= 0)) }

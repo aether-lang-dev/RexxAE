@@ -325,6 +325,24 @@ main() {
             pointer.free(p)
             doc.free(d)
         }
+        spec.it("keep proportions with no shift while that is set, and turn as freely as before") callback {
+            d = doc.new()
+            p = pointer.new()
+            pointer.set_kept(p, true)
+            said(d, "add rect 400 300 80 40")
+            said(d, "select 1")
+            drag(p, d, 480.0, 340.0, 520.0, 341.0)
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|400 300 120 60|", "both ways alike")
+            drag(p, d, 520.0, 330.0, 580.0, 330.0)
+            spec.assert_str_eq(said(d, "get 1 bounds"), "0|400 285 180 90|", "by a side too, about its middle")
+            tx, ty = handles.spot(d, handles.TURN, 8.0)
+            drag(p, d, tx, ty, tx + 20.0, ty)
+            turned = said(d, "get 1 angle")
+            spec.assert_true(turned != "0|0|" && turned != "0|15|", "a turn is not by steps (${turned})")
+            pointer.set_kept(p, false)
+            pointer.free(p)
+            doc.free(d)
+        }
         spec.it("size a turned object in its own directions") callback {
             d = doc.new()
             p = pointer.new()

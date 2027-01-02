@@ -6,7 +6,7 @@
 # run. Needs Vaector built with the driver (`make vaector-window-test` does that)
 # and python3.
 #   tools/test_vaector_window.sh build/vaector/vaector
-# Exits 3 when it cannot run here, non-zero if any check differs. All three
+# Exits 3 when it cannot run here, non-zero if any check differs. All seven
 # starts run whatever the ones before did, and the last line is the total.
 # VAECTOR_SHOTS=FOLDER keeps screenshots there, for looking at how it paints.
 set -u
@@ -352,7 +352,7 @@ def switch(label):
     return [w for w in widgets() if w["type"] == "toggle" and w["text"] == label][0]
 check("Settings opens an overlay with a switch for each setting and the three styles",
       ([w["text"] for w in widgets() if w["type"] == "toggle" and w["shown"]], [b for b in buttons() if "Menu bar" in b or "Popup menus" in b or "Buttons" in b]),
-      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Show numbers", "Bigger targets, for touch", "Scripts may fetch icons"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
+      (["Line up with other objects", "Show a grid, and keep to it", "Draw shapes from their centre", "Keep proportions when sizing", "Show numbers", "Bigger targets, for touch", "Scripts may fetch icons"], ["Menu bar", "\u25cf Popup menus", "Buttons"]))
 post("/widget/%d/toggle" % switch("Draw shapes from their centre")["id"])
 check("a switch turns its setting over and keeps it", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
@@ -399,6 +399,16 @@ check("and the setting is kept", "centred=yes" in open(settings).read(), True)
 do("set:centred", "Draw shapes from their centre")
 check("until it is turned off again", ("centred=no" in open(settings).read(), "corner to corner" in status()), (True, True))
 do("undo")
+
+# A corner dragged with no shift: each way by itself, or with the strip's button
+# for it on, both alike.
+def rect3(): return re.search(r'id="shape-3"[^>]* width="([^"]*)" height="([^"]*)"', file()).groups()
+do("tool:select"); click(460, 280); do("set:snap", "Line up with other objects")
+drag(520, 310, 580, 320); loose = rect3(); do("undo")
+do("set:even"); lit_even = entry(STRIP, "set:even")["states"]["checked"]
+drag(520, 310, 580, 320); alike = rect3(); do("undo"); do("set:even"); do("set:snap", "Line up with other objects")
+check("a corner sizes each way by itself, or with Keep proportions on, both alike", (loose, lit_even, alike), (("180", "70"), True, ("180", "90")))
+click(600, 400)
 
 do("tool:select"); drag(100, 100, 150, 200)
 svg = file()
@@ -1004,13 +1014,16 @@ check("the file opened is not a step to undo", "Nothing to undo." in status(), T
 
 do("tool:circle"); page(50, 70)
 answer("open", other); do("open", "Open...")
+def asks():
+    # The question about changes not saved: what it offers, [] when it is not up.
+    return [b for b in buttons() if b in ("Save", "Don't save", "Cancel")]
 check("Open with changes not saved asks first, and opens nothing",
-      ("3 shapes, not saved" in status(), "press Open again to discard" in status()), (True, True))
-do("tool:select")
-do("open", "Open...")
-check("only Open again, straight after, discards: here it asks again", "press Open again to discard" in status(), True)
-do("open", "Open...")
-check("pressed again, it discards the changes and opens the file", status().startswith(other + ": 2 shapes."), True)
+      (asks(), "3 shapes, not saved" in status(), [w["text"] for w in widgets() if w["text"] == other]), (["Save", "Don't save", "Cancel"], True, [other]))
+shot("not-saved")
+press("Cancel")
+check("Cancel leaves it as it was", (asks(), "3 shapes, not saved" in status()), ([], True))
+do("open", "Open..."); press("Don't save")
+check("Don't save discards the changes and opens the file", (asks(), status().startswith(other + ": 2 shapes.")), ([], True))
 
 answer("open", os.path.join(work, "bad.svg")); do("open", "Open...")
 check("a file that is not a drawing is refused, and this drawing is left as it was",
@@ -1046,15 +1059,16 @@ open(os.path.join(work, "detail.svg"), "w").write("""<svg xmlns="http://www.w3.o
 <line x1="60" y1="60" x2="200" y2="60" stroke="black" stroke-width="12" stroke-linecap="round" stroke-miterlimit="3" marker-end="url(#dot)"/>
 <rect class="warm" x="60" y="120" width="90" height="50"><title>Tip</title></rect>
 <text x="60" y="260" font-size="24">Two <tspan fill="red">colours</tspan></text></svg>""")
-answer("open", os.path.join(work, "detail.svg")); do("open", "Open..."); do("open", "Open...")
+answer("open", os.path.join(work, "detail.svg")); do("open", "Open...")
+if asks(): press("Don't save")
 shot("details")
 check("Open says what it keeps and cannot show", ("kept, not shown here: stroke-miterlimit" in status(), "comments left out: 1" in status()), (True, True), seen=status())
 do("save", "Save"); kept = read("detail.svg") or ""
 check("and Save writes all of it back", [w for w in ('stroke-linecap="round"', 'stroke-miterlimit="3"', 'marker-end="url(#dot)"', '<marker id="dot"', 'class="warm"', "<title>Tip</title>", '<tspan fill="red">colours</tspan>') if w not in kept], [])
 do("select-all", "Select all"); do("delete")
 # SVG the drawing has no words for is kept whole, and saved as it came.
-# (The deleting above is not saved: Open is asked twice, to discard it.)
-answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); do("open", "Open...")
+# (The deleting above is not saved: Open asks, and is told to discard it.)
+answer("open", os.path.join(work, "kept.svg")); do("open", "Open..."); press("Don't save")
 shot("svg-kept-whole")
 check("a gradient-filled shape opens as an object kept whole, beside one that is edited",
       (status().split(": ")[1].startswith("2 shapes."), "1 kept whole, not editable inside" in status()), (True, True))
@@ -1109,6 +1123,21 @@ before = int(re.search(r"(\d+) shapes", status()).group(1))
 check("each found is said by its name, and nothing said is wrong",
       ([(e["id"], e["name"]) for e in painted(ICONS) if e["role"] == "button"], wrongs(ICONS)),
       ([("lucide:ambulance", "ambulance, from Lucide"), ("lucide:siren", "siren, from Lucide")], []))
+px, py = place(ICONS, "lucide:siren")
+post("/widget/%d/hover" % canvas_box(ICONS)["id"]); post("/canvas/%d/move?x=%s&y=%s" % (ICONS, px, py))
+over = status(); post("/widget/0/hover")
+check("pointed at, one is said on the status line with its source and terms", ("[siren, from Lucide (ISC licence)]" in over, "[" in status()), (True, False), seen=over)
+# Who makes them, and where they ask for support: in the browser.
+def opened(): return get("/opened_urls").decode()
+def named(a11y): return [w for w in widgets() if w["type"] == "button" and w.get("a11y_name") == a11y]
+press("Who makes them"); shot("makers")
+check("each source is named, and those that ask for support have a button for it",
+      (len([w for w in widgets() if w["type"] == "button" and w["text"] == "Its site" and w["shown"]]), [n for n in ("Lucide", "Feather", "css.gg", "Devicon", "Simple Icons", "Super Tiny Icons") if named("Support " + n)]),
+      (6, ["Lucide", "css.gg", "Simple Icons", "Super Tiny Icons"]))
+post("/widget/%d/click" % named("Support Lucide")[0]["id"]); post("/widget/%d/click" % named("The site of Feather")[0]["id"])
+check("it opens in the browser", ("https://opencollective.com/lucide-icons" in opened(), "https://feathericons.com/" in opened()), (True, True), seen=opened())
+press("Close")
+check("closed, it is gone", named("Support Lucide"), [])
 put("lucide:ambulance")
 check("one that is tapped is on the page, selected, as one object", ("%d shapes" % (before + 4) in status(), "1 selected" in status(), "Placed ambulance, from Lucide (ISC licence)" in status()), (True, True, True), seen=status())
 find("github"); until(lambda: len([p for p in asked() if "github.svg" in p or "original" in p or p.endswith("org/github")]) == 3, 8); time.sleep(0.5)
@@ -1380,6 +1409,57 @@ done()
 PY
 stop
 
+# Closed by a person, as its own close button does it: a drawing with changes
+# not saved asks first. Each of these starts ends by closing.
+closing() {
+    start "$WORK/closing.svg"
+    python3 - "$WORK/closing.svg" "$1" <<'PY'
+import os, sys, urllib.error
+from drive import *
+saved, way = sys.argv[1], sys.argv[2]
+up()
+def asks(): return [b for b in buttons() if b in ("Save", "Don't save", "Cancel")]
+def close():
+    try: post("/window/1/close")
+    except (urllib.error.URLError, ConnectionError): pass    # gone before it answered
+    time.sleep(0.3)
+def gone():
+    for _ in range(50):
+        try: get("/widgets")
+        except Exception: return True
+        time.sleep(0.1)
+    return False
+def kept(): return len(ids(open(saved).read())) if os.path.exists(saved) else 0
+if way == "save":
+    do("tool:square"); click(100, 100); close()
+    check("closed with changes not saved, the window asks, and says of what", (asks(), saved in [w["text"] for w in widgets()]), (["Save", "Don't save", "Cancel"], True))
+    shot("closing")
+    close()
+    check("closed again while it asks, it asks once", asks(), ["Save", "Don't save", "Cancel"])
+    press("Cancel"); time.sleep(0.3)
+    check("Cancel: the window stays, and nothing is saved", (asks(), "1 shapes, not saved" in status(), kept()), ([], True, 0))
+    close(); press("Save")
+    check("Save: it is saved, and the window closes", (gone(), kept()), (True, 1))
+elif way == "lose":
+    do("tool:square"); click(300, 100); close(); press("Don't save")
+    check("Don't save: the window closes, and the file is as it was", (gone(), kept()), (True, 1))
+elif way == "nowhere":
+    # Where it is to be saved has gone: it is not closed, which would lose it.
+    do("tool:square"); click(300, 100); os.remove(saved); os.mkdir(saved); close(); press("Save"); time.sleep(0.5)
+    check("one that cannot be saved is not closed, and says why", ("cannot save" in status(), "2 shapes, not saved" in status()), (True, True), seen=status())
+    os.rmdir(saved); close(); press("Don't save"); gone()
+else:
+    close()
+    check("with nothing changed, it closes and asks nothing", gone(), True)
+done()
+PY
+    stop
+}
+closing save
+closing lose
+closing unchanged
+closing nowhere
+
 # Every start is counted, whatever the ones before it did.
 python3 - "$VAECTOR_TALLY" <<'PY'
 import sys
@@ -1387,10 +1467,11 @@ rows = [tuple(int(v) for v in line.split()) for line in open(sys.argv[1]) if lin
 passed = sum(r[0] for r in rows)
 failed = sum(r[1] for r in rows)
 broke = [i + 1 for i, r in enumerate(rows) if not r[2]]
-missing = 3 - len(rows)
+STARTS = 7
+missing = STARTS - len(rows)
 if failed or broke or missing:
-    print("%d checks passed, %d failed, over %d of 3 starts%s" % (passed, failed, len(rows) - len(broke),
+    print("%d checks passed, %d failed, over %d of %d starts%s" % (passed, failed, len(rows) - len(broke), STARTS,
           "; start %s did not run to its end" % ", ".join(str(b) for b in broke) if broke else ""))
     sys.exit(1)
-print("all passed: Vaector's window, through aether-ui's test driver (%d checks, 3 starts)" % passed)
+print("all passed: Vaector's window, through aether-ui's test driver (%d checks, %d starts)" % (passed, STARTS))
 PY

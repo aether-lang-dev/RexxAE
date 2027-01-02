@@ -6,7 +6,7 @@ that closes it. [README.md](README.md) says what Vaector does, and git what was
 closed. Toolchain and aether-ui issues are in
 [docs/aether-issues.md](../../docs/aether-issues.md).
 
-Last gone through: 2027-01-01, Aether 0.1059.0 and aether-ui 672f4c4.
+Last gone through: 2027-01-02, Aether 0.1061.0 and aether-ui 243b42a.
 
 ## Not verified
 
@@ -44,9 +44,9 @@ On Windows and macOS nothing since b3c6a72 (round 10, 2026-12-29) has run.
 - A path's points added and taken away; they are only moved.
 - Faces by name: there are three families. Words of several looks in one
   object, but those kept whole from an SVG.
-- Kept from an SVG and not painted: miter limits, `vector-effect`,
-  `paint-order`, `marker-mid`, a marker in its line's colour, stretched and
-  vertical words, a `<foreignObject>`, motion. Not kept: comments. Not applied:
+- Kept from an SVG and not painted: miter limits and `marker-mid`, which AeVG
+  has; `vector-effect`, `paint-order`, a marker in its line's colour, stretched
+  and vertical words, a `<foreignObject>` and motion, which it has not. Not kept: comments. Not applied:
   style rules but for a tag, a class or an id.
 - Connectors to a turned object's outline, not its box; connectors that keep
   off each other; a different mark at each end, and hollow ones.

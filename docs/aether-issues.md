@@ -2,8 +2,8 @@
 
 What is open between RexxAE and its toolchain, and nothing else. See the
 [README](../README.md#build-and-test) for supported versions and totals.
-Last gone through on 2027-01-02: Aether 0.1059.0, aether-ui 672f4c4. Nothing
-here has been filed upstream. What Vaector itself lacks is in
+Last gone through on 2027-01-02: Aether 0.1061.0, aether-ui 243b42a. Told to
+the two projects' own sessions; nothing here has been filed upstream. What Vaector itself lacks is in
 [its gaps list](../examples/vaector/GAPS.md); requests of the stdlib are in
 [stdlib wishes](aether-stdlib-wishes.md).
 
@@ -22,6 +22,16 @@ never set.** `MapKeys` counts in an `int` and `AetherStringArray` in a
 An index inside the array is read rightly; one outside may not be refused.
 Valgrind says so of AeVG's `flatpath._generation_free`, at each picture
 Vaector takes (0.1055.0, ae2d b4a3c05).
+
+**AeVG: what its SVG loader draws otherwise than Chromium** (ae2d 1f3ae22):
+`vector-effect`, `paint-order` on words, a marker's `context-stroke`,
+`textLength`, `writing-mode`, a `<foreignObject>`, and style rules by child,
+attribute or place.
+
+**aether-ui: what Vaector would use and did not find** (243b42a): what is
+painted told to a screen reader on GTK4 and Windows, and reached by keyboard;
+a colour picker; a button that goes on while held; a scene written as a PDF;
+tabs narrower than some 130 on GTK4.
 
 ## Resolved
 

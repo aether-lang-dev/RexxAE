@@ -48,7 +48,8 @@
 # 0.1054.0 (2026-12-31) has os.executable_path, which Vaector finds its scripts by.
 # 0.1055.0 (2026-12-31) is a tracking move too: no new primitive needed, no source change.
 # 0.1059.0 (2027-01-01) is a tracking move too: no new primitive needed, no source change.
-AETHER_RELEASE := 0.1059.0
+# 0.1061.0 (2027-01-02) is a tracking move too: no new primitive needed, no source change.
+AETHER_RELEASE := 0.1061.0
 AETHER_LOCAL := $(abspath build/toolchains/aether-$(AETHER_RELEASE))
 AE ?= $(if $(wildcard $(AETHER_LOCAL)/bin/ae),$(AETHER_LOCAL)/bin/ae,ae)
 # A local extracted release must resolve its own compiler and stdlib.
